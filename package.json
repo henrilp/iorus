@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "robustness": "node scripts/robustness.mjs"
+    "robustness": "node scripts/robustness.mjs",
+    "pecheurs": "node scripts/pecheurs.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
