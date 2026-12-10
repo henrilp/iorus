@@ -1,44 +1,43 @@
 /**
  * Paramètres du moteur. Chaque valeur est provisoire tant que sa source
- * n'est pas vérifiée dans docs/SOURCES.md.
+ * n'est pas vérifiée dans docs/SOURCES.md. Le rôle, les bornes, le statut et la justification
+ * de chacun sont dans paramSpec.ts.
  */
 export interface SimParams {
   seasonsPerYear: number;
 
-  // Économie
-  /** Récolte d'un adulte quand les terres suffisent à tout le monde. */
-  baseHarvest: number;
-  /** Variation aléatoire de la récolte (écart relatif). */
-  harvestNoise: number;
-  /** Nombre d'adultes que les champs peuvent occuper à plein rendement. */
-  farmlandCapacity: number;
-  /** Multiplicateur du grenier commun (1 < r < nombre d'adultes). */
-  granaryMultiplier: number;
+  // Le lac et la nourriture (fiche 0031)
+  /** Pêche maximale d'un adulte par saison, effort plein et lac plein. */
+  maxCatch: number;
+  /** Variation aléatoire de la prise (écart relatif). */
+  catchNoise: number;
+  /** Capacité du lac, en poissons par villageois de départ. */
+  lakeCapacityPerVillager: number;
+  /** Taux de croissance logistique du lac, par saison. */
+  lakeGrowth: number;
+  /** En dessous de cette fraction de la capacité, le lac est épuisé (indicateur seulement). */
+  lakeDepletedThreshold: number;
   /** Nourriture mangée par un adulte chaque saison. */
   consumption: number;
-  /** Nourriture d'un enfant par saison, prise sur la réserve du parent (ou la sienne s'il est orphelin). */
+  /** Nourriture d'un enfant par saison, prise sur la réserve de son parent (ou la sienne s'il est orphelin). */
   childConsumption: number;
-  /** Part de la réserve qui se perd chaque saison, après les repas (fiche 0028). */
-  spoilage: number;
   startingWealth: number;
   /** Âge maximal des villageois au lancement (les âges sont tirés entre l'âge adulte et celui-ci). */
   initialMaxAge: number;
+  /** Part de la prise perdue pendant la dernière saison de l'année, l'hiver. */
+  winterSeverity: number;
+  /** Probabilité, au début de chaque année, qu'une mauvaise année commence ; 0 = jamais. */
+  leanYearProbability: number;
+  /** Durée d'une mauvaise année, en saisons. */
+  leanYearSeasons: number;
+  /** Part de la prise perdue pendant une mauvaise année. */
+  leanYearSeverity: number;
 
-  // Environnement
-  /** Capacité de l'étang, en poissons par villageois de départ. */
-  pondCapacityPerVillager: number;
-  /** Taux de croissance logistique de l'étang, par saison. */
-  pondGrowth: number;
-  /** Pêche maximale d'un villageois par saison. */
-  maxCatch: number;
-  /** En dessous de cette fraction de la capacité, l'étang est épuisé. */
-  pondDepletedThreshold: number;
-  /** Probabilité, au début de chaque année, qu'une sécheresse commence ; 0 = jamais (fiche 0024). */
-  droughtProbability: number;
-  /** Durée d'une sécheresse, en saisons. */
-  droughtSeasons: number;
-  /** Part de la récolte perdue pendant une sécheresse. */
-  droughtSeverity: number;
+  // Le grenier
+  /** Le dû : part du surplus que chacun est censé porter au grenier, quand aucun chef ne l'a fixé. */
+  dueRate: number;
+  /** Le dû le plus haut qu'un chef peut fixer. */
+  dueRateMax: number;
 
   // Comportement
   /**
@@ -50,38 +49,37 @@ export interface SimParams {
   beliefLearningRate: number;
   /** Petite variation aléatoire des choix (personne n'est une machine). */
   behaviorNoise: number;
-  /** Nombre de voisins que chacun observe pour se faire une idée des autres ; 0 = tout le village (fiche 0023). */
+  /** Nombre de voisins le long de la rive que chacun observe ; 0 = tout le village (fiche 0023). */
   observedNeighbors: number;
 
   // Sanctions
+  /** Sanctions contre ceux qui versent nettement moins que le dû. */
   sanctionsEnabled: boolean;
   /** Sanctions contre la surpêche, avec les mêmes coût, perte, écart et propension. */
-  pondSanctionsEnabled: boolean;
+  lakeSanctionsEnabled: boolean;
   /** Coût payé par celui qui sanctionne. */
   sanctionCost: number;
   /** Perte infligée au villageois sanctionné. */
   sanctionFine: number;
-  /** Écart sous la moyenne à partir duquel on peut être sanctionné. */
+  /** Écart sous la norme (le dû, ou la modération moyenne) à partir duquel on peut être sanctionné. */
   sanctionGap: number;
   /** Probabilité de sanctionner pour une disposition de 1. */
   sanctionPropensity: number;
   /** Mémoire des sanctions reçues (décroissance par saison). */
   fearDecay: number;
-  /** Peur à partir de laquelle on s'aligne complètement sur les autres. */
+  /** Peur à partir de laquelle on s'aligne complètement sur la norme. */
   fearSaturation: number;
 
   // Générations
   adultAge: number;
   lifeExpectancy: number;
   lifeExpectancySd: number;
-  /** Saisons de famine consécutives avant la mort. */
+  /** Saisons de faim consécutives avant la mort. */
   starvationSeasons: number;
   fertileAgeMin: number;
   fertileAgeMax: number;
-  birthWealthThreshold: number;
+  /** Probabilité annuelle d'avoir un enfant en âge fertile, sans condition de réserve. */
   birthProbability: number;
-  /** Nourriture que le parent donne à l'enfant à la naissance. */
-  birthEndowment: number;
   /** Variation de disposition entre parent et enfant. */
   inheritanceNoise: number;
   /** Probabilité annuelle de se comparer à un autre villageois. */
@@ -94,7 +92,7 @@ export interface SimParams {
   arrivalProbability: number;
   /** Nombre de nouveaux venus à chaque arrivée. */
   arrivalSize: number;
-  /** Le village a un chef, qui installe ou retire les sanctions (fiche 0026). */
+  /** Le village a un chef, qui fixe le dû et les sanctions (fiches 0026 et 0031). */
   chiefEnabled: boolean;
   /** Durée du mandat d'un chef, en années. */
   chiefTermYears: number;
@@ -105,23 +103,22 @@ export interface SimParams {
 export const DEFAULT_PARAMS: SimParams = {
   seasonsPerYear: 4,
 
-  baseHarvest: 10,
-  harvestNoise: 0.15,
-  farmlandCapacity: 40,
-  granaryMultiplier: 1.6,
+  maxCatch: 40,
+  catchNoise: 0.15,
+  lakeCapacityPerVillager: 200,
+  lakeGrowth: 0.3,
+  lakeDepletedThreshold: 0.05,
   consumption: 8,
   childConsumption: 3,
-  spoilage: 0.02,
   startingWealth: 20,
   initialMaxAge: 50,
+  winterSeverity: 0.5,
+  leanYearProbability: 0,
+  leanYearSeasons: 4,
+  leanYearSeverity: 0.5,
 
-  pondCapacityPerVillager: 50,
-  pondGrowth: 0.3,
-  maxCatch: 4,
-  pondDepletedThreshold: 0.05,
-  droughtProbability: 0,
-  droughtSeasons: 4,
-  droughtSeverity: 0.5,
+  dueRate: 0.3,
+  dueRateMax: 0.6,
 
   conditionalSlope: 0.9,
   beliefLearningRate: 0.4,
@@ -129,7 +126,7 @@ export const DEFAULT_PARAMS: SimParams = {
   observedNeighbors: 0,
 
   sanctionsEnabled: false,
-  pondSanctionsEnabled: false,
+  lakeSanctionsEnabled: false,
   sanctionCost: 1,
   sanctionFine: 3,
   sanctionGap: 0.1,
@@ -137,15 +134,13 @@ export const DEFAULT_PARAMS: SimParams = {
   fearDecay: 0.8,
   fearSaturation: 3,
 
-  adultAge: 16,
+  adultAge: 15,
   lifeExpectancy: 60,
   lifeExpectancySd: 8,
   starvationSeasons: 4,
   fertileAgeMin: 18,
   fertileAgeMax: 45,
-  birthWealthThreshold: 40,
-  birthProbability: 0.25,
-  birthEndowment: 20,
+  birthProbability: 0.05,
   inheritanceNoise: 0.05,
   imitationProbability: 0.1,
   imitationRate: 0.3,

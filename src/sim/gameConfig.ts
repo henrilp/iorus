@@ -9,11 +9,11 @@ import type { SimParams } from './params';
 export const GAME_PARAMS: Partial<SimParams> = {
   /** Chacun observe ses deux voisins (fiche 0023). */
   observedNeighbors: 2,
-  /** Environ deux sécheresses dans une vie de 45 ans (fiche 0024). */
-  droughtProbability: 0.04,
+  /** Environ deux mauvaises années dans une vie de 45 ans (fiches 0024 et 0031). */
+  leanYearProbability: 0.04,
   /** Une ou deux arrivées de nouveaux venus dans une vie (fiche 0025). */
   arrivalProbability: 0.03,
-  /** Un chef décide des sanctions (fiches 0026 et 0027). */
+  /** Un chef fixe le dû et décide des sanctions (fiches 0026, 0027 et 0031). */
   chiefEnabled: true,
 };
 

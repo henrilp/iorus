@@ -1,4 +1,4 @@
-import { clamp01, granaryShare, pondRestraint, sanctionProbability } from './behavior';
+import { clamp01, fishingEffort, granaryShare, lakeRestraint, sanctionProbability } from './behavior';
 import { bins10, gini, mean } from './metrics';
 import { DEFAULT_PARAMS, type SimParams } from './params';
 import { Rng } from './rng';
@@ -6,6 +6,7 @@ import type {
   ChiefPath,
   Composition,
   JournalEntry,
+  LastActions,
   PlayerAction,
   PlayerConduct,
   SanctionDomain,
@@ -16,51 +17,61 @@ import type {
   Villager,
 } from './types';
 
-const emptyLast = () => ({
-  harvest: 0,
-  share: 0,
-  contributed: 0,
-  received: 0,
+const emptyLast = (): LastActions => ({
+  actor: false,
+  restraint: 0,
   effort: 0,
   caught: 0,
+  surplus: 0,
+  share: 0,
+  deposited: 0,
+  relief: 0,
+  chiefTake: 0,
   sanctionsGiven: 0,
   sanctionsReceived: 0,
-  pondSanctionsReceived: 0,
-  punishedBy: [] as number[],
+  lakeSanctionsReceived: 0,
+  punishedBy: [],
+  hungry: false,
 });
 
+/** Totaux d'une saison, comptés avant le retrait des morts. */
+const emptyCounts = () => ({ sanctions: 0, lakeSanctions: 0, reliefHouseholds: 0, reliefUncovered: 0, deposited: 0, relief: 0, chiefTake: 0 });
+
+/** Le village de pêcheurs au bord d'un lac (fiche 0031). Les règles, dans l'ordre, sont décrites dans rules.ts. */
 export class Simulation {
   readonly state: SimState;
   private readonly rng: Rng;
-  private sanctionsThisSeason = 0;
-  private pondSanctionsThisSeason = 0;
-  /** Intentions de modération de la saison, gardées pour la mise à jour des croyances. */
-  private readonly restraints = new Map<number, number>();
+  private counts = emptyCounts();
   /** Sanction voulue par le joueur pour la saison suivante, au plus une par domaine. */
   private readonly pendingSanctions = new Map<SanctionDomain, number>();
   /** La composition de départ : les nouveaux venus sont tirés de la même façon (fiche 0025). */
   private readonly composition: Composition;
-  /** Prochain emplacement libre sur l'anneau des maisons, pour les nouveaux venus. */
-  private nextHome: number;
+  /** Prochaines places libres aux deux bouts de la rive, et le bout où s'installe la prochaine arrivée. */
+  private nextLeft = -1;
+  private nextRight: number;
+  private arrivalsRight = true;
   /** Ce que le joueur a réellement fait, pour estimer les traits qu'il transmet (fiche 0022). */
-  private readonly record = { seasons: 0, share: 0, restraint: 0, neighbors: 0 };
+  private readonly record = { seasons: 0, share: 0, shareSeasons: 0, restraint: 0, neighbors: 0 };
+  private incomes = new Map<number, number>();
 
   constructor(config: SimConfig) {
     const params: SimParams = { ...DEFAULT_PARAMS, ...config.params };
     this.rng = new Rng(config.seed);
     this.composition = config.composition;
-    this.nextHome = config.size;
-    const pondCapacity = params.pondCapacityPerVillager * config.size;
+    this.nextRight = config.size;
+    const lakeCapacity = params.lakeCapacityPerVillager * config.size;
     this.state = {
       params,
       season: 0,
       villagers: [],
-      pondStock: pondCapacity,
-      pondCapacity,
+      lakeStock: lakeCapacity,
+      lakeCapacity,
+      granary: 0,
+      due: params.dueRate,
       nextId: 0,
       history: [],
       extinct: false,
-      droughtLeft: 0,
+      leanLeft: 0,
       chief: null,
       chiefEvent: null,
       controlledId: null,
@@ -75,9 +86,9 @@ export class Simulation {
     if (observer && config.player && traits.length > 0) traits[0] = { ...config.player };
     traits.forEach((tr, i) => {
       const isPlayer = observer && i === 0;
+      const v = this.createVillager(tr, null, i);
       // Le villageois du joueur est un nouvel arrivant, jeune adulte.
       const ageYears = isPlayer ? params.fertileAgeMin : this.rng.range(params.adultAge, params.initialMaxAge);
-      const v = this.createVillager(tr, null, i);
       v.ageSeasons = Math.floor(ageYears * params.seasonsPerYear);
       v.wealth = params.startingWealth;
       v.isPlayer = isPlayer;
@@ -102,7 +113,6 @@ export class Simulation {
     if (!parent) return;
     const child = this.createVillager(this.inherit(parent), parent.id, parent.home);
     child.ageSeasons = Math.floor(p.playerStartAge * p.seasonsPerYear);
-    child.wealth = p.birthEndowment;
     child.isPlayer = true;
     s.villagers.push(child);
     s.controlledId = child.id;
@@ -123,9 +133,10 @@ export class Simulation {
     } else if (action.kind === 'rules') {
       if (s.chief?.id !== s.controlledId) return false;
       p.sanctionsEnabled = action.granary;
-      p.pondSanctionsEnabled = action.pond;
+      p.lakeSanctionsEnabled = action.lake;
+      s.due = Math.min(p.dueRateMax, Math.max(0, action.due));
     } else {
-      const allowed = action.domain === 'granary' ? p.sanctionsEnabled : p.pondSanctionsEnabled;
+      const allowed = action.domain === 'granary' ? p.sanctionsEnabled : p.lakeSanctionsEnabled;
       const target = s.villagers.find((v) => v.id === action.targetId);
       if (!allowed || !target || target.id === s.controlledId || !this.isAdult(target)) return false;
       this.pendingSanctions.set(action.domain, target.id);
@@ -141,24 +152,56 @@ export class Simulation {
   }
 
   /**
-   * Les k villageois adultes les plus proches de `id` sur l'anneau des maisons, alternativement après et avant lui.
+   * Les k villageois adultes les plus proches de `id` le long de la rive, alternativement après et avant lui.
+   * Au bout de la rive, ils sont tous du même côté : les deux bouts ne sont pas voisins (fiche 0031).
    * Sert à la mise à jour des croyances quand `observedNeighbors` > 0, et à l'affichage.
    */
   neighbors(id: number, k: number): Villager[] {
-    const adults = this.state.villagers.filter((v) => this.isAdult(v) || v.id === id);
-    const ring = [...adults].sort((a, b) => a.home - b.home || a.id - b.id);
-    const j = ring.findIndex((v) => v.id === id);
-    if (j < 0) return [];
+    return this.neighborsAmong(id, this.state.villagers.filter((v) => this.isAdult(v) || v.id === id), k);
+  }
+
+  private neighborsAmong(id: number, among: Villager[], k: number): Villager[] {
+    const self = this.state.villagers.find((v) => v.id === id);
+    if (!self) return [];
+    const line = [...among.filter((o) => o.id !== id), self].sort((a, b) => a.home - b.home || a.id - b.id);
+    const j = line.indexOf(self);
+    const want = Math.min(k, line.length - 1);
     const out: Villager[] = [];
-    const n = ring.length;
-    for (let d = 1; out.length < Math.min(k, n - 1); d++) {
-      const after = ring[(j + d) % n];
-      if (after && after.id !== id && !out.includes(after)) out.push(after);
-      if (out.length >= Math.min(k, n - 1)) break;
-      const before = ring[(((j - d) % n) + n) % n];
-      if (before && before.id !== id && !out.includes(before)) out.push(before);
+    for (let d = 1; out.length < want; d++) {
+      const after = line[j + d];
+      if (after) out.push(after);
+      if (out.length >= want) break;
+      const before = line[j - d];
+      if (before) out.push(before);
     }
     return out;
+  }
+
+  /** Enfants à la charge de chaque adulte : ses enfants vivants qui ne sont pas encore adultes. */
+  dependents(): Map<number, Villager[]> {
+    const byId = new Map(this.state.villagers.map((v) => [v.id, v]));
+    const out = new Map<number, Villager[]>();
+    for (const v of this.state.villagers) {
+      if (this.isAdult(v) || v.parentId === null) continue;
+      const parent = byId.get(v.parentId);
+      if (!parent || !this.isAdult(parent)) continue;
+      const list = out.get(parent.id) ?? [];
+      list.push(v);
+      out.set(parent.id, list);
+    }
+    return out;
+  }
+
+  /** Ce que mange le foyer d'un adulte en une saison : ses repas et ceux des enfants à sa charge. */
+  need(v: Villager, deps: Map<number, Villager[]> = this.dependents()): number {
+    const p = this.state.params;
+    return p.consumption + p.childConsumption * (deps.get(v.id)?.length ?? 0);
+  }
+
+  /** Le chef, s'il vit. */
+  get chiefVillager(): Villager | undefined {
+    const id = this.state.chief?.id;
+    return id === undefined ? undefined : this.state.villagers.find((v) => v.id === id);
   }
 
   /** Simule une saison. */
@@ -166,61 +209,70 @@ export class Simulation {
     const s = this.state;
     const p = s.params;
     s.season += 1;
-    let deaths = 0;
-    let births = 0;
-    let arrivals = 0;
-
-    const adults = s.villagers.filter((v) => this.isAdult(v));
     for (const v of s.villagers) v.last = emptyLast();
+    this.counts = emptyCounts();
     s.playerSanctions = [];
     s.chiefEvent = null;
-    this.startDrought();
-    const drought = s.droughtLeft > 0;
 
+    // 1. La saison : l'hiver est la dernière saison de l'année ; une mauvaise année peut commencer avec l'année.
+    const inYear = (s.season - 1) % p.seasonsPerYear;
+    if (p.leanYearProbability > 0 && inYear === 0 && s.leanLeft === 0 && this.rng.chance(p.leanYearProbability)) {
+      s.leanLeft = p.leanYearSeasons;
+    }
+    const winter = inYear === p.seasonsPerYear - 1;
+    const lean = s.leanLeft > 0;
+    const factor = (winter ? 1 - p.winterSeverity : 1) * (lean ? 1 - p.leanYearSeverity : 1);
+
+    const adults = s.villagers.filter((v) => this.isAdult(v));
+    const chief = this.chiefVillager;
+    // Le chef en place ne pêche ni ne verse : le grenier le nourrit.
+    const actors = adults.filter((v) => v.id !== chief?.id);
+    const deps = this.dependents();
+
+    if (actors.length > 0) {
+      this.fish(actors, factor, deps);
+      this.deposit(actors, deps);
+    }
     if (adults.length > 0) {
-      this.produceAndShare(adults);
-      this.fish(adults);
-      this.sanctionsThisSeason = p.sanctionsEnabled
-        ? this.sanction(adults, 'granary', (v) => v.last.share, (v) => (v.last.sanctionsReceived += 1))
-        : 0;
-      this.pondSanctionsThisSeason = p.pondSanctionsEnabled
-        ? this.sanction(adults, 'pond', (v) => this.restraints.get(v.id) ?? 0, (v) => (v.last.pondSanctionsReceived += 1))
-        : 0;
-      this.incomes = new Map(adults.map((v) => [v.id, this.seasonIncome(v)]));
-      for (const v of adults) {
-        v.yearIncome += this.incomes.get(v.id) ?? 0;
-        v.yearSeasons += 1;
-        v.yearShare += v.last.share;
-      }
-      this.eat();
-      this.updateBeliefs(adults);
-      this.recordPlayer();
-      s.villagers.forEach((v) => {
-        v.fearGranary = v.fearGranary * p.fearDecay + v.last.sanctionsReceived * p.sanctionFine;
-        v.fearPond = v.fearPond * p.fearDecay + v.last.pondSanctionsReceived * p.sanctionFine;
-      });
-    } else {
-      this.sanctionsThisSeason = 0;
-      this.pondSanctionsThisSeason = 0;
-      this.incomes = new Map();
+      if (p.sanctionsEnabled) this.counts.sanctions += this.sanction(adults, actors, 'granary');
+      if (p.lakeSanctionsEnabled) this.counts.lakeSanctions += this.sanction(adults, actors, 'lake');
     }
     this.pendingSanctions.clear();
-    if (s.droughtLeft > 0) s.droughtLeft -= 1;
+    this.eat(deps, chief);
 
-    this.regrowPond();
+    this.incomes = new Map(adults.map((v) => [v.id, this.seasonIncome(v)]));
+    for (const v of adults) {
+      v.yearIncome += this.incomes.get(v.id) ?? 0;
+      v.yearSeasons += 1;
+      if (v.last.actor && v.last.surplus > 0) {
+        v.yearShare += v.last.share;
+        v.yearShareSeasons += 1;
+      }
+    }
+    this.updateBeliefs(actors);
+    this.recordPlayer();
+    for (const v of s.villagers) {
+      v.fearGranary = v.fearGranary * p.fearDecay + v.last.sanctionsReceived * p.sanctionFine;
+      v.fearLake = v.fearLake * p.fearDecay + v.last.lakeSanctionsReceived * p.sanctionFine;
+    }
+    if (s.leanLeft > 0) s.leanLeft -= 1;
 
+    // 7. Le lac se repeuple, on vieillit, on meurt.
+    this.regrowLake();
     for (const v of s.villagers) v.ageSeasons += 1;
-    deaths += this.removeDead();
+    const { deaths, starved } = this.removeDead();
 
+    let births = 0;
+    let arrivals = 0;
     if (s.season % p.seasonsPerYear === 0) {
-      births += this.reproduce();
+      births = this.reproduce();
       this.chooseChief();
       this.imitate();
-      arrivals += this.arrive();
+      arrivals = this.arrive();
     }
 
     s.extinct = s.villagers.length === 0;
-    const metrics = this.measure(births, deaths, drought, arrivals);
+    const metrics = this.measure({ winter, lean, births, deaths, starved, arrivals });
     s.history.push(metrics);
     return metrics;
   }
@@ -239,97 +291,76 @@ export class Simulation {
   // --- Étapes d'une saison ---
 
   /**
-   * Au début de chaque année, hors sécheresse, une sécheresse peut commencer (fiche 0024).
-   * Rien n'est tiré quand la probabilité est nulle : le reste de la partie ne change pas.
+   * 2. La pêche, selon Schaefer : la prise est proportionnelle à l'effort et au stock. Chacun pêche d'abord le besoin
+   * de son foyer, puis se modère sur le reste. Chaque pêcheur tire sa modération (sauf le joueur, qui la choisit)
+   * puis l'aléa de sa prise : le nombre et l'ordre des tirages ne dépendent pas de ce que décide le joueur.
    */
-  private startDrought(): void {
+  private fish(actors: Villager[], factor: number, deps: Map<number, Villager[]>): void {
     const s = this.state;
     const p = s.params;
-    const newYear = (s.season - 1) % p.seasonsPerYear === 0;
-    if (p.droughtProbability > 0 && newYear && s.droughtLeft === 0 && this.rng.chance(p.droughtProbability)) {
-      s.droughtLeft = p.droughtSeasons;
-    }
-  }
-
-  private produceAndShare(adults: Villager[]): void {
-    const p = this.state.params;
-    const landFactor = Math.min(1, p.farmlandCapacity / adults.length);
-    const weather = this.state.droughtLeft > 0 ? 1 - p.droughtSeverity : 1;
-    let pot = 0;
-    for (const v of adults) {
-      const harvest = Math.max(0, p.baseHarvest * landFactor * weather * (1 + this.rng.normal(0, p.harvestNoise)));
+    const density = s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
+    const perEffort = p.maxCatch * density * factor;
+    const raw = actors.map((v) => {
       const conduct = this.conductOf(v);
-      const share = conduct ? chosen(conduct.share, v.beliefShare) : granaryShare(v, p, this.rng);
-      v.last.harvest = harvest;
-      v.last.share = share;
-      v.last.contributed = share * harvest;
-      pot += v.last.contributed;
-    }
-    const payout = (pot * p.granaryMultiplier) / adults.length;
-    for (const v of adults) {
-      v.last.received = payout;
-      v.wealth += v.last.harvest - v.last.contributed + payout;
-    }
-  }
-
-  /**
-   * Pêche selon le modèle de Schaefer : la prise est proportionnelle à l'effort et au stock.
-   * Moins il reste de poissons, plus il faut d'effort pour en attraper un.
-   */
-  private fish(adults: Villager[]): void {
-    const s = this.state;
-    const p = s.params;
-    this.restraints.clear();
-    const density = s.pondCapacity > 0 ? s.pondStock / s.pondCapacity : 0;
-    const catches = adults.map((v) => {
-      const conduct = this.conductOf(v);
-      const restraint = conduct ? chosen(conduct.restraint, v.beliefRestraint) : pondRestraint(v, p, this.rng);
-      this.restraints.set(v.id, restraint);
-      v.last.effort = 1 - restraint;
-      return p.maxCatch * v.last.effort * density;
+      const restraint = conduct ? chosen(conduct.restraint, v.beliefRestraint) : lakeRestraint(v, p, this.rng);
+      const noise = this.rng.normal(0, p.catchNoise);
+      const needEffort = perEffort > 0 ? this.need(v, deps) / perEffort : 1;
+      v.last.actor = true;
+      v.last.restraint = restraint;
+      v.last.effort = fishingEffort(restraint, needEffort);
+      return Math.max(0, perEffort * v.last.effort * (1 + noise));
     });
     // Garde-fou : on ne peut pas pêcher plus de poissons qu'il n'y en a.
-    const total = catches.reduce((a, b) => a + b, 0);
-    const scale = total > s.pondStock && total > 0 ? s.pondStock / total : 1;
-    adults.forEach((v, i) => {
-      const caught = (catches[i] ?? 0) * scale;
-      v.last.caught = caught;
-      v.wealth += caught;
-      s.pondStock -= caught;
+    const total = raw.reduce((a, b) => a + b, 0);
+    const scale = total > s.lakeStock && total > 0 ? s.lakeStock / total : 1;
+    actors.forEach((v, i) => {
+      v.last.caught = (raw[i] ?? 0) * scale;
+      s.lakeStock -= v.last.caught;
     });
-    s.pondStock = Math.max(0, s.pondStock);
+    s.lakeStock = Math.max(0, s.lakeStock);
   }
 
-  private incomes = new Map<number, number>();
+  /** 3. Le dépôt : on mange d'abord ; une part du surplus va au grenier. La peur d'une sanction pousse vers le dû. */
+  private deposit(actors: Villager[], deps: Map<number, Villager[]>): void {
+    const s = this.state;
+    const p = s.params;
+    for (const v of actors) {
+      const conduct = this.conductOf(v);
+      const share = conduct ? chosen(conduct.share, v.beliefShare) : granaryShare(v, s.due, p, this.rng);
+      const surplus = Math.max(0, v.last.caught - this.need(v, deps));
+      v.last.share = share;
+      v.last.surplus = surplus;
+      v.last.deposited = share * surplus;
+      s.granary += v.last.deposited;
+      this.counts.deposited += v.last.deposited;
+      v.wealth += v.last.caught - v.last.deposited;
+    }
+  }
 
   /** Ce que l'adulte a gagné cette saison, sanctions comprises, avant les repas. */
   private seasonIncome(v: Villager): number {
     const p = this.state.params;
     const l = v.last;
     return (
-      l.harvest - l.contributed + l.received + l.caught -
+      l.caught - l.deposited + l.relief + l.chiefTake -
       l.sanctionsGiven * p.sanctionCost -
-      (l.sanctionsReceived + l.pondSanctionsReceived) * p.sanctionFine
+      (l.sanctionsReceived + l.lakeSanctionsReceived) * p.sanctionFine
     );
   }
 
   /**
-   * Sanctions informelles dans un domaine (grenier ou pêche) : sont ciblés ceux dont la coopération
-   * (part versée, ou modération à l'étang) est nettement inférieure à la moyenne.
-   * Les sanctions sont graduées : un fautif reçoit au plus une amende par tranche de `sanctionGap`
-   * sous la moyenne. Sinon tous ceux qui veulent sanctionner tombent sur le même, et l'amende grossit
-   * avec la taille du village au lieu de grandir avec la faute (fiche 0021).
+   * 4. Sanctions informelles dans un domaine. Au grenier, le fautif a un surplus et en verse nettement moins que le
+   * dû ; au lac, il se modère nettement moins que la moyenne de ceux qui pêchent.
+   * Les sanctions sont graduées : un fautif reçoit au plus une amende par tranche de `sanctionGap` sous la norme
+   * (fiche 0021).
    */
-  private sanction(
-    adults: Villager[],
-    domain: SanctionDomain,
-    cooperation: (v: Villager) => number,
-    mark: (target: Villager) => void,
-  ): number {
-    const p = this.state.params;
-    const avg = mean(adults.map(cooperation));
-    const targets = adults.filter((v) => cooperation(v) < avg - p.sanctionGap);
-    const remaining = new Map(targets.map((t) => [t.id, Math.floor((avg - cooperation(t)) / p.sanctionGap)]));
+  private sanction(adults: Villager[], actors: Villager[], domain: SanctionDomain): number {
+    const s = this.state;
+    const p = s.params;
+    const avgRestraint = mean(actors.map((v) => v.last.restraint));
+    const gap = (v: Villager) => (domain === 'granary' ? s.due - v.last.share : avgRestraint - v.last.restraint);
+    const targets = actors.filter((v) => (domain === 'lake' || v.last.surplus > 0) && gap(v) > p.sanctionGap);
+    const remaining = new Map(targets.map((t) => [t.id, Math.floor(gap(t) / p.sanctionGap)]));
     let count = 0;
     const punish = (punisher: Villager, target: Villager) => {
       remaining.set(target.id, (remaining.get(target.id) ?? 0) - 1);
@@ -337,7 +368,8 @@ export class Simulation {
       target.wealth -= p.sanctionFine;
       punisher.last.sanctionsGiven += 1;
       target.last.punishedBy.push(punisher.id);
-      mark(target);
+      if (domain === 'granary') target.last.sanctionsReceived += 1;
+      else target.last.lakeSanctionsReceived += 1;
       count += 1;
     };
 
@@ -348,14 +380,14 @@ export class Simulation {
       const target = targets.find((t) => t.id === wanted);
       const applied = !!target && (remaining.get(target.id) ?? 0) > 0 && player.wealth >= p.sanctionCost;
       if (target && applied) punish(player, target);
-      this.state.playerSanctions.push({ targetId: wanted, domain, applied });
+      s.playerSanctions.push({ targetId: wanted, domain, applied });
     }
 
     if (targets.length === 0) return count;
     // Ceux qui sont prêts à sanctionner cette saison (au plus une sanction chacun). Le joueur ne sanctionne jamais de lui-même.
     const willing = adults.filter(
       (punisher) =>
-        punisher.id !== this.state.controlledId &&
+        punisher.id !== s.controlledId &&
         punisher.wealth >= p.sanctionCost &&
         targets.some((t) => t.id !== punisher.id) &&
         this.rng.chance(sanctionProbability(punisher, p)),
@@ -378,69 +410,111 @@ export class Simulation {
   }
 
   /**
-   * Les adultes mangent sur leur réserve ; les enfants sur celle de leur parent, ou la leur s'ils sont orphelins.
-   * Puis une part de ce qui reste se perd.
+   * 5. Les repas et le secours. Le grenier nourrit d'abord le foyer du chef. Puis chaque foyer (un adulte et ses
+   * enfants, ou un orphelin seul) à qui sa réserve ne suffit pas reçoit ce qui lui manque, au prorata si le grenier
+   * ne suffit pas pour tous. Ensuite chacun mange : l'adulte d'abord, puis ses enfants, qui mangent sur leur propre
+   * réserve si celle du parent est vide. Une saison de faim est comptée à qui n'a pas eu sa part.
+   * Rien ne se perd : la réserve et le grenier passent tels quels à la saison suivante.
    */
-  private eat(): void {
+  private eat(deps: Map<number, Villager[]>, chief: Villager | undefined): void {
     const s = this.state;
     const p = s.params;
-    const byId = new Map(s.villagers.map((v) => [v.id, v]));
+    const households: { head: Villager; kids: Villager[]; need: number }[] = [];
+    const inHousehold = new Set<number>();
     for (const v of s.villagers) {
-      if (this.isAdult(v)) {
-        v.wealth -= p.consumption;
-        continue;
+      if (!this.isAdult(v)) continue;
+      const kids = deps.get(v.id) ?? [];
+      kids.forEach((k) => inHousehold.add(k.id));
+      households.push({ head: v, kids, need: this.need(v, deps) });
+    }
+    for (const v of s.villagers) {
+      if (!this.isAdult(v) && !inHousehold.has(v.id)) households.push({ head: v, kids: [], need: p.childConsumption });
+    }
+
+    if (chief && this.isAdult(chief)) {
+      const take = Math.min(s.granary, this.need(chief, deps));
+      s.granary -= take;
+      chief.wealth += take;
+      chief.last.chiefTake = take;
+      this.counts.chiefTake += take;
+    }
+    const others = households.filter((h) => h.head.id !== chief?.id);
+    const shortfalls = others.map((h) => Math.max(0, h.need - Math.max(0, h.head.wealth)));
+    const total = shortfalls.reduce((a, b) => a + b, 0);
+    const ratio = total > 0 ? Math.min(1, s.granary / total) : 0;
+    others.forEach((h, i) => {
+      const short = shortfalls[i] ?? 0;
+      if (short <= 0) return;
+      const relief = short * ratio;
+      this.counts.reliefHouseholds += 1;
+      this.counts.reliefUncovered += short - relief;
+      h.head.wealth += relief;
+      h.head.last.relief = relief;
+      this.counts.relief += relief;
+      s.granary -= relief;
+    });
+    s.granary = Math.max(0, s.granary);
+
+    const feed = (v: Villager, from: Villager, ration: number) => {
+      if (from.wealth >= ration) {
+        from.wealth -= ration;
+      } else {
+        from.wealth = 0;
+        v.last.hungry = true;
       }
-      const parent = v.parentId === null ? undefined : byId.get(v.parentId);
-      const payer = parent && this.isAdult(parent) && parent.wealth >= p.childConsumption ? parent : v;
-      payer.wealth -= p.childConsumption;
+    };
+    for (const h of households) {
+      feed(h.head, h.head, this.isAdult(h.head) ? p.consumption : p.childConsumption);
+      for (const kid of h.kids) feed(kid, h.head.wealth >= p.childConsumption ? h.head : kid, p.childConsumption);
     }
     for (const v of s.villagers) {
       if (v.wealth < 0) {
         v.wealth = 0;
-        v.hungerSeasons += 1;
-      } else {
-        v.hungerSeasons = 0;
+        v.last.hungry = true;
       }
-      // Une part de ce qui reste se perd avant la saison suivante (fiche 0028).
-      v.wealth *= 1 - p.spoilage;
+      v.hungerSeasons = v.last.hungry ? v.hungerSeasons + 1 : 0;
     }
   }
 
-  private updateBeliefs(adults: Villager[]): void {
+  /**
+   * 6. Les croyances : chacun observe ce que versent ceux qui avaient un surplus, et la modération de ceux qui
+   * pêchent, parmi ses voisins le long de la rive, ou dans tout le village si le voisinage est désactivé
+   * ou plus grand que le village (fiche 0023).
+   */
+  private updateBeliefs(actors: Villager[]): void {
     const p = this.state.params;
-    const n = adults.length;
+    const n = actors.length;
     if (n < 2) return;
-    const restraint = (v: Villager) => this.restraints.get(v.id) ?? 0;
     const lr = p.beliefLearningRate;
-    // Chacun observe ses voisins, ou tout le village si le voisinage est désactivé ou plus grand que le village (fiche 0023).
     const local = p.observedNeighbors > 0 && p.observedNeighbors < n - 1;
-    const totalShare = adults.reduce((a, v) => a + v.last.share, 0);
-    const totalRestraint = adults.reduce((a, v) => a + restraint(v), 0);
-    const observed = local ? new Map(adults.map((v) => [v.id, this.neighbors(v.id, p.observedNeighbors)])) : undefined;
-    for (const v of adults) {
-      const seen = observed?.get(v.id);
-      const othersShare = seen ? mean(seen.map((o) => o.last.share)) : (totalShare - v.last.share) / (n - 1);
-      const othersRestraint = seen ? mean(seen.map(restraint)) : (totalRestraint - restraint(v)) / (n - 1);
-      v.beliefShare = (1 - lr) * v.beliefShare + lr * othersShare;
-      v.beliefRestraint = (1 - lr) * v.beliefRestraint + lr * othersRestraint;
+    for (const v of actors) {
+      const seen = local ? this.neighborsAmong(v.id, actors, p.observedNeighbors) : actors.filter((o) => o.id !== v.id);
+      const givers = seen.filter((o) => o.last.surplus > 0);
+      if (givers.length > 0) v.beliefShare = (1 - lr) * v.beliefShare + lr * mean(givers.map((o) => o.last.share));
+      v.beliefRestraint = (1 - lr) * v.beliefRestraint + lr * mean(seen.map((o) => o.last.restraint));
     }
   }
 
   /**
    * Les traits du villageois du joueur ne décident de rien pour lui : ils sont tenus à jour à partir de ce qu'il fait.
-   * Disposition : moyenne de sa part versée et de sa modération sur toutes ses saisons adultes.
-   * Influençabilité : part de ses choix « comme mes voisins ». Ce sont eux que ses enfants héritent et que les autres imitent.
+   * Disposition : moyenne de sa part du surplus versée (aux saisons où il en avait un) et de sa modération au lac,
+   * sur toutes les saisons où il a pêché. Influençabilité : part de ses choix « comme mes voisins ».
+   * Ce sont eux que ses enfants héritent et que les autres imitent. Ses saisons de chef ne comptent pas.
    */
   private recordPlayer(): void {
     const v = this.controlled;
     const conduct = this.state.conduct;
-    if (!v || !conduct || !this.isAdult(v)) return;
+    if (!v || !conduct || !v.last.actor) return;
     const r = this.record;
     r.seasons += 1;
-    r.share += v.last.share;
-    r.restraint += this.restraints.get(v.id) ?? 0;
+    r.restraint += v.last.restraint;
+    if (v.last.surplus > 0) {
+      r.share += v.last.share;
+      r.shareSeasons += 1;
+    }
     r.neighbors += (conduct.share === 'neighbors' ? 1 : 0) + (conduct.restraint === 'neighbors' ? 1 : 0);
-    v.disposition = clamp01((r.share + r.restraint) / (2 * r.seasons));
+    const restraint = r.restraint / r.seasons;
+    v.disposition = clamp01(r.shareSeasons > 0 ? (r.share / r.shareSeasons + restraint) / 2 : restraint);
     v.influence = clamp01(r.neighbors / (2 * r.seasons));
   }
 
@@ -449,34 +523,38 @@ export class Simulation {
     return v.id === this.state.controlledId ? this.state.conduct : null;
   }
 
-  private regrowPond(): void {
+  private regrowLake(): void {
     const s = this.state;
-    const growth = s.params.pondGrowth * s.pondStock * (1 - s.pondStock / s.pondCapacity);
-    s.pondStock = Math.min(s.pondCapacity, s.pondStock + growth);
+    if (s.lakeCapacity <= 0) return;
+    const growth = s.params.lakeGrowth * s.lakeStock * (1 - s.lakeStock / s.lakeCapacity);
+    s.lakeStock = Math.min(s.lakeCapacity, s.lakeStock + growth);
   }
 
   // --- Générations ---
 
-  private removeDead(): number {
+  private removeDead(): { deaths: number; starved: number } {
     const s = this.state;
     const p = s.params;
-    const dead = s.villagers.filter(
-      (v) => v.hungerSeasons >= p.starvationSeasons || v.ageSeasons / p.seasonsPerYear >= v.lifespanYears,
-    );
-    if (dead.length === 0) return 0;
+    const starvedIds = new Set(s.villagers.filter((v) => v.hungerSeasons >= p.starvationSeasons).map((v) => v.id));
+    const dead = s.villagers.filter((v) => starvedIds.has(v.id) || v.ageSeasons / p.seasonsPerYear >= v.lifespanYears);
+    if (dead.length === 0) return { deaths: 0, starved: 0 };
     const deadIds = new Set(dead.map((v) => v.id));
     s.villagers = s.villagers.filter((v) => !deadIds.has(v.id));
     if (s.controlledId !== null && deadIds.has(s.controlledId)) s.controlledId = null;
-    // Un chef mort laisse la place libre jusqu'à la fin de l'année.
-    if (s.chief && deadIds.has(s.chief.id)) s.chief = null;
+    // Un chef mort laisse la place libre jusqu'à la fin de l'année ; le dû revient à sa valeur sans chef.
+    if (s.chief && deadIds.has(s.chief.id)) {
+      s.chief = null;
+      s.due = p.dueRate;
+    }
     // Héritage : la réserve va aux enfants vivants, sinon elle est perdue.
     for (const d of dead) {
       const heirs = s.villagers.filter((v) => v.parentId === d.id);
       for (const h of heirs) h.wealth += d.wealth / heirs.length;
     }
-    return dead.length;
+    return { deaths: dead.length, starved: starvedIds.size };
   }
 
+  /** Les naissances ne demandent pas de réserve ; l'enfant naît sans rien et mange sur la réserve de son parent. */
   private reproduce(): number {
     const s = this.state;
     const p = s.params;
@@ -484,15 +562,13 @@ export class Simulation {
       const age = v.ageSeasons / p.seasonsPerYear;
       // Le joueur peut refuser d'avoir des enfants ; il ne peut pas en forcer un.
       if (v.id === s.controlledId && !s.conduct?.children) return false;
-      return age >= p.fertileAgeMin && age <= p.fertileAgeMax && v.wealth >= p.birthWealthThreshold;
+      return age >= p.fertileAgeMin && age <= p.fertileAgeMax;
     });
     let births = 0;
     for (const parent of parents) {
       if (!this.rng.chance(p.birthProbability)) continue;
       const child = this.createVillager(this.inherit(parent), parent.id, parent.home);
       child.isPlayer = parent.isPlayer;
-      child.wealth = p.birthEndowment;
-      parent.wealth -= p.birthEndowment;
       s.villagers.push(child);
       births += 1;
     }
@@ -501,9 +577,8 @@ export class Simulation {
 
   /**
    * Apprentissage social : on rapproche sa disposition de celle de ceux qui réussissent mieux que soi.
-   * La réussite est le revenu moyen par saison de l'année écoulée, pas la réserve accumulée,
-   * qui reflète surtout l'âge et l'héritage (fiche 0014).
-   * L'influençabilité, elle, ne change pas au cours de la vie.
+   * La réussite est le revenu moyen par saison de l'année écoulée, secours compris, pas la réserve accumulée,
+   * qui reflète surtout l'âge et l'héritage (fiche 0014). L'influençabilité, elle, ne change pas au cours de la vie.
    */
   private imitate(): void {
     const p = this.state.params;
@@ -527,16 +602,18 @@ export class Simulation {
       v.yearIncome = 0;
       v.yearSeasons = 0;
       v.yearShare = 0;
+      v.yearShareSeasons = 0;
     }
   }
 
   /**
-   * Le chef (fiches 0026 et 0027). À la fin de l'année, si la place est libre (pas encore de chef, chef mort ou
+   * Le chef (fiches 0026, 0027 et 0031). À la fin de l'année, si la place est libre (pas encore de chef, chef mort ou
    * mandat fini), on tire au hasard l'un des trois chemins, puis le chef parmi les premiers de ce chemin : les plus
    * âgés, ceux qui ont le plus gagné dans l'année, ou ceux qui ont versé en moyenne la plus grande part de leur
-   * récolte au grenier dans l'année.
+   * surplus au grenier dans l'année.
    * Un chef qui n'est pas le joueur décide aussitôt des règles : il autorise chaque domaine de sanctions avec une
-   * probabilité égale à sa disposition. Le joueur, lui, décide quand il veut pendant son mandat.
+   * probabilité égale à sa disposition, et fixe le dû à sa disposition fois `dueRateMax`, arrondi au dixième, sans
+   * regarder son propre repas. Le joueur, lui, décide quand il veut pendant son mandat.
    */
   private chooseChief(): void {
     const s = this.state;
@@ -546,6 +623,7 @@ export class Simulation {
     const adults = s.villagers.filter((v) => this.isAdult(v));
     if (adults.length === 0) {
       s.chief = null;
+      s.due = p.dueRate;
       return;
     }
     // Les premiers du chemin, du meilleur au moins bon ; le chef est tiré parmi eux.
@@ -556,39 +634,46 @@ export class Simulation {
     // Le revenu et la générosité se mesurent sur l'année : il faut avoir été adulte au moins une saison.
     const measured = adults.filter((v) => v.yearSeasons > 0);
     const pool = measured.length > 0 ? measured : adults;
-    const perSeason = (total: number, v: Villager) => (v.yearSeasons > 0 ? total / v.yearSeasons : 0);
     const paths: { path: ChiefPath; pick: () => Villager }[] = [
       { path: 'eldest', pick: () => best((v) => v.ageSeasons, adults) },
-      { path: 'highestIncome', pick: () => best((v) => perSeason(v.yearIncome, v), pool) },
-      { path: 'mostGenerous', pick: () => best((v) => perSeason(v.yearShare, v), pool) },
+      { path: 'highestIncome', pick: () => best((v) => (v.yearSeasons > 0 ? v.yearIncome / v.yearSeasons : 0), pool) },
+      { path: 'mostGenerous', pick: () => best((v) => (v.yearShareSeasons > 0 ? v.yearShare / v.yearShareSeasons : 0), pool) },
     ];
-    const chosen = this.rng.pick(paths);
-    const chief = chosen.pick();
-    s.chief = { id: chief.id, path: chosen.path, until: s.season + p.chiefTermYears * p.seasonsPerYear };
-    let rules: { granary: boolean; pond: boolean } | null = null;
+    const chosenPath = this.rng.pick(paths);
+    const chief = chosenPath.pick();
+    s.chief = { id: chief.id, path: chosenPath.path, until: s.season + p.chiefTermYears * p.seasonsPerYear };
+    let rules: { granary: boolean; lake: boolean; due: number } | null = null;
     if (chief.id !== s.controlledId) {
-      rules = { granary: this.rng.chance(chief.disposition), pond: this.rng.chance(chief.disposition) };
+      rules = {
+        granary: this.rng.chance(chief.disposition),
+        lake: this.rng.chance(chief.disposition),
+        due: Math.round(chief.disposition * p.dueRateMax * 10) / 10,
+      };
       p.sanctionsEnabled = rules.granary;
-      p.pondSanctionsEnabled = rules.pond;
+      p.lakeSanctionsEnabled = rules.lake;
+      s.due = rules.due;
     }
-    s.chiefEvent = { chiefId: chief.id, path: chosen.path, rules };
+    s.chiefEvent = { chiefId: chief.id, path: chosenPath.path, rules };
   }
 
   /**
    * À la fin de l'année, des nouveaux venus peuvent s'installer (fiche 0025). Ils sont tirés exactement comme
-   * les villageois de départ (mêmes traits possibles, mêmes âges, même réserve), et leurs maisons s'ajoutent
-   * au bout de l'anneau. Rien n'est tiré quand la probabilité est nulle : le reste de la partie ne change pas.
+   * les villageois de départ (mêmes traits possibles, mêmes âges, même réserve). Leurs maisons s'ajoutent aux bouts
+   * de la rive, un groupe à un bout, le suivant à l'autre (fiche 0031). Rien n'est tiré quand la probabilité est
+   * nulle : le reste de la partie ne change pas.
    */
   private arrive(): number {
     const s = this.state;
     const p = s.params;
     if (p.arrivalProbability <= 0 || s.villagers.length === 0 || !this.rng.chance(p.arrivalProbability)) return 0;
     for (let i = 0; i < p.arrivalSize; i++) {
-      const v = this.createVillager(drawTraits(this.composition, this.rng), null, this.nextHome++);
+      const home = this.arrivalsRight ? this.nextRight++ : this.nextLeft--;
+      const v = this.createVillager(drawTraits(this.composition, this.rng), null, home);
       v.ageSeasons = Math.floor(this.rng.range(p.adultAge, p.initialMaxAge) * p.seasonsPerYear);
       v.wealth = p.startingWealth;
       s.villagers.push(v);
     }
+    this.arrivalsRight = !this.arrivalsRight;
     return p.arrivalSize;
   }
 
@@ -617,7 +702,7 @@ export class Simulation {
       beliefShare: disposition,
       beliefRestraint: disposition,
       fearGranary: 0,
-      fearPond: 0,
+      fearLake: 0,
       wealth: 0,
       ageSeasons: 0,
       // Personne ne meurt de vieillesse avant l'âge adulte.
@@ -626,6 +711,7 @@ export class Simulation {
       yearIncome: 0,
       yearSeasons: 0,
       yearShare: 0,
+      yearShareSeasons: 0,
       parentId,
       home,
       isPlayer: false,
@@ -633,31 +719,49 @@ export class Simulation {
     };
   }
 
-  private measure(births: number, deaths: number, drought: boolean, arrivals: number): SeasonMetrics {
+  private measure(e: { winter: boolean; lean: boolean; births: number; deaths: number; starved: number; arrivals: number }): SeasonMetrics {
     const s = this.state;
     const p = s.params;
     const adults = s.villagers.filter((v) => this.isAdult(v));
-    const pond = s.pondCapacity > 0 ? s.pondStock / s.pondCapacity : 0;
+    const actors = adults.filter((v) => v.last.actor);
+    const givers = actors.filter((v) => v.last.surplus > 0);
+    const lake = s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
     return {
       season: s.season,
       year: Math.floor((s.season - 1) / p.seasonsPerYear),
+      winter: e.winter,
+      leanYear: e.lean,
       population: s.villagers.length,
       adults: adults.length,
       meanWealth: mean(adults.map((v) => v.wealth)),
-      wealthGini: gini(adults.map((v) => v.wealth)),
-      incomeGini: gini([...this.incomes.values()]),
-      pond,
-      pondDepleted: pond < p.pondDepletedThreshold,
-      meanShare: mean(adults.map((v) => v.last.share)),
+      lake,
+      lakeDepleted: lake < p.lakeDepletedThreshold,
+      granary: s.granary,
+      due: s.due,
+      hasChief: s.chief !== null,
+      meanCatch: mean(actors.map((v) => v.last.caught)),
+      meanEffort: mean(actors.map((v) => v.last.effort)),
+      meanRestraint: mean(actors.map((v) => v.last.restraint)),
+      withSurplus: actors.length > 0 ? givers.length / actors.length : 0,
+      meanShare: mean(givers.map((v) => v.last.share)),
+      belowDue: givers.length > 0 ? givers.filter((v) => v.last.share < s.due - p.sanctionGap).length / givers.length : 0,
+      deposited: this.counts.deposited,
+      relief: this.counts.relief,
+      chiefTake: this.counts.chiefTake,
+      reliefHouseholds: this.counts.reliefHouseholds,
+      reliefUncovered: this.counts.reliefUncovered,
+      hungry: s.villagers.filter((v) => v.last.hungry).length,
       meanDisposition: mean(s.villagers.map((v) => v.disposition)),
       meanInfluence: mean(s.villagers.map((v) => v.influence)),
       dispositionBins: bins10(s.villagers.map((v) => v.disposition)),
-      drought,
-      sanctions: this.sanctionsThisSeason + this.pondSanctionsThisSeason,
-      pondSanctions: this.pondSanctionsThisSeason,
-      births,
-      deaths,
-      arrivals,
+      wealthGini: gini(adults.map((v) => v.wealth)),
+      incomeGini: gini([...this.incomes.values()]),
+      sanctions: this.counts.sanctions + this.counts.lakeSanctions,
+      lakeSanctions: this.counts.lakeSanctions,
+      births: e.births,
+      deaths: e.deaths,
+      starved: e.starved,
+      arrivals: e.arrivals,
     };
   }
 }
@@ -681,7 +785,7 @@ export function replay(config: SimConfig, journal: JournalEntry[], seasons: numb
   return sim;
 }
 
-/** Un villageois est adulte (il travaille, verse au grenier et pêche) à partir de `adultAge`. */
+/** Un villageois est adulte (il pêche et verse au grenier) à partir de `adultAge`. */
 export function isAdult(v: Villager, p: SimParams): boolean {
   return v.ageSeasons >= p.adultAge * p.seasonsPerYear;
 }
@@ -715,11 +819,6 @@ function initialTraits(c: Composition, size: number, rng: Rng): Traits[] {
       return Array.from({ length: size }, (_, i) => clampTraits(i < nA ? c.groupA : c.groupB));
     }
     case 'mix':
-      return Array.from({ length: size }, () =>
-        clampTraits({
-          disposition: rng.normal(c.mean.disposition, c.spread.disposition),
-          influence: rng.normal(c.mean.influence, c.spread.influence),
-        }),
-      );
+      return Array.from({ length: size }, () => drawTraits(c, rng));
   }
 }

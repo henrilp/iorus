@@ -10,30 +10,34 @@ export interface Villager {
    * Fixée à la naissance (héritée du parent avec une petite variation).
    */
   influence: number;
-  /** Part de récolte que le villageois croit que les autres versent au grenier. */
+  /** Part de son surplus que le villageois croit que les autres portent au grenier. */
   beliefShare: number;
-  /** Modération que le villageois croit que les autres ont à l'étang (1 = personne ne pêche). */
+  /** Modération que le villageois croit que les autres ont au lac (1 = personne ne pêche au-delà de son besoin). */
   beliefRestraint: number;
-  /** Mémoire des sanctions reçues pour avoir peu versé au grenier. */
+  /** Mémoire des sanctions reçues pour avoir versé moins que le dû. */
   fearGranary: number;
   /** Mémoire des sanctions reçues pour avoir trop pêché. */
-  fearPond: number;
+  fearLake: number;
+  /** Réserve du foyer, en poissons (les claies de séchage devant sa porte). */
   wealth: number;
   /** Âge en saisons. */
   ageSeasons: number;
   /** Âge (en années) auquel il mourra de vieillesse. */
   lifespanYears: number;
   hungerSeasons: number;
-  /** Revenu cumulé depuis le début de l'année (récolte gardée, part du grenier, pêche, sanctions). Remis à zéro après l'imitation. */
+  /** Revenu cumulé depuis le début de l'année (prise gardée, secours, part du chef, sanctions). Remis à zéro après l'imitation. */
   yearIncome: number;
   /** Saisons passées adulte depuis le début de l'année, pour ramener le revenu à une moyenne par saison. */
   yearSeasons: number;
-  /** Parts versées au grenier depuis le début de l'année, additionnées (pour désigner le plus généreux). */
+  /** Parts du surplus versées dans l'année, aux saisons où il avait un surplus (pour désigner le plus généreux). */
   yearShare: number;
+  /** Nombre de ces saisons. */
+  yearShareSeasons: number;
   parentId: number | null;
   /**
-   * Emplacement de sa maison sur l'anneau du village. Les villageois sont rangés par maison, puis par identifiant :
-   * un enfant prend la maison de son parent et s'installe donc juste à côté de lui.
+   * Place de sa maison le long de la rive : un entier, négatif pour les maisons ajoutées au bout gauche.
+   * Un enfant prend la place de son parent et s'installe donc juste à côté de lui. Les deux bouts de la rive
+   * ne sont pas voisins (fiche 0031).
    */
   home: number;
   isPlayer: boolean;
@@ -42,20 +46,32 @@ export interface Villager {
 }
 
 export interface LastActions {
-  harvest: number;
-  share: number;
-  contributed: number;
-  received: number;
-  /** Effort de pêche : 1 − modération. */
+  /** Vrai s'il a pêché et déposé cette saison (adulte et pas chef). */
+  actor: boolean;
+  /** Modération au lac : 0 = pêcher le plus possible, 1 = ne pêcher que le besoin de son foyer. */
+  restraint: number;
+  /** Effort de pêche, entre 0 et 1 (le besoin d'abord, puis 1 − modération sur le reste). */
   effort: number;
   caught: number;
+  /** Ce qui reste de la prise une fois le foyer nourri pour la saison. */
+  surplus: number;
+  /** Part du surplus choisie. */
+  share: number;
+  /** Poissons portés au grenier. */
+  deposited: number;
+  /** Secours reçu du grenier pour son foyer. */
+  relief: number;
+  /** Ce que le grenier a donné au foyer du chef. */
+  chiefTake: number;
   sanctionsGiven: number;
   /** Sanctions reçues pour le grenier. */
   sanctionsReceived: number;
   /** Sanctions reçues pour la pêche. */
-  pondSanctionsReceived: number;
-  /** Qui l'a sanctionné cette saison, grenier et pêche confondus (pour la fiche et les récits). */
+  lakeSanctionsReceived: number;
+  /** Qui l'a sanctionné cette saison, grenier et lac confondus (pour la fiche et les récits). */
   punishedBy: number[];
+  /** Vrai s'il lui a manqué de quoi manger après le secours. */
+  hungry: boolean;
 }
 
 export interface Traits {
@@ -75,22 +91,25 @@ export type PlayerProfile = Traits;
  * « neighbors » : faire comme il croit que font ses voisins, c'est-à-dire suivre sa croyance.
  */
 export interface PlayerConduct {
-  /** Part de la récolte versée au grenier, entre 0 et 1, ou « comme mes voisins ». */
+  /** Part du surplus portée au grenier, entre 0 et 1, ou « comme mes voisins ». */
   share: number | 'neighbors';
-  /** Modération à l'étang, entre 0 (pêcher le maximum) et 1 (ne pas pêcher), ou « comme mes voisins ». */
+  /**
+   * Modération au lac, entre 0 (pêcher le plus possible) et 1 (ne pêcher que le besoin de son foyer),
+   * ou « comme mes voisins ». Comme pour les autres, le besoin du foyer est pêché d'abord.
+   */
   restraint: number | 'neighbors';
   /** Vrai : la règle commune des naissances s'applique à lui. Faux : il n'aura pas d'enfant. */
   children: boolean;
 }
 
-export type SanctionDomain = 'granary' | 'pond';
+export type SanctionDomain = 'granary' | 'lake';
 
 /** Une décision du joueur. Elle s'applique à la saison suivante. */
 export type PlayerAction =
   | { kind: 'conduct'; conduct: PlayerConduct }
   | { kind: 'sanction'; targetId: number; domain: SanctionDomain }
-  /** Seulement s'il est chef : les sanctions autorisées au village. */
-  | { kind: 'rules'; granary: boolean; pond: boolean };
+  /** Seulement s'il est chef : les sanctions autorisées au village et le dû (borné par `dueRateMax`). */
+  | { kind: 'rules'; granary: boolean; lake: boolean; due: number };
 
 /** Les chemins vers la place de chef (fiches 0026 et 0027). */
 export type ChiefPath = 'eldest' | 'highestIncome' | 'mostGenerous';
@@ -107,8 +126,8 @@ export interface Chief {
 export interface ChiefEvent {
   chiefId: number;
   path: ChiefPath;
-  /** Les sanctions autorisées après sa décision ; null si c'est le joueur, qui décide lui-même. */
-  rules: { granary: boolean; pond: boolean } | null;
+  /** Les sanctions autorisées et le dû après sa décision ; null si c'est le joueur, qui décide lui-même. */
+  rules: { granary: boolean; lake: boolean; due: number } | null;
 }
 
 /** Le journal des choix : avec la graine et les réglages, il suffit à rejouer exactement la même vie. */
@@ -122,7 +141,7 @@ export interface JournalEntry {
 export interface PlayerSanctionOutcome {
   targetId: number;
   domain: SanctionDomain;
-  /** Faux si la cible n'était plus assez sous la moyenne, avait déjà reçu toutes ses amendes, ou si le joueur ne pouvait pas payer. */
+  /** Faux si la cible n'était plus en faute, avait déjà reçu toutes ses amendes, ou si le joueur ne pouvait pas payer. */
   applied: boolean;
 }
 
@@ -143,14 +162,39 @@ export interface SimConfig {
 export interface SeasonMetrics {
   season: number;
   year: number;
+  /** Vrai pendant la dernière saison de l'année, l'hiver. */
+  winter: boolean;
+  /** Vrai pendant une mauvaise année. */
+  leanYear: boolean;
   population: number;
   adults: number;
   meanWealth: number;
-  /** Stock de l'étang en fraction de sa capacité. */
-  pond: number;
-  pondDepleted: boolean;
-  /** Part moyenne de la récolte versée au grenier par les adultes. */
+  /** Stock du lac en fraction de sa capacité. */
+  lake: number;
+  lakeDepleted: boolean;
+  /** Poissons dans le grenier, à la fin de la saison. */
+  granary: number;
+  /** Le dû en vigueur. */
+  due: number;
+  hasChief: boolean;
+  /** Prise moyenne d'un adulte qui pêche. */
+  meanCatch: number;
+  meanEffort: number;
+  meanRestraint: number;
+  /** Part de ceux qui pêchent qui ont un surplus. */
+  withSurplus: number;
+  /** Part moyenne du surplus portée au grenier, chez ceux qui en ont un. */
   meanShare: number;
+  /** Part de ceux qui ont un surplus qui en versent moins que le dû moins l'écart de sanction. */
+  belowDue: number;
+  deposited: number;
+  relief: number;
+  chiefTake: number;
+  /** Foyers qui ont eu besoin du secours, et ce que le grenier n'a pas pu leur donner. */
+  reliefHouseholds: number;
+  reliefUncovered: number;
+  /** Personnes à qui il a manqué de quoi manger après le secours. */
+  hungry: number;
   meanDisposition: number;
   meanInfluence: number;
   /** Répartition des dispositions de toute la population en 10 tranches de 0,1 (parts qui somment à 1). */
@@ -159,13 +203,13 @@ export interface SeasonMetrics {
   wealthGini: number;
   /** Inégalités de revenu : Gini de ce que chaque adulte a gagné cette saison, avant les repas. */
   incomeGini: number;
-  /** Vrai si la saison a été une saison de sécheresse. */
-  drought: boolean;
-  /** Sanctions de la saison, grenier et pêche confondus. */
+  /** Sanctions de la saison, grenier et lac confondus. */
   sanctions: number;
-  pondSanctions: number;
+  lakeSanctions: number;
   births: number;
   deaths: number;
+  /** Morts de faim de la saison (comptées dans `deaths`). */
+  starved: number;
   /** Nouveaux venus installés à la fin de la saison. */
   arrivals: number;
 }
@@ -174,8 +218,12 @@ export interface SimState {
   params: SimParams;
   season: number;
   villagers: Villager[];
-  pondStock: number;
-  pondCapacity: number;
+  lakeStock: number;
+  lakeCapacity: number;
+  /** Poissons gardés au grenier, d'une saison et d'une année sur l'autre. */
+  granary: number;
+  /** Le dû : part du surplus que chacun est censé porter au grenier. Fixé par le chef, sinon `dueRate`. */
+  due: number;
   nextId: number;
   history: SeasonMetrics[];
   extinct: boolean;
@@ -183,8 +231,8 @@ export interface SimState {
   chief: Chief | null;
   /** Le chef choisi pendant la dernière saison, s'il y en a eu un. */
   chiefEvent: ChiefEvent | null;
-  /** Saisons de sécheresse qui restent, celle en cours comprise ; 0 hors sécheresse. */
-  droughtLeft: number;
+  /** Saisons de mauvaise année qui restent, celle en cours comprise ; 0 sinon. */
+  leanLeft: number;
   /** Le villageois que le joueur conduit, tant qu'il vit ; null sinon. */
   controlledId: number | null;
   /** Sa ligne de conduite actuelle. */
