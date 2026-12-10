@@ -73,7 +73,7 @@ Les noms entre crochets sont des paramètres ; ceux qui sont nouveaux sont list�
 
 1. **La saison.** La dernière saison de l'année est l'hiver : la prise de tous est réduite. Si les mauvaises années sont activées, l'une d'elles peut commencer au début de l'année, tirée de la graine, comme la sécheresse d'aujourd'hui.
    `facteur = (1 − [winterSeverity] en hiver) × (1 − [leanYearSeverity] pendant une mauvaise année)`
-2. **La pêche.** Chaque adulte décide de sa modération par la règle actuelle (disposition, croyance sur la modération de ses voisins, influençabilité, peur des sanctions de la surpêche). Rien ne change dans cette règle.
+2. **La pêche.** Chaque adulte décide de sa modération par la règle actuelle (disposition, croyance sur la modération de ses voisins, influençabilité, peur des sanctions de la surpêche). Rien ne change dans cette règle. *Modifié le 2026-12-10 après mesure : on pêche d'abord de quoi nourrir son foyer, et la modération ne porte que sur l'effort au-delà (voir « Mesures du prototype et décisions du 2026-12-10 »).*
    `prise = [maxCatch] × (1 − modération) × stock ÷ capacité × facteur × (1 + normale(0, [catchNoise]))`, jamais plus que le stock.
 3. **Le dépôt.** On mange d'abord : le surplus est ce qui reste de la prise une fois le foyer nourri pour la saison. Le dû est une part du surplus, la même pour tous : `[dueRate]`. Chaque adulte choisit la part de son surplus qu'il porte au grenier, par la règle actuelle de la part versée, à une différence près : la peur d'une sanction le pousse vers le dû, et non plus vers ce qu'il croit que font les autres.
    `base = (1 − influençabilité) × disposition + influençabilité × [conditionalSlope] × croyance ; part = base + max(0, [dueRate] − base) × peur + normale(0, [behaviorNoise])`, bornée entre 0 et 1.
@@ -137,7 +137,7 @@ Les valeurs se fixent par mesure, pas dans cette fiche. Cibles à atteindre, à 
 3. Un villageois qui ne verse rien et pêche comme les autres passe l'hiver sur sa propre réserve.
 4. La surpêche appauvrit avant de tuer : il faut que le village ait grandi, ou que presque tous pêchent au maximum, pour que le lac s'effondre.
 5. Dans un village mélangé, avec un dû modéré, le grenier couvre le secours d'un hiver ordinaire sans se vider.
-6. Le village grandit vers ce que le lac peut nourrir sans le dépasser d'un coup puis s'effondrer.
+6. Le village grandit vers ce que le lac peut nourrir sans le dépasser d'un coup puis s'effondrer. *Allégée le 2026-12-10 : le village peut grandir ; dépasser puis connaître une famine, et même disparaître dans certaines graines, est permis (voir plus bas).*
 
 Chaque résultat montré au joueur doit tenir quand on fait varier les paramètres. Un seuil de fait stylisé ne s'assouplit pas sans le dire à Henri.
 
@@ -187,9 +187,38 @@ Chaque résultat montré au joueur doit tenir quand on fait varier les paramètr
   - **Des dialogues plus riches.** Une phrase d'accueil, puis des questions que le joueur choisit de poser (ce que tu as pris, ce que tu as versé, comment ça va chez toi, ce que font les autres d'après toi). Le contenu de la phrase vient des deux traits du moteur ; le ton vient de l'identifiant, comme les habits, et jamais de la disposition, pour que le chiche ne soit pas antipathique par construction.
   - **Un registre du village chez le chef**, plutôt qu'un scribe qui serait un personnage hors du modèle. Il ne donne que des mesures du moteur (ce qui est versé, le lac, les habitants, les morts de faim, les sanctions, les chefs et leurs règles), jamais la disposition moyenne.
 - **Ordre de construction proposé :**
-  1. un prototype de mesure du modèle seul, sans toucher au moteur publié, pour proposer des valeurs qui atteignent les cibles ;
+  1. un prototype de mesure du modèle seul, sans toucher au moteur publié, pour proposer des valeurs qui atteignent les cibles (fait le 2026-12-10 : `src/proto/pecheurs/`, `pnpm pecheurs`) ;
   2. Henri valide les valeurs, les cibles et la place de chaque fait stylisé ;
   3. le moteur, avec `rules.ts`, `paramSpec.ts`, les tests et `pnpm robustness` avant et après, dans le même commit ;
   4. le labo et le prototype en texte ;
   5. la carte et les gestes du jeu ;
   6. la spec, la vision et le README.
+
+## Mesures du prototype et décisions du 2026-12-10
+
+L'étape 1 de l'ordre de construction est faite : `src/proto/pecheurs/` suit cette fiche saison par saison, à part du moteur publié, et `pnpm pecheurs` écrit un rapport (le lac seul, les cibles, les faits du moteur transposés, des trajectoires). Les chiffres ci-dessous viennent de ce rapport, sur 5 à 10 graines, dans un village mélangé (disposition 0,5 ± 0,2, influençabilité 0,7 ± 0,15) de 30 habitants. Le prototype garde les valeurs du moteur pour tout ce que la fiche ne change pas ; les choix d'interprétation qu'il fait sont notés dans son code.
+
+### Ce que la mesure a montré
+
+- **L'hiver resserre la fenêtre du dilemme.** Le calcul de cette fiche (0,13 à 0,23) est fait sans hiver. Avec un hiver qui divise la prise par deux, le rapport `maxCatch` ÷ capacité par villageois doit valoir environ 0,20 pour que le dilemme existe au départ (plein effort à moins de 0,9 fois la prise du meilleur effort) sans que le lac s'effondre avant que le village ait grandi d'un cinquième. L'exemple de la fiche (24 et 150) ne donne aucun dilemme (0,99). Des valeurs qui tiennent les cibles du lac : capacité 200 par villageois et `maxCatch` 40. La capacité par villageois décide seule de ce que chacun peut manger : il en faut environ 160 pour un adulte et un enfant. La fenêtre étroite est à présenter comme telle : le résultat dépend d'une valeur précise.
+- **Avec l'effort à 1 − modération, un village généreux meurt de faim.** Le poisson étant la seule nourriture, un villageois de disposition 0,9 (modération d'environ 0,85) prend 2 à 6 poissons quand il en mange 8. Au-delà d'une modération d'environ 0,2, se retenir n'aide plus le lac et affame celui qui se retient.
+- **Sans condition de réserve, seule la faim freine les naissances.** Un enfant met 15 ou 16 ans à pêcher : la génération née dans l'abondance arrive quand le lac baisse déjà, et le village dépasse ce que le lac nourrit, puis connaît une famine. Avec une natalité de 0,25 (valeur du moteur), la population explose ; vers 0,05, le village monte à 80 ou 90 habitants puis perd une grande partie d'entre eux. Trois freins ont été mesurés et écartés : pas d'enfant dans un foyer qui a eu faim, pas d'enfant si la prise de l'année n'a pas couvert les repas, une natalité proportionnelle au niveau du lac (la seule qui évitait les famines, mais seulement pour une natalité de 0,06).
+- **Le grenier accumule des années de repas.** Chacun verse environ la moitié de son surplus selon sa disposition, bien au-delà d'un dû modéré : le grenier monte à 15 000 ou 18 000 poissons. Le secours couvre environ 94 % des besoins sur une partie ; pendant que le lac baisse, personne n'a faim, ce qui laisse naître plus d'enfants, puis le grenier se vide d'un coup.
+- **Monter le dû ne secourt pas mieux.** Sans sanctions, le dû ne change rien (mesuré). Avec sanctions, natalité 0,05, effort à 1 − modération : de 0 à 0,8, le secours donné triple, mais les morts de faim passent de 36 à 56-76 par partie et les villages disparus de 0 à 4 sur 10. Un grenier plus gros fait naître plus d'enfants avant que le lac ne lâche.
+- **Les faits du moteur, transposés** (mêmes scénarios et seuils) : F2, F4 et F6 tiennent ; F3 est plafonné par le dû (0,09 à 0,11 pour un seuil de 0,1) ; F5 casse dans la plupart des réglages ; F7 casse partout. Avec la règle de modération retenue, F1 et H1 tiennent.
+
+### Décisions d'Henri
+
+1. **On pêche d'abord de quoi nourrir son foyer** ; la modération ne porte que sur l'effort au-delà : `effort = effort du besoin + (1 − modération) × (1 − effort du besoin)`, où l'effort du besoin est ce qu'il faut, au niveau actuel du lac et pour la saison, pour pêcher les repas du foyer (au plus 1). C'est le pendant du « on mange d'abord » du dépôt. Son prix, mesuré : quand le village est nombreux, chacun pêche au moins son besoin même si le lac s'épuise ; il descend plus bas, et plus de villages disparaissent (natalité 0,05 : 1 sur 10 sans dû, 3 sur 10 avec un dû de 0,3 et des sanctions, 10 sur 10 avec un dû de 0,6).
+2. **L'âge adulte passe à 15 ans** : on commence à pêcher à 15 ans. C'est l'une des deux voies notées plus haut pour l'âge des chapitres.
+3. **Les naissances restent sans condition**, comme le dit cette fiche ; `birthProbability` vers 0,05, à confirmer.
+4. **Le jeu est un bac à sable, pas une partie forcément stable.** Avoir trop d'enfants, ce qui fait mourir de faim la génération suivante, est un mécanisme réel que le joueur doit pouvoir constater. La sixième cible devient : le village peut grandir (plus haute population au moins 1,5 fois le départ, en moyenne sur les graines). Les famines, les chutes de population et les villages disparus sont mesurés et montrés, sans seuil : certaines graines peuvent échouer.
+
+### Ce qui reste ouvert
+
+- Ce que doit apporter le grenier : Henri a demandé d'« adapter l'impôt pour secourir un peu mieux », mais la mesure montre que monter le dû aggrave les famines. À préciser : moins de morts par famine, ou une famine mieux visible ; et si un dû élevé, presque toujours fatal avec la règle de modération retenue, doit rester à la portée du chef (`dueRateMax` vaut 0,6 dans le prototype).
+- Les seuils proposés pour les cibles, que cette fiche ne fixe pas : 0,9 pour le dilemme, 1,2 fois le village de départ pour l'effondrement, 0,1 pour l'hiver sans secours et pour le grenier, 1,5 pour la croissance. La mesure de la troisième cible repose sur trop peu de cas quand les sanctions sont actives : elle est à refaire.
+- La place de chaque fait stylisé (`stylizedFacts.ts` ou `calibrationHypotheses.ts`).
+- Rien n'est encore mesuré avec la configuration du jeu (le chef qui fixe le dû, 2 voisins observés, les mauvaises années, les nouveaux venus), ni la question ouverte de [0029](0029-configuration-du-jeu.md).
+- Les étapes 2 à 6 de l'ordre de construction.
+
