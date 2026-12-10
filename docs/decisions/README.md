@@ -71,3 +71,4 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0028](0028-la-nourriture-se-perd.md) | La nourriture se perd : 2 % de la réserve chaque saison | Acceptée |
 | [0029](0029-configuration-du-jeu.md) | La configuration du jeu en un seul endroit, revérifiée par l'outil de robustesse | Acceptée (valeurs à trancher) |
 | [0030](0030-une-vie-a-pied.md) | Une vie à pied : les maisons sur l'anneau du moteur, la saison prévue sur une copie, des gestes qui fixent la ligne de conduite | Proposée |
+| [0031](0031-village-de-pecheurs.md) | Un village de pêcheurs au bord d'un lac : une seule nourriture, un grenier qui stocke, un dû fixé par le chef | Proposée |

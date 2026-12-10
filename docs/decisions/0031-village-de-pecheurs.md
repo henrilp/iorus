@@ -1,0 +1,195 @@
+# 0031. Un village de pêcheurs au bord d'un lac : une seule nourriture, un grenier qui stocke, un dû fixé par le chef
+
+- Statut : Proposée
+- Date : 2026-12-10
+
+## Contexte
+
+En jouant la vie à pied ([0030](0030-une-vie-a-pied.md)), le système champ, grenier, étang se révèle trop compliqué pour ce qu'il raconte :
+
+- **Deux nourritures pour deux questions que le jeu ne nomme pas.** Le champ donne une récolte privée, l'étang une pêche dans un bien commun. Le joueur voit deux sources, deux unités (des sacs, des poissons) et une réserve qui les mélange, sans comprendre que l'une pose la question de donner et l'autre celle de prendre.
+- **Le grenier ne fait pas ce que dit son nom.** Il ne stocke rien : tout ce qui est versé est multiplié par `granaryMultiplier` et rendu dans la saison. Rien dans la fiction n'explique ce multiplicateur, et le grenier n'amortit ni l'hiver ni une sécheresse ([0024](0024-secheresse-en-option.md) le note).
+- **Verser n'a aucun repère.** « 5 sacs sur 11 » ne se lit ni comme peu ni comme beaucoup, et la sanction vise « nettement moins que la moyenne », une norme qui glisse avec les comportements.
+- **Le plan ne montre pas le modèle.** L'anneau des maisons est une convention du moteur ; le champ et l'étang sont hors du cercle.
+
+Cette fiche propose un autre modèle, plus simple à dire, et la carte qui va avec. Elle décrit des règles ; elle ne fixe aucune valeur. L'implémentation sera faite à part, après mesure.
+
+## Options envisagées
+
+Le monde :
+
+1. **Garder champ, grenier, étang, et mieux le dire.** Aucun changement de modèle, mais les défauts du grenier restent.
+2. **Un village de pêcheurs en simple habillage** (la mer qui nourrit, un lagon qui s'épuise). Il reste deux sources, toutes deux du poisson : plus confus qu'aujourd'hui.
+3. **Une seule nourriture, pêchée dans un lac, et un grenier qui stocke.** Un seul flux, une seule unité, et le grenier devient un vrai stock.
+
+Pourquoi verser au grenier :
+
+1. **Un avantage de conservation** (le poisson se garderait mieux au fumoir commun). Écarté : sécher ou fumer se fait à l'échelle d'une famille, l'avantage serait un multiplicateur déguisé.
+2. **Un versement libre, sans repère**, comme aujourd'hui.
+3. **Un prélèvement d'office par le moteur.** Il n'y aurait plus de geste, plus de dilemme, plus de caractère visible au grenier.
+4. **Un dû fixé par le chef, que chacun verse ou non.** Le geste reste entier ; chaque dépôt se lit par rapport au dû.
+
+Ce que le grenier rend :
+
+1. **Des parts égales en hiver seulement** : quelqu'un pourrait mourir de faim en été à côté d'un grenier plein.
+2. **Au prorata de ce qu'on a versé** : c'est une banque, sans dilemme.
+3. **Le secours, et le partage à parts égales de ce qui dépasse une réserve.** Écarté par Henri : une règle et un paramètre de plus, pour revenir au partage d'aujourd'hui.
+4. **Le secours seul** : le grenier nourrit celui qui n'a plus rien, et ne rend rien d'autre.
+
+Sur quoi porte le dépôt :
+
+1. **Une part de la prise**, comme la part de la récolte aujourd'hui. Avec le secours seul, on pourrait verser son propre repas puis se faire nourrir par le grenier, et le dû pèserait sur celui qui n'a déjà pas de quoi manger.
+2. **Une part du surplus**, ce qui reste de la prise une fois le foyer nourri. On mange d'abord ; on ne verse rien quand il ne reste rien.
+
+Les naissances : aujourd'hui, il faut une réserve pour avoir un enfant, et l'enfant en reçoit une part en dot. Écarté par Henri : dans la réalité, on n'attend pas d'avoir une réserve ; ce qui compte, c'est que l'enfant, une fois né, est une bouche à nourrir.
+
+La nourriture qui se perd ([0028](0028-la-nourriture-se-perd.md), 2 % de la réserve par saison) : écartée par Henri, comme une complexité inutile.
+
+Les accidents : des pirates ont été envisagés à la place de la sécheresse. Écartés : un ennemi extérieur déplace le sujet de « moi ou nous » vers « nous contre eux », appelle une mécanique de défense, et voisine mal avec les nouveaux venus pacifiques ([0025](0025-nouveaux-venus-en-option.md)).
+
+La carte :
+
+1. **Un lac rond, le bâtiment commun au milieu sur pilotis.** Belle image, mais il masque le lac, demande une passerelle, et un cercle parfait ne donne aucun repère pour retrouver sa maison.
+2. **Un cercle fermé de maisons**, comme l'anneau du moteur : aucune place pour grandir.
+3. **Sans barques, le bâtiment commun sur une presqu'île.** Le lac serait un obstacle : il faudrait en faire le tour pour aller d'une maison à l'autre.
+4. **Un arc de maisons sur une rive irrégulière, des barques pour traverser, le bâtiment commun sur un îlot.**
+
+## Décision
+
+Monde : option 3. Grenier : un dû (option 4), le secours seul (option 4), un dépôt pris sur le surplus (option 2). Carte : option 4.
+
+### Le monde
+
+- **Une seule nourriture, le poisson, et une seule unité.** Les champs, la récolte et les sacs disparaissent.
+- **Un lac**, bien commun, qui se repeuple selon la règle actuelle de l'étang ([0010](0010-peche-de-schaefer.md)) : croissance logistique, prise proportionnelle à l'effort et au stock.
+- **Chacun pêche depuis chez soi**, d'une cabane au bord de l'eau. On traverse le lac en barque, mais la barque ne sert qu'à se déplacer : elle ne change pas la prise.
+- **Une réserve par villageois**, chez lui, comme aujourd'hui.
+- **Un grenier commun, qui est un stock** : une nouvelle variable d'état, vide au lancement. Il ne multiplie rien.
+- **Les maisons sont rangées le long de la rive**, sur une ligne et non plus sur un anneau.
+
+### Une saison, dans l'ordre
+
+Les noms entre crochets sont des paramètres ; ceux qui sont nouveaux sont listés plus bas.
+
+1. **La saison.** La dernière saison de l'année est l'hiver : la prise de tous est réduite. Si les mauvaises années sont activées, l'une d'elles peut commencer au début de l'année, tirée de la graine, comme la sécheresse d'aujourd'hui.
+   `facteur = (1 − [winterSeverity] en hiver) × (1 − [leanYearSeverity] pendant une mauvaise année)`
+2. **La pêche.** Chaque adulte décide de sa modération par la règle actuelle (disposition, croyance sur la modération de ses voisins, influençabilité, peur des sanctions de la surpêche). Rien ne change dans cette règle.
+   `prise = [maxCatch] × (1 − modération) × stock ÷ capacité × facteur × (1 + normale(0, [catchNoise]))`, jamais plus que le stock.
+3. **Le dépôt.** On mange d'abord : le surplus est ce qui reste de la prise une fois le foyer nourri pour la saison. Le dû est une part du surplus, la même pour tous : `[dueRate]`. Chaque adulte choisit la part de son surplus qu'il porte au grenier, par la règle actuelle de la part versée, à une différence près : la peur d'une sanction le pousse vers le dû, et non plus vers ce qu'il croit que font les autres.
+   `base = (1 − influençabilité) × disposition + influençabilité × [conditionalSlope] × croyance ; part = base + max(0, [dueRate] − base) × peur + normale(0, [behaviorNoise])`, bornée entre 0 et 1.
+   `surplus = max(0, prise − [consumption] − [childConsumption] × enfants à sa charge) ; grenier += part × surplus ; réserve += prise − part × surplus`
+4. **Les sanctions**, si elles sont autorisées. Au grenier, le fautif est celui qui a un surplus et en verse moins que le dû, et non plus moins que la moyenne ; le reste est inchangé (sanctions graduées de [0021](0021-sanctions-graduees.md), coût pour celui qui sanctionne, amende perdue).
+   `cibles = adultes qui ont un surplus et dont la part < [dueRate] − [sanctionGap] ; amendes au plus = partie entière(([dueRate] − part) ÷ [sanctionGap])`
+   Au lac, rien ne change : le fautif est celui dont la modération est nettement sous la moyenne.
+5. **Les repas et le secours.** Chacun mange sur sa réserve, comme aujourd'hui. Celui à qui il manque de quoi manger est nourri par le grenier. Si le grenier ne suffit pas pour tous, il est réparti au prorata de ce qui manque à chacun. Une saison de faim est comptée seulement s'il manque encore quelque chose après le secours. Le grenier ne rend rien d'autre. Rien ne se perd, ni dans les réserves ni au grenier : le poisson séché se garde.
+6. **Les croyances, la mémoire des sanctions, le lac qui se repeuple, vieillir et mourir** : inchangés. Chacun observe ses voisins le long de la rive.
+
+### À la fin de l'année
+
+- **Les naissances ne demandent plus de réserve.** Un adulte en âge fertile a chaque année une chance d'avoir un enfant, quelle que soit sa réserve. L'enfant naît sans rien et mange sur la réserve de son parent ; devenu adulte, il commence avec une réserve vide, comme le villageois du joueur. Le joueur peut toujours refuser d'avoir des enfants.
+  `si [fertileAgeMin] ≤ âge ≤ [fertileAgeMax] : probabilité [birthProbability]`
+- **L'imitation, les nouveaux venus** : inchangés. Le revenu que l'imitation compare devient : prise gardée + secours reçu − sanctions.
+- **Le chef** est choisi comme aujourd'hui ([0026](0026-le-chef.md), [0027](0027-chemins-du-chef-equilibres.md)). En plus des sanctions autorisées, il fixe le dû pour son mandat. Un chef non joueur le fixe selon sa disposition : `[dueRate] = disposition × [dueRateMax]`, arrondi au dixième. Le joueur chef choisit le dû entre 0 et `[dueRateMax]`, par dixièmes.
+- **Le chef ne pêche pas.** Pendant son mandat, il ne prend rien au lac et ne verse rien. Le grenier nourrit son foyer à chaque saison, avant le secours des autres. Si le grenier ne suffit pas, il mange sur sa réserve, puis a faim comme tout le monde. Son revenu, pour l'imitation, est ce que le grenier lui donne.
+- Sans chef, le dû est celui du réglage.
+
+### Le voisinage, sur une ligne
+
+- Les voisins d'un villageois sont les adultes les plus proches le long de la rive, alternativement d'un côté et de l'autre. Au bout de la rive, ils sont tous du même côté. Les deux bouts ne sont pas voisins.
+- Un enfant prend la maison de son parent, comme aujourd'hui.
+- Les maisons des nouveaux venus s'ajoutent aux deux bouts de la rive, un groupe à un bout, le suivant à l'autre.
+
+### Les paramètres
+
+| Paramètre | Sort | Statut proposé |
+|---|---|---|
+| `baseHarvest`, `farmlandCapacity`, `granaryMultiplier` | supprimés | |
+| `birthWealthThreshold`, `birthEndowment` | supprimés : une naissance ne demande plus de réserve, et l'enfant naît sans dot | |
+| `birthProbability` | gardé, à recalibrer : il ne valait que pour ceux qui avaient la réserve | à revoir |
+| `spoilage` | supprimé : la nourriture ne se perd plus | |
+| `harvestNoise` | devient `catchNoise` | inchangé |
+| `pond*` | deviennent `lake*`, textes « lac » | inchangé |
+| `drought*` | deviennent `leanYear*`, textes « mauvaise année » | `hypothese` |
+| `winterSeverity` | nouveau : part de la prise perdue en hiver | `hypothese` |
+| `dueRate` | nouveau : le dû, part du surplus | `hypothese` |
+| `dueRateMax` | nouveau : le dû le plus haut qu'un chef peut fixer | `hypothese` |
+
+Les paramètres dont la source vient d'expériences de bien public à multiplicateur (à commencer par `conditionalSlope`) s'appliquent ici à un stock partagé : c'est une extrapolation. Leur statut est à revoir un par un ; aucun ne reste `source` sans que la source dise quelque chose d'un stock.
+
+### Ce que l'arithmétique du lac impose
+
+Calcul fait hors dépôt, vérifié par simulation d'un lac seul (effort constant, sans hiver, sans enfants, sans aléa). À refaire dans l'outil de robustesse.
+
+Soit `u` la part du stock que le village prend en une saison : `u = [maxCatch] × somme des efforts ÷ capacité`. Le stock se stabilise à `stock ÷ capacité = (1 + r − 1 ÷ (1 − u)) ÷ (r × (1 − u))`, avec `r = [pondGrowth]`. Avec la valeur actuelle de 0,3 :
+
+- **Le lac rend au plus 0,075 × sa capacité par saison**, pour `u` proche de 0,13 (stock à 57 %).
+- **Au-delà de `u = r ÷ (1 + r)`, soit 0,23, le lac ne se renouvelle plus.**
+- **Le lac plafonne la population.** Il n'y a plus de champs pour nourrir un village qui grandit. Avec 8 mangés par adulte et par saison, il faut une capacité d'au moins 107 par villageois de départ pour nourrir durablement les seuls adultes de départ, et plus de 320 pour que le village triple comme aujourd'hui. Au plafond, se retenir coûte des repas.
+- **Le dilemme du lac n'existe dès le départ que si `[maxCatch] ÷ capacité par villageois` est entre 0,13 et 0,23.** En dessous, pêcher autant qu'on peut est aussi le mieux pour tous, tant que le village n'a pas grandi. Aujourd'hui ce rapport vaut 0,08 avec le grand étang et 0,20 avec le petit.
+- Exemple, pour fixer les idées et non comme proposition : `maxCatch` 24 et une capacité de 150 par villageois de départ. Au départ, si tous pêchent au maximum, chacun prend 10,4 par saison ; au meilleur effort commun, 11,2. Avec une fois et demie plus d'adultes, le plein effort vide le lac, et le meilleur effort commun ne donne plus que 7,5.
+
+### Le calibrage
+
+Les valeurs se fixent par mesure, pas dans cette fiche. Cibles à atteindre, à confirmer ou à corriger par Henri au vu des mesures :
+
+1. Au départ, au meilleur effort commun, un adulte prend plus qu'il ne mange, avec de quoi élever un enfant.
+2. Le dilemme du lac existe dès le départ : le plein effort de tous donne nettement moins que le meilleur effort commun.
+3. Un villageois qui ne verse rien et pêche comme les autres passe l'hiver sur sa propre réserve.
+4. La surpêche appauvrit avant de tuer : il faut que le village ait grandi, ou que presque tous pêchent au maximum, pour que le lac s'effondre.
+5. Dans un village mélangé, avec un dû modéré, le grenier couvre le secours d'un hiver ordinaire sans se vider.
+6. Le village grandit vers ce que le lac peut nourrir sans le dépasser d'un coup puis s'effondrer.
+
+Chaque résultat montré au joueur doit tenir quand on fait varier les paramètres. Un seuil de fait stylisé ne s'assouplit pas sans le dire à Henri.
+
+### Le joueur
+
+- **Deux gestes.** Chez lui, il lance sa ligne de 0 à 5 fois : son effort est lancers ÷ 5, comme aujourd'hui. Au grenier, il voit sa prise, ce que mange son foyer et ce qui reste, puis choisit combien de poissons il porte ; le dû est affiché à côté (« tu as pêché 11, ton foyer en mange 8, il en reste 3 ; le dû : 1 »).
+- **La prise se voit à chaque lancer**, au lieu de n'être connue qu'à la fin de la saison. Il faut pour cela que le nombre et l'ordre des tirages du moteur ne dépendent pas de ce que décide le joueur : la saison prévue sur une copie (0030) reste alors exacte, et la prise d'un lancer se lit dans la prévision.
+- **La ligne de conduite** ([0022](0022-le-joueur-conduit-son-villageois.md)) ne change pas de forme : une part versée, une modération, des enfants ou non. S'il est chef, il fixe aussi le dû.
+- **Le secours n'est pas un geste** : le moteur l'applique, et le bilan de la saison le dit.
+
+### La carte
+
+- **Un lac à la rive légèrement irrégulière**, toujours à l'écran ou sur la petite carte : son niveau de poisson doit se lire sans tableau.
+- **Les maisons font un arc le long d'une rive**, environ la moitié du tour au départ, dans l'ordre du moteur : deux maisons voisines à l'écran sont voisines dans le moteur. L'arc grandit par ses deux bouts.
+- **Un déversoir sépare les deux bouts de la rive** : l'arc ne se referme jamais, ce qui dit à l'écran que les deux bouts ne sont pas voisins.
+- **Chaque maison a sa cabane de pêche sur l'eau**, avec une longue ligne, et sa barque. On voit pêcher ses voisins.
+- **On traverse le lac en barque.** Le joueur embarque sans y penser : avancer sur l'eau depuis sa cabane fait apparaître la barque, avec les mêmes touches et la même vitesse qu'à pied. Les villageois vont au grenier de la même façon. La barque ne pêche pas, et l'aide du jeu le dit.
+- **Le bâtiment commun (le grenier) est sur un îlot**, face au milieu de l'arc et un peu décentré, visible de partout. Son niveau se voit.
+- **Chacun dépose à son tour, dans l'ordre de la rive.** On voit ce que versent ceux qui passent juste avant et juste après soi, c'est-à-dire ses voisins. C'est une mise en scène : la règle reste « on voit ses voisins », elle ne dépend d'aucune durée.
+- **La carte montre l'état du village sans tableau** : le poisson qui se raréfie dans le lac, le niveau du grenier, des claies de séchage devant chaque porte pour la réserve du foyer, les maisons vides, une bannière devant la maison du chef, qui change de porte avec lui.
+- **De légères irrégularités** (un arbre, un rocher, une maison de travers) servent de repères. Elles viennent de l'identifiant, jamais du hasard du moteur, comme les teintes des habits.
+- **En hiver, le lac gèle.** On marche sur la glace au lieu de prendre la barque, à la même vitesse, et on pêche par un trou devant sa cabane. C'est seulement une image : la règle de l'hiver reste la prise réduite, rien d'autre ne change.
+- La cabane, la barque, la glace, l'îlot et le déversoir sont du décor : ils ne changent aucune règle.
+
+## Conséquences
+
+- **C'est un nouveau modèle, pas un réglage.** Il revient sur le gel de [0015](0015-modele-v1-fige.md). Si la fiche est acceptée, elle remplace en partie [0006](0006-premier-calibrage.md) (le calibrage, et la réserve demandée pour avoir un enfant), [0007](0007-sanctions-limitees-au-grenier.md) et [0021](0021-sanctions-graduees.md) (la référence des sanctions au grenier), [0016](0016-taille-de-l-etang-au-choix.md) (les tailles proposées), [0023](0023-voisinage-en-option.md) (l'anneau), [0024](0024-secheresse-en-option.md) (la sécheresse), [0025](0025-nouveaux-venus-en-option.md) (où vont les maisons), [0026](0026-le-chef.md) (ce que décide le chef), [0028](0028-la-nourriture-se-perd.md) (en entier : la nourriture ne se perd plus) et [0030](0030-une-vie-a-pied.md) (le plan et les gestes). Leurs statuts ne changent qu'à l'acceptation.
+- **Les sept faits stylisés sont à rétablir, et leur place à décider.** Les faits sur le lac (tragédie des communs, sanctions de la surpêche) gardent leur sens. Les faits sur le grenier (passager clandestin, sanctions, invasion) viennent d'expériences de bien public à multiplicateur ; ici, le grenier assure contre la faim ; il ne multiplie rien et ne rend rien à parts égales. Henri décide lesquels restent dans `stylizedFacts.ts` et lesquels passent dans `calibrationHypotheses.ts`.
+- **La décision ouverte de [0029](0029-configuration-du-jeu.md) se repose à neuf.** Avec deux voisins, trois faits cassent dans le modèle actuel ; il faut refaire la mesure dans celui-ci avant de choisir entre ses trois voies.
+- **Le « nous » ne rapporte plus la même chose aux deux endroits.** Au lac, se retenir ensemble donne plus de poisson à tous. Au grenier, verser ne crée rien : cela protège de la faim. Le grand dilemme est au lac ; celui du grenier ressemble à une assurance que certains ne paient pas.
+- **Le grenier garde ce qu'il reçoit d'une année sur l'autre.** Ce qui n'a pas servi au secours reste pour l'hiver suivant ou le prochain accident. Si le dû rapporte durablement plus que le secours ne coûte, le grenier grossit sans que rien n'en revienne aux foyers, en dehors de la table du chef, tant qu'il n'a pas d'autre usage (un officier de justice). Un grenier qui déborde est un signe lisible que le dû est plus haut que nécessaire.
+- **Plus rien n'use les réserves.** [0028](0028-la-nourriture-se-perd.md) avait ajouté la perte pour que les réserves ne grossissent pas sans limite : sans elle, les inégalités de patrimoine remontent (indice de Gini d'environ 0,6 au lieu de 0,4 dans le modèle actuel) et reflètent surtout l'âge et l'héritage. L'effet est moins gênant ici, puisque la réserve ne décide plus des naissances et que l'imitation compare les revenus ([0014](0014-imitation-du-revenu.md)). À mesurer : des réserves et un grenier qui ne cessent de grossir.
+- **La richesse ne décide plus des naissances.** [0020](0020-une-vie-puis-l-histoire.md) mesurait que le chiche laisse des dizaines de descendants et le généreux presque aucun, parce que seule la réserve permettait un enfant. Cette asymétrie disparaît. Ce qui limite le village, c'est la faim : chaque enfant est une bouche de plus, prise sur le surplus de son parent, puis sur le secours. La population peut dépasser ce que le lac nourrit, puis chuter. À mesurer en premier : c'est la sixième cible du calibrage, et `birthProbability` en est le réglage.
+- **Un foyer nombreux ne verse rien.** Le dû porte sur le surplus : celui qui a beaucoup d'enfants n'en a pas, et peut vivre du secours. Le jeu doit le laisser voir sans le commenter.
+- **Un dû que personne ne fait respecter ne change rien.** Il n'agit que par la peur des sanctions et par ce que chacun voit faire à ses voisins. C'est voulu : cela prépare l'officier de justice. Mais un chef qui fixe un dû sans autoriser les sanctions ne fait qu'afficher un nombre, et le jeu doit le laisser voir.
+- **Une norme qui ne glisse plus.** Aujourd'hui, quand tout le monde verse moins, la moyenne baisse et plus personne n'est fautif. Avec un dû, la faute ne dépend plus des autres : les sanctions tiendront sans doute mieux, et pas au-dessus du dû. À mesurer.
+- **Un nouveau profiteur.** Pêcher peu, verser peu et se faire nourrir par le secours devient possible. Le secours compte dans le revenu que l'imitation compare : à mesurer, et à revoir si cela suffit à faire imiter ceux qui vivent du grenier.
+- **Le lac peut s'effondrer et des villageois mourir de faim.** [0006](0006-premier-calibrage.md) et [0020](0020-une-vie-puis-l-histoire.md) écartaient une survie écrite dans un chiffre. Cette fiche lit le principe autrement : ce qu'on refuse, c'est un résultat fabriqué par une valeur cachée ou une conclusion dictée au joueur, pas un modèle dont les comportements ont des conséquences. « On survit toujours seul » était aussi une thèse écrite dans un chiffre. Si la fiche est acceptée, [0001](0001-fable-sans-etiquette-politique.md) et AGENTS.md sont à préciser dans ce sens, par une fiche.
+- **La taille du lac devient le premier réglage du monde** : elle décide de la population que le village peut atteindre.
+- **Les saisons à pied raccourcissent** : on pêche chez soi, il ne reste qu'un trajet, en barque, vers le grenier. `LIFE_PACING` est à remesurer.
+- **La barque invite à croire qu'elle compte** (aller plus loin, trouver un bon coin). Elle ne compte pas : il n'y a qu'un stock. Le lac doit aussi rester assez grand pour ne pas être encombré quand le village grandit.
+- **Le chef vit du grenier qu'il remplit par le dû.** Trois effets à mesurer. Un chef qui fixe un dû nul vide le grenier dont il mange, puis a faim : un chef non joueur fixe le dû selon sa seule disposition, sans regarder son propre repas. Un chef en place ne pêche ni ne verse : il ne peut être choisi à nouveau que par le chemin de l'âge. Le joueur chef n'a plus de geste au lac ni au grenier pendant dix ans : ses saisons de chef ne comptent pas dans la disposition que ses enfants héritent, et il faut vérifier que ces chapitres restent intéressants à jouer.
+- **Un développement possible : l'officier de justice.** Aujourd'hui, seuls les villageois sanctionnent, et d'autant plus volontiers que leur disposition est haute : dans un village d'égoïstes, personne ne fait respecter le dû. Un officier nourri par le grenier, comme le chef, sanctionnerait ceux qui versent moins que le dû, quelle que soit la disposition des autres. C'est le levier envisagé pour qu'un village d'égoïstes ne reste pas sans règle. À décider par une fiche, avec ses coûts : il mange sur un grenier que les égoïstes ne remplissent pas, et ce qu'il change doit se mesurer, pas se supposer.
+- **Ce qui est reporté**, parce que le grenier est maintenant un stock avec des sorties : l'officier de justice, d'autres règles de partage que le chef pourrait choisir, un quota de pêche.
+- **Hors de cette fiche**, parce qu'elles ne dépendent pas du modèle : trois idées discutées le même jour, notées ici pour ne pas les perdre, et qui restent à décider.
+  - **Les âges des chapitres.** Le premier chapitre commence à 15 ans et déborde sur 16, l'âge adulte du moteur : quatre saisons sans geste, puis un saut de 16 à 25. Deux voies : commencer à 16 ans, ou passer l'âge adulte à 15 (un paramètre du moteur, donc à mesurer).
+  - **Des dialogues plus riches.** Une phrase d'accueil, puis des questions que le joueur choisit de poser (ce que tu as pris, ce que tu as versé, comment ça va chez toi, ce que font les autres d'après toi). Le contenu de la phrase vient des deux traits du moteur ; le ton vient de l'identifiant, comme les habits, et jamais de la disposition, pour que le chiche ne soit pas antipathique par construction.
+  - **Un registre du village chez le chef**, plutôt qu'un scribe qui serait un personnage hors du modèle. Il ne donne que des mesures du moteur (ce qui est versé, le lac, les habitants, les morts de faim, les sanctions, les chefs et leurs règles), jamais la disposition moyenne.
+- **Ordre de construction proposé :**
+  1. un prototype de mesure du modèle seul, sans toucher au moteur publié, pour proposer des valeurs qui atteignent les cibles ;
+  2. Henri valide les valeurs, les cibles et la place de chaque fait stylisé ;
+  3. le moteur, avec `rules.ts`, `paramSpec.ts`, les tests et `pnpm robustness` avant et après, dans le même commit ;
+  4. le labo et le prototype en texte ;
+  5. la carte et les gestes du jeu ;
+  6. la spec, la vision et le README.
