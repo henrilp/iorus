@@ -2,6 +2,8 @@
 
 Brouillon de travail pour la proposition [0020](decisions/0020-une-vie-puis-l-histoire.md) : la liste des moments où le jeu sollicite le joueur pendant sa vie, et ce que chacun fait dans le moteur. Ce document disparaîtra dans la spec si la proposition est acceptée.
 
+La proposition [0032](decisions/0032-une-vie-enfant-du-chef.md) remplacerait les chapitres par une vie en temps continu, née enfant du chef ; si elle est acceptée, ce brouillon sera réécrit.
+
 Un prototype en texte les met à l'épreuve : la page `vie/` (code dans `src/vie/`), sans graphismes ni déplacement. Tous les moments ci-dessous y sont.
 
 ## Règles d'écriture

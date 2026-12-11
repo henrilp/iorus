@@ -1,0 +1,126 @@
+# 0032. Une vie en trente minutes : naître enfant du chef, un temps qui ne saute pas, un petit village, aucun but annoncé
+
+- Statut : Proposée
+- Date : 2026-12-11
+
+## Contexte
+
+La vie jouée suit aujourd'hui [0020](0020-une-vie-puis-l-histoire.md) et [0030](0030-une-vie-a-pied.md) : cinq chapitres d'environ une année, à 15, 25, 35, 45 et 55 ans, à pied, avec un geste au lac et au grenier à chaque saison, et dix années qui passent vite entre deux chapitres. Henri doute de l'attrait de cette structure. Les mesures et le brouillon des moments ([MOMENTS.md](../MOMENTS.md)) disent déjà pourquoi :
+
+- **Le joueur pèse peu.** Un villageois qui verse 80 % au lieu de 20 % fait monter la part versée par les autres de 0,03 dans un village de 30, de 0,08 dans un village de 10 (mesures de 0020). Le geste répété à chaque saison change donc un nombre que personne ne voit bouger.
+- **La conséquence se lit au lieu de se sentir.** Entre deux chapitres, dix ans passent : le lien entre un choix et son effet passe presque toujours par un résumé.
+- **Les visages ne durent pas.** En dix ans, le village double ou triple et les voisins changent ; MOMENTS.md craint que l'ouverture d'un chapitre devienne « une liste d'inconnus ».
+- **La marche ne peut pas porter une vie.** À 60 ou 75 secondes par saison, une année dure 4 à 5 minutes ; une vie de 60 ans en demanderait 4 à 5 heures. Les chapitres sont venus de cette contrainte, pas d'un choix de jeu.
+- **Les années de chef sont pauvres.** Le chef ne pêche pas et ne décide que du dû et des sanctions ; il n'est chef que si le tirage le désigne, et peut ne jamais l'être.
+
+Henri propose une autre forme : une vie entière en une trentaine de minutes, le joueur né enfant du chef, qui apprend petit à petit le fonctionnement du village puis le gouverne. Il cite Galérapagos, jeu de société coopératif où un petit groupe doit survivre ensemble, chacun pouvant aussi tirer son épingle du jeu. Il souhaite aussi un mode pour les joueurs qui veulent rejouer une graine et chercher de meilleurs choix.
+
+## Options envisagées
+
+Pour la forme de la vie :
+
+1. **Garder les cinq chapitres de 0020.** Ce qui existe déjà, mais avec les défauts listés plus haut.
+2. **Des chapitres plus nombreux et plus courts**, tous les cinq ans par exemple. Les sauts sont plus courts, mais ce sont toujours des sauts, et chaque chapitre doit encore réintroduire les visages.
+3. **Une vie en temps continu**, qui accélère et ralentit sans jamais sauter, le joueur né enfant du chef. On voit les visages vieillir et les enfants grandir ; le levier qui pèse le plus (les règles, d'après 0020) est donné au joueur.
+4. **Une dynastie** : plusieurs vies enchaînées, le joueur reprenant son héritier à sa mort. Écartée pour l'instant : trente minutes, c'est une vie. Elle reste ouverte pour plus tard.
+
+Pour la place de chef :
+
+1. **Le tirage du moteur** ([0026](0026-le-chef.md), [0027](0027-chemins-du-chef-equilibres.md)) : la place du joueur dans la partie dépendrait d'un tirage, et une vie pourrait passer sans jamais gouverner.
+2. **Une place à gagner** : le joueur est l'enfant du chef, mais la succession suit les chemins du moteur ; sa conduite de jeune adulte compte pour l'obtenir. Plus riche, mais incertaine. Écartée pour commencer, elle pourra revenir.
+3. **Une chefferie héréditaire garantie** : la coutume de ce village veut que l'enfant succède au parent. Retenue pour commencer.
+
+Pour le but :
+
+1. **Un but annoncé**, comme la survie du groupe dans Galérapagos. Écarté : il dirait au joueur ce qui compte. Un but « le village survit » ferait du I un simple moyen ; un but double « le village et ta lignée » présenterait les deux comme une opposition à arbitrer.
+2. **Aucun but annoncé, des faits montrés.** Retenu.
+
+Pour la taille du village : garder un village de départ de 30 (le joueur pèse 0,03) ou le réduire à une douzaine d'adultes (environ 0,08 dans les mesures de 0020, et des visages qu'on peut connaître). Galérapagos se joue à 12 au plus.
+
+## Décision
+
+Forme : option 3. Chef : option 3. But : option 2. Village : une douzaine d'adultes au départ.
+
+### Une vie en temps continu
+
+- **Le temps ne saute jamais.** Il coule à un rythme qui change selon l'âge du joueur et ce qui se passe, et s'arrête pour une décision ou une conversation. Le joueur peut le ralentir ou l'accélérer ; trente minutes est le rythme par défaut, pas une contrainte.
+- **Le rythme proposé, à mesurer**, réuni dans la configuration du jeu et affiché dans l'aide comme `LIFE_PACING` aujourd'hui :
+
+  | Période | Âges | Durée visée | Par an, environ |
+  |---|---|---|---|
+  | Enfance | 0 à 14 ans | 4 minutes | 17 secondes |
+  | Jeunesse | 15 à 29 ans | 8 minutes | 30 secondes |
+  | Chefferie | 30 ans à la mort | 14 minutes | 30 secondes |
+  | Après la mort | 50 ans de chronique | 3 minutes | 4 secondes |
+
+  À 30 secondes par an, une saison dure environ 7 secondes.
+- **La ligne de conduite devient le contrôle principal** ([0022](0022-le-joueur-conduit-son-villageois.md)). À ce rythme, un geste à chaque saison n'est plus possible.
+- **Le geste sert à apprendre.** Aux premières fois (première pêche à 15 ans, premier passage au grenier, première sanction possible), le temps ralentit jusqu'au rythme d'une saison à pied ; le geste fixe la ligne de conduite, comme dans 0030. Ensuite, la ligne s'applique seule, et le joueur la change depuis le panneau ou lors d'un moment.
+- **On marche toujours dans le village**, pour parler, regarder le lac et le grenier, voir qui pêche et qui a faim. Pendant que le joueur parle, le temps s'arrête, comme aujourd'hui.
+
+### Naître enfant du chef
+
+- **Le joueur naît, à 0 an, enfant du chef du village.** Au lancement, le chef est son parent.
+- **Enfance (0 à 14 ans) : on apprend en regardant.** L'enfant ne pêche pas et ne verse rien ; il suit son parent, et chaque règle du village s'apprend par une scène vue : le dû que fixe le parent, l'hiver, le grenier qui secourt, une sanction, un voisin qui a faim. Ce sont des récits, jamais de faux choix (règle des moments). C'est aussi là que le joueur rencontre ceux de son âge, qu'il retrouvera toute sa vie.
+- **Jeunesse (15 à 29 ans) : on vit sous les règles de son parent.** Ligne de conduite, enfants, sanctions au cas par cas : le joueur subit comme pêcheur le dû et les sanctions que fixe son parent.
+- **La passation, proposée : à 30 ans, ou à la mort du parent si elle arrive avant.** Le jeu le présente comme une coutume du village, pas comme une évidence. Un calcul rapide, sur l'espérance de vie seule (60 ans, écart 8, sans la faim), montre que la mort du parent décide souvent :
+  - si le parent a entre 18 et 45 ans à la naissance du joueur, comme le moteur le tire aujourd'hui, il meurt avant les 15 ans du joueur environ une fois sur neuf, et avant ses 30 ans une fois sur deux ;
+  - s'il a entre 18 et 25 ans, presque jamais avant 15 ans, et environ une fois sur sept avant 30 ans.
+
+  Proposé : le parent est tiré parmi les adultes de 18 à 25 ans, pour que la jeunesse sous ses règles dure le plus souvent quinze ans. Si le parent meurt quand même avant les 15 ans du joueur, un chef désigné par les chemins du moteur assure l'intérim jusque-là.
+- **Chefferie (30 ans à la mort) : le joueur gouverne pour la vie.** Il fixe le dû et les sanctions autorisées ([0031](0031-village-de-pecheurs.md)), peut encore sanctionner, et décide de ses enfants. Le chef ne pêche pas et le grenier nourrit son foyer en premier : un dû élevé protège d'abord sa propre maison. Le jeu le dit, sans commentaire.
+- **La succession du joueur, proposée : il désigne l'héritier parmi ses enfants adultes**, l'aîné par défaut. Sans enfant adulte à sa mort, les chemins du moteur choisissent un nouveau chef. Les règles en vigueur restent jusqu'à ce que le successeur les change ([0026](0026-le-chef.md)).
+
+### Un petit village
+
+- **Une douzaine d'adultes au départ** dans la vie jouée. La capacité du lac reste proportionnelle au village de départ (200 par villageois, [0031](0031-village-de-pecheurs.md)) : le dilemme du lac ne change pas.
+- **Quelques personnes qui durent**, nommées et toujours reconnaissables : le parent, ceux de l'âge du joueur, ses enfants. Elles sont désignées par leurs liens (« ta sœur », « le fils de Paul »), et leurs répliques sont tirées du moteur.
+
+### Aucun but annoncé
+
+- **Le jeu ne dit jamais ce qu'il faut viser.**
+- **À la fin, des faits côte à côte**, tous tirés du moteur, sans « contre » ni classement : combien de temps le village a duré et combien il compte d'habitants à la fin de la chronique, combien de tes descendants vivent, combien de gens ont eu faim de ton vivant et après, l'état du lac et du grenier, le dû et les sanctions en vigueur. Le village et la lignée y figurent parmi d'autres faits, jamais comme les deux termes d'un choix.
+- **Sur une même graine, la fin compare avec les vies précédentes du joueur.** Celui qui veut faire mieux se fixe lui-même une cible. La liste des faits montrés est large, sinon le chiffre affiché seul deviendrait un but caché.
+- **Rejouer une graine** : depuis le début, ou depuis un point de reprise (au moins la passation, à 30 ans). Le journal et le déterminisme le rendent possible ([0022](0022-le-joueur-conduit-son-villageois.md)).
+- **Ce que le joueur trouvera en cherchant à faire mieux vaut pour ce village et cette graine**, pas pour les humains. Le jeu le dit : les valeurs dont dépend le résultat (la natalité, « sur le fil » dans [0031](0031-village-de-pecheurs.md)) sont des hypothèses.
+
+## Conséquences
+
+### Ce que le moteur doit gagner
+
+Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche le modèle de tous, sa propre fiche et une nouvelle passe de `pnpm robustness`.
+
+- **A. Le joueur naît à 0 an, enfant du chef.** `playerStartAge` existe ; il faut que le parent soit tiré parmi les adultes de 18 à 25 ans et qu'il soit le chef au lancement.
+- **B. La succession héréditaire, en option** : passation à l'âge fixé ou à la mort du parent, intérim, désignation de l'héritier par le joueur. Seul le village de la vie jouée l'active ; les vérifications désactivent déjà le chef (`GAME_CHECK_PARAMS`), donc les faits stylisés ne bougent pas.
+- **C. Un aléa qui ne se rebat pas.** Aujourd'hui, tout l'aléa passe par un seul flux (`src/sim/rng.ts`) : le nombre de tirages dépend de qui est vivant et de qui peut être sanctionné. Changer un choix à 20 ans change donc tout le hasard qui suit, jusqu'aux mauvaises années (`src/sim/engine.ts`, tirées dans le même flux). Rejouer une graine ne compare alors rien de fiable, ce que 0020 notait déjà. Il faut que chaque tirage ne dépende que de la graine, de sa nature, de qui et de quand. C'est une décision d'architecture, avec sa fiche : elle change toutes les parties, donc les chiffres de chaque fait, sans en changer la loi. À faire avant tout prototype de comparaison.
+- **D. Le village de la vie jouée à une douzaine d'adultes**, dans la configuration du jeu ([0029](0029-configuration-du-jeu.md)).
+
+### Ce qu'il faut mesurer avant de construire
+
+- **Combien de petits villages tiennent toute une vie.** Avec une douzaine d'adultes, le hasard des naissances et des morts pèse plus. Une vie qui s'arrête à 25 ans parce que le village s'est éteint est un échec de rythme. À mesurer sur 20 à 50 graines.
+- **L'âge réel de la passation** selon l'âge du parent à la naissance, et la fréquence de l'intérim, avec la faim en plus de l'espérance de vie.
+- **Combien de joueurs ont des gens de leur âge** dans un village de douze adultes, avec une natalité de 0,05.
+- **Les faits stylisés et les hypothèses avec ce village**, par l'outil de robustesse. Aucun seuil ne s'assouplit sans le dire à Henri.
+
+### Ce qui change dans le jeu
+
+- **0020 et 0030 seraient en partie remplacées** si cette fiche est acceptée. De 0020 : les cinq chapitres, le début à 15 ans, et le chef seulement par tirage. Restent : une vie puis l'histoire, aucun but, la ligne de conduite, le voisinage, la chronique. De 0030 : le rythme (une saison à pied, les chapitres) et le geste à chaque saison. Restent : le plan, la saison prévue sur une copie (pour les gestes des premières fois), les formes en pixels, l'accueil.
+- **La journée des villageois** (la chorégraphie de chaque saison, [0031](0031-village-de-pecheurs.md)) ne se joue en entier qu'aux saisons ralenties. Au rythme ordinaire, la carte montre l'état du village (le lac, le grenier, les claies de séchage) comme le fait l'observateur.
+- **MOMENTS.md est à réécrire** autour de l'enfance, de la jeunesse et de la chefferie, si la fiche est acceptée. Les moments de chapitre (4, 5, 6) disparaissent ; ce qui change autour du joueur se voit en continu.
+
+### Ce qui reste fragile
+
+- **Les années de chef restent pauvres.** Le dû et les sanctions ne remplissent sans doute pas quatorze minutes. D'autres leviers sont possibles, pris parmi les institutions observées dans la gestion des communs (Ostrom, à vérifier) : un plafond d'effort au lac, la fermeture du lac une saison, l'ordre du secours au grenier. Chacun serait une règle nouvelle, avec sa fiche. On ne les ajoute que si un prototype montre ce manque.
+- **Le facteur qui décide des famines est hors de portée.** D'après [0031](0031-village-de-pecheurs.md), le dépassement vient de la natalité, que le joueur ne règle que pour ses propres enfants. Celui qui cherche les meilleurs choix finira par le voir. Un levier du chef sur les naissances sentirait le tract : pas de réponse pour l'instant.
+- **L'enfance n'a pas de décision.** Quatre minutes sans choix, c'est long si les scènes sont pauvres. Elle doit rester courte et accélérable.
+- **Le chef de départ ne change pas d'avis.** Un chef non joueur fixe ses règles selon sa disposition, pas selon ce qu'il voit. Pendant l'enfance et la jeunesse, le joueur verra les conséquences de règles fixes, pas un parent qui gouverne. Un chef qui réagit à l'état du village serait une règle nouvelle, à sourcer ou à poser comme hypothèse.
+- **Une chefferie héréditaire est une institution.** Le jeu la présente comme la coutume de ce village, sans la commenter ([0001](0001-fable-sans-etiquette-politique.md)).
+- **Le joueur ne pêche qu'une quinzaine d'années.** Devenu chef, il ne pêche plus ; la ligne de conduite au lac ne compte que de 15 à 30 ans.
+
+### Ordre de construction proposé
+
+1. Les mesures ci-dessus, hors moteur, avec le prototype de mesure (`pnpm pecheurs`).
+2. L'aléa par clé (C), avec sa fiche.
+3. La naissance du joueur et la succession héréditaire (A, B), le petit village (D).
+4. Un prototype en texte de la chefferie, adapté de `vie/` : une graine fixe, un point de reprise à la passation, la fin avec ses faits comparés. Si rejouer un quart d'heure de chefferie pour faire mieux n'intéresse pas en texte, le reste n'y changera rien.
+5. Ensuite seulement, le rythme continu dans le jeu à pied.

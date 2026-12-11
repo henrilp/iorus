@@ -72,3 +72,4 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0029](0029-configuration-du-jeu.md) | La configuration du jeu en un seul endroit, revérifiée par l'outil de robustesse | Acceptée (valeurs à trancher) |
 | [0030](0030-une-vie-a-pied.md) | Une vie à pied : les maisons sur l'anneau du moteur, la saison prévue sur une copie, des gestes qui fixent la ligne de conduite | Proposée, en partie remplacée par 0031 |
 | [0031](0031-village-de-pecheurs.md) | Un village de pêcheurs au bord d'un lac : une seule nourriture, un grenier qui stocke, un dû fixé par le chef | Acceptée |
+| [0032](0032-une-vie-enfant-du-chef.md) | Une vie en trente minutes : naître enfant du chef, un temps qui ne saute pas, un petit village, aucun but annoncé | Proposée |

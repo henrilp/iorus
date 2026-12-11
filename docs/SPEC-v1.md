@@ -132,6 +132,8 @@ La fiche [0020](decisions/0020-une-vie-puis-l-histoire.md) propose de remplacer 
 - Cinq chapitres (15, 25, 35, 45, 55 ans) ; entre deux, le temps file et seules des cartes l'arrêtent. À la mort, une chronique de ce qui reste.
 - Le rythme (durée d'une saison à pied, nombre de lancers, chapitres) est affiché dans l'aide du jeu.
 
+La fiche [0032](decisions/0032-une-vie-enfant-du-chef.md) propose une autre forme, pas encore construite : une vie entière en une trentaine de minutes, en temps continu, le joueur né enfant du chef dans un village d'une douzaine d'adultes, sans but annoncé.
+
 Si 0020 est acceptée, ce chapitre remplacera le parcours, l'intro et l'écran de simulation ci-dessus.
 
 ## Fin de partie
