@@ -1,14 +1,18 @@
 /**
- * Le village, en formes provisoires. La scène lit le moteur à travers la session,
- * ne le modifie jamais, et ne fait que dessiner ce que la chorégraphie lui dit.
+ * Le village de l'observateur (fiche 0019), sur le même plan et avec la même journée que la vie à pied (fiche 0031) :
+ * la scène lit le moteur à travers la session, ne le modifie jamais, et ne fait que raconter la saison déjà calculée,
+ * dans l'ordre des règles : la pêche, les dépôts au grenier, les sanctions, puis les repas et le secours.
+ *
+ * On voit tout le village ; la molette rapproche, un glisser déplace la vue.
  */
 import * as Phaser from 'phaser';
-import { isAdult, type Villager } from '../../sim';
-import { GRANARY_WINDOW, POND_WINDOW, SANCTION_WINDOW, levelAt, positionAt } from '../core/choreography';
+import { isAdult } from '../../sim';
+import { GRANARY_WINDOW, LAKE_WINDOW, MEAL_WINDOW, SANCTION_WINDOW, levelAt } from '../core/choreography';
 import { NO_WALK_SPEED } from '../core/display';
-import { FIELD, GRANARY, Houses, POND, WORLD, slotPosition } from '../core/layout';
+import { households, villageNeed } from '../core/mapState';
 import type { GameSession, SeasonRecord } from '../core/session';
-import { hash01 } from '../core/visualHash';
+import { buildVillageMap, type VillageMap } from '../core/villageMap';
+import { VillageView, type Walker } from './villageView';
 
 export interface VillageBridge {
   session: GameSession;
@@ -19,44 +23,18 @@ export interface VillageBridge {
   onSelect(id: number): void;
 }
 
-const COLORS = {
-  ground: [0x86b36b, 0x9fb35c, 0xae9255, 0xc7d0cf],
-  crops: [0x5f9a3c, 0xd2b04a, 0x9a6a33, 0xb9c2c0],
-  soil: 0x7a5a3a,
-  house: 0xd9b48a,
-  roof: 0x8f4a37,
-  emptyHouse: 0x9a8f80,
-  granary: 0x8a6a4a,
-  grain: 0xe8c860,
-  waterFull: 0x3b7cc0,
-  waterEmpty: 0x7d7752,
-  fish: 0xf0f4f8,
-  villager: 0xf6ead2,
-  outline: 0x2b2b2b,
-  selected: 0xffffff,
-  sanction: 0xd8432f,
-};
-const FISH_DOTS = 24;
+/** Rapprochement maximal à la molette. */
+const MAX_ZOOM = 3;
 
 export class VillageScene extends Phaser.Scene {
   private readonly bridge: VillageBridge;
-  private readonly houses = new Houses();
-  private readonly sprites = new Map<number, Phaser.GameObjects.Arc>();
-  private byId = new Map<number, Villager>();
-  private ground!: Phaser.GameObjects.Rectangle;
-  private fieldGfx!: Phaser.GameObjects.Graphics;
-  private houseGfx!: Phaser.GameObjects.Graphics;
-  private granaryFill!: Phaser.GameObjects.Rectangle;
-  private pond!: Phaser.GameObjects.Ellipse;
-  private fish: Phaser.GameObjects.Arc[] = [];
-  private sanctionGfx!: Phaser.GameObjects.Graphics;
+  private view!: VillageView;
+  private map!: VillageMap;
   private ring!: Phaser.GameObjects.Arc;
-  private granaryFrom = 0;
-  private granaryTo = 0;
-  private pondFrom = 1;
-  private pondTo = 1;
-  private seasonIndex = 0;
+  private need = 1;
+  private fitZoom = 0;
   private lastFrame: number | null = null;
+  private dragged = false;
 
   constructor(bridge: VillageBridge) {
     super('village');
@@ -64,27 +42,74 @@ export class VillageScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.ground = this.add.rectangle(WORLD.width / 2, WORLD.height / 2, WORLD.width, WORLD.height, COLORS.ground[0]);
-    this.fieldGfx = this.add.graphics();
-    this.houseGfx = this.add.graphics();
+    this.view = new VillageView(this, (id) => {
+      if (!this.dragged) this.bridge.onSelect(id);
+    });
+    this.cameras.main.setRoundPixels(true);
+    this.ring = this.add.circle(0, 0, 13).setStrokeStyle(2, 0xffffff).setVisible(false).setDepth(9_000);
+    this.rebuild();
+    this.fit();
+    this.scale.on('resize', () => this.fit());
 
-    this.add.rectangle(GRANARY.x + GRANARY.width / 2, GRANARY.y + GRANARY.height / 2, GRANARY.width, GRANARY.height, COLORS.granary).setStrokeStyle(3, COLORS.outline);
-    this.granaryFill = this.add.rectangle(GRANARY.x + 8, GRANARY.y + GRANARY.height - 8, GRANARY.width - 16, 0, COLORS.grain).setOrigin(0, 1);
-    this.add.triangle(GRANARY.x + GRANARY.width / 2, GRANARY.y - 14, 0, 28, GRANARY.width / 2 + 10, 0, GRANARY.width + 20, 28, COLORS.roof).setStrokeStyle(2, COLORS.outline);
+    // La molette rapproche autour du pointeur ; un glisser déplace la vue.
+    this.input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
+      const cam = this.cameras.main;
+      const before = cam.getWorldPoint(pointer.x, pointer.y);
+      cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.88 : 1.14), this.fitZoom, MAX_ZOOM));
+      const after = cam.getWorldPoint(pointer.x, pointer.y);
+      cam.scrollX += before.x - after.x;
+      cam.scrollY += before.y - after.y;
+      this.clampView();
+    });
+    this.input.on('pointerdown', () => (this.dragged = false));
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.isDown) return;
+      const dx = pointer.x - pointer.prevPosition.x;
+      const dy = pointer.y - pointer.prevPosition.y;
+      if (Math.abs(dx) + Math.abs(dy) > 1) this.dragged = true;
+      const cam = this.cameras.main;
+      cam.scrollX -= dx / cam.zoom;
+      cam.scrollY -= dy / cam.zoom;
+      this.clampView();
+    });
+  }
 
-    this.pond = this.add.ellipse(POND.x, POND.y, POND.rx * 2, POND.ry * 2, COLORS.waterFull).setStrokeStyle(3, 0x2d5a86);
-    for (let i = 0; i < FISH_DOTS; i++) {
-      const angle = 2 * Math.PI * hash01(i, 21);
-      const r = 0.75 * Math.sqrt(hash01(i, 22));
-      this.fish.push(this.add.circle(POND.x + POND.rx * r * Math.cos(angle), POND.y + POND.ry * r * Math.sin(angle), 3, COLORS.fish));
-    }
+  /** Tout le village dans le cadre. */
+  private fit(): void {
+    const cam = this.cameras.main;
+    // Si l'on voyait tout le village, on continue de le voir tout entier ; sinon on garde le rapprochement.
+    const whole = this.fitZoom === 0 || cam.zoom <= this.fitZoom + 1e-6;
+    this.fitZoom = Math.min(this.scale.width / this.map.width, this.scale.height / this.map.height);
+    cam.setZoom(whole ? this.fitZoom : Phaser.Math.Clamp(cam.zoom, this.fitZoom, MAX_ZOOM));
+    if (whole) cam.centerOn(this.map.width / 2, this.map.height / 2);
+    this.clampView();
+  }
 
-    this.ring = this.add.circle(0, 0, 12).setStrokeStyle(2, COLORS.selected).setVisible(false).setDepth(5);
-    this.sanctionGfx = this.add.graphics().setDepth(6);
+  /** Garde le village dans le cadre : centré là où il est plus petit que la vue, sans en sortir ailleurs. */
+  private clampView(): void {
+    const cam = this.cameras.main;
+    const along = (center: number, view: number, size: number) => (view >= size ? size / 2 : Phaser.Math.Clamp(center, view / 2, size - view / 2));
+    const x = along(cam.scrollX + cam.width / 2, cam.width / cam.zoom, this.map.width);
+    const y = along(cam.scrollY + cam.height / 2, cam.height / cam.zoom, this.map.height);
+    cam.centerOn(x, y);
+  }
 
-    this.drawField();
-    this.syncVillagers(null);
-    this.drawLevels(0);
+  /** Le plan, calculé comme pour la vie à pied ; refait quand des maisons s'ajoutent aux bouts de la rive. */
+  private rebuild(): void {
+    const session = this.bridge.session;
+    const size = session.config.size;
+    const homes = session.sim.state.villagers.map((v) => v.home);
+    this.map = buildVillageMap(Math.min(0, ...homes), Math.max(size - 1, ...homes), size);
+    const s = session.sim.state;
+    const seasonOfYear = s.season === 0 ? 0 : (s.season - 1) % s.params.seasonsPerYear;
+    this.view.build(this.map, seasonOfYear, session.current?.metrics.winter ?? false);
+    this.view.syncHouses(households(session.sim));
+    this.need = villageNeed(session.sim);
+  }
+
+  private mapFits(): boolean {
+    for (const v of this.bridge.session.sim.state.villagers) if (v.home < this.map.minHome || v.home > this.map.maxHome) return false;
+    return true;
   }
 
   update(): void {
@@ -105,119 +130,52 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private applySeasons(records: SeasonRecord[]): void {
-    for (const r of records) {
-      this.granaryFrom = this.granaryTo;
-      this.granaryTo = r.granaryFill;
-      this.pondFrom = this.pondTo;
-      this.pondTo = r.metrics.pond;
+    const session = this.bridge.session;
+    if (!this.mapFits()) {
+      this.rebuild();
+      this.fit();
     }
-    // Plusieurs saisons dans la même image (×32) : seule la transition de la dernière est montrée.
+    // Plusieurs saisons dans la même image (×32) : seule la dernière est montrée.
     const last = records[records.length - 1]!;
-    this.seasonIndex = (last.metrics.season - 1) % 4;
-    this.ground.setFillStyle(COLORS.ground[this.seasonIndex]);
-    this.drawField();
-    this.syncVillagers(records);
+    const p = session.sim.state.params;
+    this.view.setSeason((last.metrics.season - 1) % p.seasonsPerYear, last.metrics.winter);
+    this.view.syncHouses(households(session.sim));
+    this.need = villageNeed(session.sim);
     this.bridge.onSeasons(records);
-  }
-
-  /** Crée et retire les formes des villageois, et redessine les maisons. */
-  private syncVillagers(records: SeasonRecord[] | null): void {
-    const state = this.bridge.session.sim.state;
-    const adult = (v: Villager) => isAdult(v, state.params);
-    this.houses.update(state.villagers, adult);
-    this.byId = new Map(state.villagers.map((v) => [v.id, v]));
-
-    const died = new Set(records?.flatMap((r) => r.died) ?? []);
-    for (const [id, sprite] of this.sprites) {
-      if (this.byId.has(id)) continue;
-      this.sprites.delete(id);
-      if (died.has(id)) this.tweens.add({ targets: sprite, alpha: 0, duration: 400, onComplete: () => sprite.destroy() });
-      else sprite.destroy();
-    }
-    for (const v of state.villagers) {
-      let sprite = this.sprites.get(v.id);
-      if (!sprite) {
-        sprite = this.add.circle(0, 0, 7, COLORS.villager).setStrokeStyle(2, COLORS.outline).setDepth(4);
-        sprite.setInteractive({ useHandCursor: true });
-        sprite.on('pointerdown', () => this.bridge.onSelect(v.id));
-        if (records) {
-          sprite.setAlpha(0);
-          this.tweens.add({ targets: sprite, alpha: 1, duration: 400 });
-        }
-        this.sprites.set(v.id, sprite);
-      }
-      sprite.setRadius(adult(v) ? 7 : 4);
-    }
-    this.drawHouses();
   }
 
   private drawFrame(): void {
     const session = this.bridge.session;
-    const t = session.progress;
+    const state = session.sim.state;
     const walking = session.speed > 0 && session.speed < NO_WALK_SPEED;
-    const params = session.sim.state.params;
-    for (const [id, sprite] of this.sprites) {
-      const v = this.byId.get(id);
-      if (!v) continue;
-      const p = positionAt(this.houses.homeOf(v), id, isAdult(v, params), t, walking);
-      sprite.setPosition(p.x, p.y);
+    // À ×32, on ne regarde que les niveaux : la saison est montrée finie.
+    const t = session.speed >= NO_WALK_SPEED ? 1 : session.progress;
+    const sanctionsShown = !walking || t >= SANCTION_WINDOW[0];
+    const walkers: Walker[] = state.villagers.map((v) => ({
+      id: v.id,
+      home: v.home,
+      role: !isAdult(v, state.params) ? 'child' : state.chief?.id === v.id ? 'chief' : 'adult',
+      marked: sanctionsShown && v.last.sanctionsReceived + v.last.lakeSanctionsReceived > 0,
+      gift: v.last.actor ? { deposited: v.last.deposited, surplus: v.last.surplus } : null,
+    }));
+    this.view.drawVillagers(walkers, t, walking);
+
+    const current = session.current;
+    if (current) {
+      const m = current.metrics;
+      this.view.drawLake(levelAt(current.lakeBefore, m.lake, t, LAKE_WINDOW));
+      // Le grenier se remplit à chaque dépôt, puis nourrit le chef et secourt ceux à qui il manque de quoi manger.
+      const filled = current.granaryBefore + m.deposited;
+      const granary = t < MEAL_WINDOW[0] ? levelAt(current.granaryBefore, filled, t, GRANARY_WINDOW) : levelAt(filled, m.granary, t, MEAL_WINDOW);
+      this.view.drawGranary(granary, this.need);
+    } else {
+      this.view.drawLake(state.lakeCapacity > 0 ? state.lakeStock / state.lakeCapacity : 0);
+      this.view.drawGranary(state.granary, this.need);
     }
-    this.drawLevels(t);
-    this.drawSanctions(t, walking);
-    const selected = this.bridge.selected === null ? undefined : this.sprites.get(this.bridge.selected);
+    this.view.lightWindows(walking && t > 0.86);
+
+    const selected = this.bridge.selected === null ? undefined : this.view.bodies.get(this.bridge.selected);
     this.ring.setVisible(selected !== undefined);
-    if (selected) this.ring.setPosition(selected.x, selected.y);
-  }
-
-  private drawLevels(t: number): void {
-    const fill = levelAt(this.granaryFrom, this.granaryTo, t, GRANARY_WINDOW);
-    // setSize, pas .height : il faut aussi recalculer la forme et son origine.
-    this.granaryFill.setSize(GRANARY.width - 16, (GRANARY.height - 16) * Math.min(1, Math.max(0, fill)));
-    const pond = levelAt(this.pondFrom, this.pondTo, t, POND_WINDOW);
-    const water = Phaser.Display.Color.Interpolate.ColorWithColor(
-      Phaser.Display.Color.ValueToColor(COLORS.waterEmpty),
-      Phaser.Display.Color.ValueToColor(COLORS.waterFull),
-      100,
-      Math.round(100 * Math.min(1, Math.max(0, pond))),
-    );
-    this.pond.setFillStyle(Phaser.Display.Color.GetColor(water.r, water.g, water.b));
-    const visible = Math.round(pond * FISH_DOTS);
-    this.fish.forEach((f, i) => f.setVisible(i < visible));
-  }
-
-  /** Une petite marque rouge au-dessus de chaque villageois sanctionné cette saison. */
-  private drawSanctions(t: number, walking: boolean): void {
-    const g = this.sanctionGfx;
-    g.clear();
-    if (walking && (t < SANCTION_WINDOW[0] || t > SANCTION_WINDOW[1])) return;
-    g.fillStyle(COLORS.sanction, 1);
-    for (const [id, sprite] of this.sprites) {
-      const v = this.byId.get(id);
-      if (!v) continue;
-      const n = v.last.sanctionsReceived + v.last.pondSanctionsReceived;
-      if (n === 0) continue;
-      g.fillTriangle(sprite.x - 5, sprite.y - 20, sprite.x + 5, sprite.y - 20, sprite.x, sprite.y - 11);
-    }
-  }
-
-  private drawField(): void {
-    const g = this.fieldGfx;
-    g.clear();
-    g.fillStyle(COLORS.soil, 1).fillRect(FIELD.x, FIELD.y, FIELD.width, FIELD.height);
-    g.fillStyle(COLORS.crops[this.seasonIndex] ?? COLORS.crops[0]!, 1);
-    for (let y = FIELD.y + 12; y < FIELD.y + FIELD.height - 6; y += 22) g.fillRect(FIELD.x + 10, y, FIELD.width - 20, 9);
-    g.lineStyle(3, COLORS.outline, 1).strokeRect(FIELD.x, FIELD.y, FIELD.width, FIELD.height);
-  }
-
-  private drawHouses(): void {
-    const g = this.houseGfx;
-    g.clear();
-    this.houses.owners.forEach((owner, slot) => {
-      const { x, y } = slotPosition(slot);
-      const empty = owner === null;
-      g.fillStyle(empty ? COLORS.emptyHouse : COLORS.house, empty ? 0.45 : 1).fillRect(x - 10, y - 6, 20, 14);
-      g.fillStyle(empty ? COLORS.emptyHouse : COLORS.roof, empty ? 0.45 : 1).fillTriangle(x - 13, y - 6, x + 13, y - 6, x, y - 17);
-      if (!empty) g.lineStyle(1, COLORS.outline, 0.6).strokeRect(x - 10, y - 6, 20, 14);
-    });
+    if (selected) this.ring.setPosition(selected.root.x, selected.root.y - 10);
   }
 }

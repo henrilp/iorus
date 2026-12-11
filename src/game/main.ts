@@ -1,5 +1,5 @@
 /**
- * Le jeu. Un accueil propose deux façons d'entrer au village :
+ * Le jeu. Un accueil propose deux façons d'entrer au village de pêcheurs (fiche 0031) :
  * - vivre une vie, à pied (fiche 0030) ;
  * - régler un village et le regarder : réglage en HTML, puis le village dans un canevas Phaser, avec le bandeau
  *   du temps et la fiche d'un villageois en HTML par-dessus (fiche 0019).
@@ -7,7 +7,6 @@
 import * as Phaser from 'phaser';
 import { getLang, onLangChange, setLang, tr } from '../i18n';
 import { SKIP_YEARS } from './core/display';
-import { WORLD } from './core/layout';
 import { GameSession } from './core/session';
 import { WalkSession } from './core/walk';
 import { VillageScene, type VillageBridge } from './scenes/VillageScene';
@@ -89,7 +88,7 @@ function startLife(choice: LifeChoice): void {
   let walkScene: WalkScene | null = null;
   const ui = new LifeUI(lifeUiRoot, session, {
     give: (n) => walkScene?.animateGive(n),
-    cast: () => walkScene?.animateCast(),
+    cast: (fish) => walkScene?.animateCast(fish),
     walkTo: (id) => walkScene?.walkTo(id),
     distanceTo: (id) => walkScene?.distanceTo(id) ?? Infinity,
     replay: () => startLife(choice),
@@ -157,15 +156,16 @@ function startVillage(s: SetupState): void {
     },
   };
   scene = new VillageScene(bridge);
+  // En développement seulement : pour inspecter la partie depuis la console.
+  if (import.meta.env.DEV) Object.assign(globalThis, { iorusGame: session, iorusVillage: scene });
   mountHud(session);
   refreshSheet();
   game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: canvasRoot,
-    width: WORLD.width,
-    height: WORLD.height,
-    backgroundColor: '#2b2b2b',
-    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    backgroundColor: '#1d2a1a',
+    pixelArt: true,
+    scale: { mode: Phaser.Scale.RESIZE, width: canvasRoot.clientWidth || 960, height: canvasRoot.clientHeight || 600 },
     scene: [scene],
     banner: false,
   });

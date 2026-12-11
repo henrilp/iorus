@@ -45,13 +45,16 @@ export function renderHud(root: HTMLElement, session: GameSession, actions: HudA
     const year = (current?.metrics.year ?? 0) + 1;
     const seasonName = tr(`season.${season === 0 ? 0 : (season - 1) % 4}` as TextKey);
     clock.textContent = `${tr('hud.year', { year })} · ${seasonName}`;
-    const pop = current?.metrics.population ?? session.sim.state.villagers.length;
-    const pond = current?.metrics.pond ?? 1;
-    const granary = current?.granaryFill ?? 0;
+    const state = session.sim.state;
+    const pop = current?.metrics.population ?? state.villagers.length;
+    const lake = current?.metrics.lake ?? (state.lakeCapacity > 0 ? state.lakeStock / state.lakeCapacity : 0);
+    const granary = current?.metrics.granary ?? state.granary;
+    const due = current?.metrics.due ?? state.due;
     stats.textContent = [
       tr('hud.population', { n: pop }),
-      tr('hud.granary', { pct: formatNumber(granary * 100, 0) }),
-      tr('hud.pond', { pct: formatNumber(pond * 100, 0) }),
+      tr('hud.lake', { pct: formatNumber(lake * 100, 0) }),
+      tr('hud.granary', { n: formatNumber(granary, 0) }),
+      tr('hud.due', { pct: formatNumber(due * 100, 0) }),
     ].join(' · ');
     for (const { speed, button } of speedButtons) {
       button.setAttribute('aria-pressed', String(session.speed === speed));

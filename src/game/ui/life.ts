@@ -1,22 +1,23 @@
 /**
- * L'interface d'une vie à pied (fiche 0030), en HTML par-dessus le village : le bandeau, l'invite du moment,
- * les gestes au grenier et à l'étang, les paroles des villageois, les cartes et la ligne de conduite.
+ * L'interface d'une vie à pied (fiches 0030 et 0031), en HTML par-dessus le village : le bandeau, l'invite du moment,
+ * les gestes à la cabane et au grenier, les paroles des villageois, les cartes, la ligne de conduite et les règles
+ * du village (que le joueur chef peut changer pendant son mandat).
  *
  * Tant qu'un panneau ou une carte est ouvert, le joueur ne bouge plus et le temps ne passe pas.
  */
 import { formatNumber, tr, type TextKey } from '../../i18n';
 import { isAdult, type PlayerConduct } from '../../sim';
 import { villagerName } from '../../vie/names';
-import { LIFE_PACING, type Card, type CardChoice, type Line, type WalkSession } from '../core/walk';
+import { LIFE_PACING, dueChoices, type Card, type CardChoice, type Line, type WalkSession } from '../core/walk';
 import { hasGiven } from '../core/walkChoreo';
 import type { WalkContext } from '../scenes/WalkScene';
 import { el } from './dom';
 
 export interface LifeHooks {
-  /** Animation : le joueur dépose n sacs au grenier. */
+  /** Animation : le joueur dépose n poissons au grenier. */
   give(n: number): void;
-  /** Animation : un lancer à l'étang. */
-  cast(): void;
+  /** Animation : un lancer depuis la cabane, qui rapporte `fish` poissons dans le panier. */
+  cast(fish?: number): void;
   /** Le joueur marche vers ce villageois. */
   walkTo(id: number): void;
   distanceTo(id: number): number;
@@ -24,7 +25,7 @@ export interface LifeHooks {
   newLife(): void;
 }
 
-type Panel = 'talk' | 'granary' | 'pond' | 'conduct' | 'neighbors' | 'help' | 'sleep';
+type Panel = 'talk' | 'granary' | 'cabin' | 'conduct' | 'neighbors' | 'rules' | 'help' | 'sleep';
 
 /** Les mots de la ligne de conduite et la valeur que reçoit le moteur, affichée à côté (fiche 0022). */
 const SHARE_STANCES: { key: TextKey; value: number | 'neighbors' }[] = [
@@ -34,6 +35,9 @@ const SHARE_STANCES: { key: TextKey; value: number | 'neighbors' }[] = [
   { key: 'life.stance.share.half', value: 0.5 },
   { key: 'life.stance.share.much', value: 0.7 },
 ];
+/** Une part (0 à 1) en pourcentage entier. */
+const pct = (x: number) => Math.round(x * 100);
+
 const RESTRAINT_STANCES: { key: TextKey; value: number | 'neighbors' }[] = [
   { key: 'life.stance.fish.max', value: 0 },
   { key: 'life.stance.fish.some', value: 0.4 },
@@ -60,13 +64,13 @@ export class LifeUI {
   private readonly cardBox = el('div', { class: 'life-card-wrap', hidden: true });
   private readonly toast = el('div', { class: 'life-toast', hidden: true, role: 'status' });
   private panel: Panel | null = null;
-  private context: WalkContext = { place: null, near: null };
+  private context: WalkContext = { place: null, near: null, afloat: false };
   private talking: number | null = null;
   private pending = 0;
   private cardShown: Card | null = null;
   private toastTimer = 0;
-  private firstHarvestShown = false;
-  private firstFishShown = false;
+  private firstGranaryShown = false;
+  private firstCabinShown = false;
   private readonly onKey = (e: KeyboardEvent) => this.key(e);
 
   constructor(root: HTMLElement, session: WalkSession, hooks: LifeHooks) {
@@ -99,9 +103,9 @@ export class LifeUI {
     const s = this.session;
     if (this.busy()) return;
     const { place, near } = this.context;
-    // Au grenier et à l'étang, il y a foule : le geste passe avant la conversation (un clic sur quelqu'un pour lui parler).
+    // Au grenier et à la cabane, il y a du monde : le geste passe avant la conversation (un clic sur quelqu'un pour lui parler).
     if (place === 'granary' && s.canGive()) this.openGranary();
-    else if (place === 'pond' && s.canFish()) this.openPond();
+    else if (place === 'cabin' && s.canFish()) this.openCabin();
     else if (near !== null) this.openTalk(near);
     else if (place === 'home') this.open('sleep');
   }
@@ -144,6 +148,7 @@ export class LifeUI {
       { class: 'life-buttons' },
       this.button('life.bar.conduct', () => this.open('conduct')),
       this.button('life.bar.neighbors', () => this.open('neighbors')),
+      this.button('life.bar.rules', () => this.open('rules')),
       this.button('life.bar.help', () => this.open('help')),
     );
     this.bar.replaceChildren(info, progress, buttons);
@@ -161,19 +166,34 @@ export class LifeUI {
     return b;
   }
 
+  /** Vrai s'il reste au joueur, cette saison, à pêcher ou à passer au grenier. */
+  private hasTodo(): boolean {
+    const s = this.session;
+    if (!s.playerAdult || s.playerIsChief || s.given !== null) return false;
+    return s.casts === null || s.surplusFish > 0;
+  }
+
   private renderPrompt(): void {
     const s = this.session;
-    const { place, near } = this.context;
+    const { place, near, afloat } = this.context;
+    const orClick = near !== null ? tr('life.prompt.orClick') : '';
     let text = '';
     if (this.busy() || s.phase !== 'chapter') text = '';
-    else if (place === 'granary' && s.canGive()) text = tr('life.prompt.granary', { sacks: s.sacks }) + (near !== null ? tr('life.prompt.orClick') : '');
-    else if (place === 'pond' && s.canFish()) text = tr('life.prompt.pond') + (near !== null ? tr('life.prompt.orClick') : '');
+    else if (place === 'granary' && s.canGive()) text = tr('life.prompt.granary') + orClick;
+    else if (place === 'cabin' && s.canFish()) text = tr('life.prompt.cabin') + orClick;
     else if (near !== null) text = tr('life.prompt.talk', { name: villagerName(near) });
-    else if (place === 'granary') text = s.given !== null ? tr('life.prompt.granaryDone') : tr('life.prompt.granaryYoung');
-    else if (place === 'pond') text = s.casts !== null ? tr('life.prompt.pondDone') : tr('life.prompt.pondYoung');
-    else if (place === 'home') text = tr('life.prompt.home');
-    else if (place === 'field') text = s.playerAdult ? tr('life.prompt.field', { sacks: s.sacks }) : tr('life.prompt.fieldYoung');
-    else text = s.playerAdult && s.given === null && s.sacks > 0 ? tr('life.prompt.todo') : '';
+    else if (place === 'granary') {
+      if (s.playerIsChief) text = tr('life.prompt.granaryChief');
+      else if (!s.playerAdult) text = tr('life.prompt.granaryYoung');
+      else if (s.given !== null) text = tr('life.prompt.granaryDone');
+      else text = tr('life.prompt.granaryEmpty');
+    } else if (place === 'cabin') {
+      if (s.playerIsChief) text = tr('life.prompt.cabinChief');
+      else if (!s.playerAdult) text = tr('life.prompt.cabinYoung');
+      else text = tr('life.prompt.cabinDone');
+    } else if (place === 'home') text = tr('life.prompt.home');
+    else if (afloat) text = tr(s.winter ? 'life.prompt.ice' : 'life.prompt.water');
+    else text = this.hasTodo() ? tr('life.prompt.todo') : '';
     this.prompt.textContent = text;
     this.prompt.hidden = text === '';
   }
@@ -203,16 +223,19 @@ export class LifeUI {
     this.open('talk');
   }
 
+  /** Le compteur part de ce que ferait la ligne de conduite (la prévision du moteur pour le joueur). */
   private openGranary(): void {
-    const c = this.session.conduct;
-    const sacks = this.session.sacks;
-    this.pending = c && typeof c.share === 'number' ? Math.round(c.share * sacks) : Math.round(sacks / 3);
+    const s = this.session;
+    const share = s.forecastOf(s.playerId)?.share ?? 0;
+    this.pending = Math.round(share * s.surplusFish);
     this.open('granary');
   }
 
-  private openPond(): void {
+  /** À la cabane, le joueur pêche d'abord, à l'écran, ce que mange son foyer ; puis il choisit ses lancers en plus. */
+  private openCabin(): void {
     this.pending = 0;
-    this.open('pond');
+    this.hooks.cast(Math.min(4, Math.max(1, Math.round(this.session.need / 2))));
+    this.open('cabin');
   }
 
   private renderPanel(): void {
@@ -231,8 +254,10 @@ export class LifeUI {
         return this.talkPanel();
       case 'granary':
         return this.granaryPanel();
-      case 'pond':
-        return this.pondPanel();
+      case 'cabin':
+        return this.cabinPanel();
+      case 'rules':
+        return this.rulesPanel();
       case 'conduct':
         return this.conductPanel();
       case 'neighbors':
@@ -266,24 +291,25 @@ export class LifeUI {
 
   private granaryPanel(): Node[] {
     const s = this.session;
-    const sacks = s.sacks;
-    const adults = s.adults().length;
-    const count = el('output', { class: 'life-count' }, `${this.pending} / ${sacks}`);
-    const minus = this.button('life.granary.less', () => this.adjust(-1, sacks));
-    const plus = this.button('life.granary.more', () => this.adjust(1, sacks));
+    const surplus = s.surplusFish;
+    const count = el('output', { class: 'life-count' }, `${this.pending} / ${surplus}`);
+    const minus = this.button('life.granary.less', () => this.adjust(-1, surplus));
+    const plus = this.button('life.granary.more', () => this.adjust(1, surplus));
     const ok = this.button('life.granary.give', () => this.confirmGive(), { class: 'primary', 'data-focus': '' });
     ok.textContent = tr('life.granary.give', { n: this.pending });
     const out: Node[] = [
       el('h3', {}, tr('life.granary.title')),
-      el('p', {}, tr('life.granary.harvest', { sacks })),
+      el('p', {}, tr('life.granary.catch', { caught: Math.round(s.expectedCatch), need: s.need, surplus })),
+      el('p', {}, s.due > 0 ? tr('life.granary.due', { due: pct(s.due), fish: formatNumber(s.dueFish) }) : tr('life.granary.noDue')),
+      el('p', {}, tr('life.granary.question')),
       el('div', { class: 'life-row life-stepper' }, minus, count, plus),
-      el('p', { class: 'help' }, tr('life.granary.rule', { mult: formatNumber(s.p.granaryMultiplier), adults, share: formatNumber(sacks > 0 ? this.pending / sacks : 0, 2) })),
+      el('p', { class: 'help' }, tr('life.granary.rule', { granary: Math.round(s.granaryShown(s.progress)), share: formatNumber(surplus > 0 ? this.pending / surplus : 0, 2) })),
     ];
     // Ce que font les voisins cette saison, s'ils sont déjà passés (moment 2 de MOMENTS.md).
     const seen = this.neighborGifts();
     out.push(el('p', {}, seen.length > 0 ? tr('life.granary.neighbors', { list: seen.join(', ') }) : tr('life.granary.nobodyYet')));
-    if (!this.firstHarvestShown) {
-      this.firstHarvestShown = true;
+    if (!this.firstGranaryShown) {
+      this.firstGranaryShown = true;
       out.push(el('p', { class: 'help' }, tr('life.granary.first')));
     }
     out.push(el('div', { class: 'life-row' }, ok), el('p', { class: 'help' }, tr('life.granary.keys')));
@@ -298,10 +324,10 @@ export class LifeUI {
     return around
       .map((v) => {
         const f = s.forecastOf(v.id);
-        // Seulement ceux qui sont déjà passés : le joueur voit ce qu'ils ont versé, pas ce qu'ils vont verser.
-        if (!f || f.harvest <= 0 || !hasGiven(v.id, s.progress)) return null;
+        // Seulement ceux qui sont déjà passés : le joueur voit ce qu'ils ont porté, pas ce qu'ils vont porter.
+        if (!f?.actor || f.surplus < 0.5 || !hasGiven(s.map, v.home, s.progress)) return null;
         const rel = s.relation(v);
-        return tr('life.granary.neighbor', { name: rel ? line(rel) : villagerName(v.id), given: Math.round(f.contributed), harvest: Math.round(f.harvest) });
+        return tr('life.granary.neighbor', { name: rel ? line(rel) : villagerName(v.id), given: Math.round(f.deposited), surplus: Math.round(f.surplus) });
       })
       .filter((x): x is string => x !== null);
   }
@@ -318,33 +344,81 @@ export class LifeUI {
     this.close();
   }
 
-  private pondPanel(): Node[] {
+  private castOnce(): void {
+    if (this.pending >= LIFE_PACING.maxCasts) return;
+    this.pending += 1;
     const s = this.session;
-    const pond = Math.round(s.pondNow * 100);
-    const cast = this.button('life.pond.cast', () => {
-      if (this.pending >= LIFE_PACING.maxCasts) return;
-      this.pending += 1;
-      this.hooks.cast();
-      this.renderPanel();
-    });
-    if (this.pending >= LIFE_PACING.maxCasts) cast.disabled = true;
+    // Les poissons que ce lancer ajoute à la prise, à l'écran (au moins un).
+    this.hooks.cast(Math.max(1, Math.round(s.catchFor(this.pending) - s.catchFor(this.pending - 1))));
+    this.renderPanel();
+  }
+
+  private stopFishing(): void {
+    this.session.fish(this.pending);
+    this.close();
+  }
+
+  private cabinPanel(): Node[] {
+    const s = this.session;
+    const max = LIFE_PACING.maxCasts;
+    const cast = this.button('life.cabin.cast', () => this.castOnce());
+    if (this.pending >= max) cast.disabled = true;
     // Entrée arrête (bouton actif), E lance (clavier).
-    const stop = this.button('life.pond.stop', () => {
-      s.fish(this.pending);
-      this.close();
-    }, { class: 'primary', 'data-focus': '' });
-    stop.textContent = tr('life.pond.stop', { n: this.pending });
+    const stop = this.button('life.cabin.stop', () => this.stopFishing(), { class: 'primary', 'data-focus': '' });
+    stop.textContent = tr('life.cabin.stop', { n: this.pending });
     const out: Node[] = [
-      el('h3', {}, tr('life.pond.title')),
-      el('p', {}, tr('life.pond.state', { pond })),
-      el('div', { class: 'life-row life-stepper' }, el('output', { class: 'life-count' }, `${this.pending} / ${LIFE_PACING.maxCasts}`)),
-      el('p', { class: 'help' }, tr('life.pond.rule', { max: LIFE_PACING.maxCasts, effort: formatNumber(this.pending / LIFE_PACING.maxCasts, 2), catch: s.p.maxCatch })),
+      el('h3', {}, tr('life.cabin.title')),
+      el('p', {}, tr('life.cabin.state', { lake: pct(s.lakeShown(s.progress)) })),
+      el('p', {}, tr('life.cabin.need', { need: s.need })),
+      el('div', { class: 'life-row life-stepper' }, el('output', { class: 'life-count' }, `${this.pending} / ${max}`)),
+      el('p', {}, tr('life.cabin.catch', { caught: formatNumber(s.catchFor(this.pending)), n: this.pending })),
+      el('p', { class: 'help' }, tr('life.cabin.rule', { max, restraint: formatNumber(1 - this.pending / max, 2), winter: pct(s.p.winterSeverity) })),
     ];
-    if (!this.firstFishShown) {
-      this.firstFishShown = true;
-      out.push(el('p', { class: 'help' }, tr('life.pond.first')));
+    if (!this.firstCabinShown) {
+      this.firstCabinShown = true;
+      out.push(el('p', { class: 'help' }, tr('life.cabin.first')));
     }
-    out.push(el('div', { class: 'life-row' }, cast, stop), el('p', { class: 'help' }, tr('life.pond.keys')));
+    out.push(el('div', { class: 'life-row' }, cast, stop), el('p', { class: 'help' }, tr('life.cabin.keys')));
+    return out;
+  }
+
+  /** Les règles en vigueur ; le joueur chef peut changer le dû et les sanctions pendant son mandat (fiche 0031). */
+  private rulesPanel(): Node[] {
+    const s = this.session;
+    const p = s.p;
+    const chief = s.sim.state.chief;
+    const out: Node[] = [el('h3', {}, tr('life.rulesPanel.title'))];
+    if (s.playerIsChief && chief) {
+      const until = Math.floor((s.player!.ageSeasons + chief.until - s.sim.state.season) / p.seasonsPerYear);
+      out.push(el('p', {}, tr('life.rulesPanel.you', { age: until })));
+    } else if (chief) out.push(el('p', {}, tr('life.rulesPanel.chief', { name: villagerName(chief.id) })));
+    else out.push(el('p', {}, tr('life.rulesPanel.noChief')));
+    const rules = p.sanctionsEnabled && p.lakeSanctionsEnabled ? 'both' : p.sanctionsEnabled ? 'granary' : p.lakeSanctionsEnabled ? 'lake' : 'none';
+    out.push(el('p', {}, tr('life.rules.due', { due: pct(s.due) })), el('p', {}, tr(`life.rules.${rules}`)));
+    if (s.playerIsChief) {
+      const dues = dueChoices(p.dueRateMax).map((due) => {
+        const label = due > 0 ? tr('life.card.dueValue', { due: pct(due) }) : tr('life.card.dueNone');
+        const b = el('button', { type: 'button', 'aria-pressed': Math.abs(due - s.due) < 1e-9 ? 'true' : 'false' }, label);
+        b.addEventListener('click', () => {
+          s.setRules(p.sanctionsEnabled, p.lakeSanctionsEnabled, due);
+          this.renderPanel();
+        });
+        return b;
+      });
+      const choices = (['none', 'granary', 'lake', 'both'] as const).map((k) => {
+        const b = el('button', { type: 'button', 'aria-pressed': k === rules ? 'true' : 'false' }, tr(`life.rules.choice.${k}`));
+        b.addEventListener('click', () => {
+          s.setRules(k === 'granary' || k === 'both', k === 'lake' || k === 'both', s.due);
+          this.renderPanel();
+        });
+        return b;
+      });
+      out.push(
+        el('fieldset', {}, el('legend', {}, tr('life.rulesPanel.due')), el('div', { class: 'life-choices' }, ...dues), el('p', { class: 'help' }, tr('life.card.chiefDue', { due: pct(s.due), max: pct(p.dueRateMax) }))),
+        el('fieldset', {}, el('legend', {}, tr('life.rulesPanel.sanctions')), el('div', { class: 'life-choices' }, ...choices), el('p', { class: 'help' }, tr('life.card.chiefRules', { cost: p.sanctionCost, fine: p.sanctionFine }))),
+      );
+    }
+    out.push(el('div', { class: 'life-row' }, this.button('life.close', () => this.close(), { 'data-focus': '' })));
     return out;
   }
 
@@ -367,7 +441,7 @@ export class LifeUI {
       if (!known && typeof current === 'number') buttons.push(el('button', { type: 'button', 'aria-pressed': 'true' }, tr('life.conduct.gesture', { value: show(current) })));
       return el('fieldset', {}, el('legend', {}, tr(title)), el('div', { class: 'life-choices' }, ...buttons));
     };
-    const sacks = (v: number) => tr('life.conduct.sacks', { n: formatNumber(v * 10) });
+    const share = (v: number) => tr('life.conduct.pct', { n: pct(v) });
     const casts = (v: number) => tr('life.conduct.casts', { n: formatNumber((1 - v) * LIFE_PACING.maxCasts), max: LIFE_PACING.maxCasts });
     const kids = el(
       'fieldset',
@@ -386,7 +460,7 @@ export class LifeUI {
     return [
       el('h3', {}, tr('life.conduct.title')),
       el('p', { class: 'help' }, tr('life.conduct.help')),
-      group('life.conduct.share', SHARE_STANCES, c.share, (v) => choose({ share: v }), sacks),
+      group('life.conduct.share', SHARE_STANCES, c.share, (v) => choose({ share: v }), share),
       group('life.conduct.fish', RESTRAINT_STANCES, c.restraint, (v) => choose({ restraint: v }), casts),
       kids,
       el('div', { class: 'life-row' }, this.button('life.close', () => this.close(), { 'data-focus': '' })),
@@ -403,7 +477,9 @@ export class LifeUI {
     };
     const share = (id: number) => {
       const v = s.byId(id);
-      return v && v.last.harvest > 0 ? tr('life.neighbors.share', { given: Math.round(v.last.contributed), harvest: Math.round(v.last.harvest) }) : tr('life.neighbors.noShare');
+      return v && v.last.actor && v.last.surplus > 0
+        ? tr('life.neighbors.share', { given: formatNumber(v.last.deposited), surplus: formatNumber(v.last.surplus) })
+        : tr('life.neighbors.noShare');
     };
     if (k <= 0) return [el('h3', {}, tr('life.neighbors.title')), el('p', {}, tr('life.neighbors.all'))];
     const observed = s.observed();
@@ -432,7 +508,7 @@ export class LifeUI {
         el('li', {}, tr('life.help.season', { s: Math.round(P.seasonMs / 1000) })),
         el('li', {}, tr('life.help.chapters', { ages: P.chapterAges.join(', '), years: P.chapterYears })),
         el('li', {}, tr('life.help.casts', { max: P.maxCasts })),
-        el('li', {}, tr('life.help.sacks')),
+        el('li', {}, tr('life.help.fish')),
         el('li', {}, tr('life.help.cooldown', { n: P.cooldown })),
       ),
       el('p', { class: 'help' }, tr('life.help.engine')),
@@ -442,7 +518,7 @@ export class LifeUI {
 
   private sleepPanel(): Node[] {
     const s = this.session;
-    const warn = s.playerAdult && s.given === null && s.sacks > 0;
+    const warn = this.hasTodo();
     const sleep = this.button('life.sleep.go', () => {
       this.close();
       s.sleep();
@@ -522,27 +598,24 @@ export class LifeUI {
     if (this.panel === null) return;
     // Entrée ou Espace sur un bouton : le bouton s'en charge déjà.
     if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
-    const sacks = this.session.sacks;
+    const surplus = this.session.surplusFish;
     if (e.key === 'Escape') {
       e.preventDefault();
       this.close();
     } else if (this.panel === 'granary') {
-      if (e.key === 'ArrowLeft' || e.key === '-' || e.key === 'q' || e.key === 'a') this.adjust(-1, sacks);
-      else if (e.key === 'ArrowRight' || e.key === '+' || e.key === 'e' || e.key === 'd') this.adjust(1, sacks);
+      if (e.key === 'ArrowLeft' || e.key === '-' || e.key === 'q' || e.key === 'a') this.adjust(-1, surplus);
+      else if (e.key === 'ArrowRight' || e.key === '+' || e.key === 'e' || e.key === 'd') this.adjust(1, surplus);
       else if (e.key === 'Enter') {
         e.preventDefault();
         this.confirmGive();
       }
-    } else if (this.panel === 'pond') {
-      if ((e.key === 'e' || e.key === ' ') && this.pending < LIFE_PACING.maxCasts) {
+    } else if (this.panel === 'cabin') {
+      if (e.key === 'e' || e.key === ' ') {
         e.preventDefault();
-        this.pending += 1;
-        this.hooks.cast();
-        this.renderPanel();
+        this.castOnce();
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        this.session.fish(this.pending);
-        this.close();
+        this.stopFishing();
       }
     }
   }

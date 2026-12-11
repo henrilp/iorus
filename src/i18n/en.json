@@ -97,6 +97,7 @@
   "life.bar.conduct": "Line of conduct",
   "life.bar.neighbors": "Neighbours",
   "life.bar.help": "Help",
+  "life.bar.rules": "Village rules",
 
   "life.close": "Close",
 
@@ -208,6 +209,12 @@
   "life.rules.choice.granary": "Only at the granary",
   "life.rules.choice.lake": "Only at the lake",
   "life.rules.choice.both": "At the granary and at the lake",
+  "life.rulesPanel.title": "The village rules",
+  "life.rulesPanel.chief": "{name} is the village chief: the granary feeds their household; they do not fish.",
+  "life.rulesPanel.you": "You are chief until you are {age}: you can change the due and the sanctions during your term. What you decide stays until the next chief.",
+  "life.rulesPanel.noChief": "The village has no chief: the due is that of the settings; the sanctions stay those of the last chief.",
+  "life.rulesPanel.due": "The due",
+  "life.rulesPanel.sanctions": "Sanctions",
 
   "life.card.changeConduct": "Change my line of conduct",
   "life.card.keep": "Change nothing",
@@ -323,7 +330,7 @@
   "life.cabin.catch": "Your catch: {caught} ({n} extra cast(s)).",
   "life.cabin.cast": "Cast (E)",
   "life.cabin.stop": "I stop ({n} extra casts)",
-  "life.cabin.rule": "{max} extra casts means fishing as much as you can; none means catching only what your household eats. Your restraint: {restraint}. The catch falls with the lake’s level, and by half in winter.",
+  "life.cabin.rule": "{max} extra casts means fishing as much as you can; none means catching only what your household eats. Your restraint: {restraint}. The catch falls with the lake’s level, and by {winter}% in winter.",
   "life.cabin.first": "The more people fish hard, the more the lake empties; it restocks all the better when enough fish remain.",
   "life.cabin.keys": "E to cast, Enter to stop, Esc to leave without deciding."
 }

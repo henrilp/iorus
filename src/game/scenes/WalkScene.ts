@@ -1,32 +1,37 @@
 /**
- * Le village où l'on se promène (fiche 0030). La scène lit la session, ne décide de rien et ne tire jamais dans
- * le hasard du moteur : elle dessine le plan, fait marcher les villageois selon leur journée, déplace le joueur
- * et dit à l'interface où il se trouve et à côté de qui.
+ * Le village où l'on vit à pied (fiches 0030 et 0031). La scène lit la session, ne décide de rien et ne tire jamais
+ * dans le hasard du moteur : elle dessine le village (`VillageView`), fait aller et venir les villageois selon leur
+ * journée, déplace le joueur (à pied, en barque sur l'eau, sur la glace l'hiver) et dit à l'interface où il se trouve
+ * et à côté de qui.
  */
 import * as Phaser from 'phaser';
 import { tr } from '../../i18n';
-import { isAdult } from '../../sim';
 import { villagerName } from '../../vie/names';
+import { households, villageNeed } from '../core/mapState';
 import type { WalkSession } from '../core/walk';
-import { atGranary, atPond, hasGiven, walkPose } from '../core/walkChoreo';
 import {
   blocked,
+  cabinPoint,
   doorPoint,
-  housePoint,
+  homeAngle,
+  lineEndPoint,
   moveBody,
+  onWater,
   placeAt,
   polar,
   type Place,
   type Point,
-  type VillageMap,
 } from '../core/villageMap';
 import { hash01 } from '../core/visualHash';
-import { PALETTE, makeArt, villagerLook } from './art';
+import { PALETTE } from './art';
+import { VillageView, type Body, type Walker } from './villageView';
 
 export interface WalkContext {
   place: Place;
   /** Le villageois le plus proche, à portée de parole. */
   near: number | null;
+  /** Vrai sur l'eau : en barque, ou sur la glace l'hiver. */
+  afloat: boolean;
 }
 
 export interface WalkBridge {
@@ -44,53 +49,27 @@ export interface WalkBridge {
   onFrame(): void;
 }
 
-interface Body {
-  root: Phaser.GameObjects.Container;
-  body: Phaser.GameObjects.Image;
-  head: Phaser.GameObjects.Image;
-  hair: Phaser.GameObjects.Image;
-  eye: Phaser.GameObjects.Image;
-  mark: Phaser.GameObjects.Image;
-  carried: Phaser.GameObjects.Image;
-  rod: Phaser.GameObjects.Graphics;
-  last: Point;
-  facing: number;
-}
-
-const SPEED = 120; // pixels du monde par seconde
+const SPEED = 120; // pixels du monde par seconde, à pied, en barque ou sur la glace
 const TALK_RANGE = 34;
 /** Largeur du monde visible à l'écran, en pixels du monde (le zoom s'en déduit). */
 const ZOOM_WIDTH = 430;
 
 export class WalkScene extends Phaser.Scene {
   private readonly bridge: WalkBridge;
-  private map!: VillageMap;
-  /** Tout le décor dessiné par `rebuild`, pour pouvoir le refaire. */
-  private decor: Phaser.GameObjects.GameObject[] = [];
-  private grass!: Phaser.GameObjects.TileSprite;
-  private field!: Phaser.GameObjects.TileSprite;
-  private pondGfx!: Phaser.GameObjects.Graphics;
-  private trees: Phaser.GameObjects.Image[] = [];
-  private flowers: Phaser.GameObjects.Image[] = [];
-  private houses: Phaser.GameObjects.Image[] = [];
-  private huts: Phaser.GameObjects.Image[] = [];
-  private granaryPile: Phaser.GameObjects.Image[] = [];
-  private granaryLabel!: Phaser.GameObjects.Text;
-  private fish: Phaser.GameObjects.Ellipse[] = [];
+  private view!: VillageView;
   private night!: Phaser.GameObjects.Rectangle;
   private nameLabel!: Phaser.GameObjects.Text;
-  private readonly bodies = new Map<number, Body>();
   private player!: Body;
   private playerPos: Point = { x: 0, y: 0 };
   private target: Point | null = null;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private context: WalkContext = { place: null, near: null };
+  private context: WalkContext = { place: null, near: null, afloat: false };
   private seasonShown = -1;
   private chapterShown = -1;
-  private mapShown: VillageMap | null = null;
-  private floated = new Set<number>();
+  private mapShown: WalkSession['map'] | null = null;
   private castUntil = 0;
+  private need = 1;
   private minimap: Phaser.Cameras.Scene2D.Camera | null = null;
   private minimapDot!: Phaser.GameObjects.Arc;
   /** Ce que la petite carte ne montre pas (textes, nuit). */
@@ -102,7 +81,10 @@ export class WalkScene extends Phaser.Scene {
   }
 
   create(): void {
-    makeArt(this);
+    this.view = new VillageView(this, (id) => {
+      if (!this.bridge.busy()) this.bridge.onPick(id);
+    });
+    this.view.onTextCreated = (o) => this.minimap?.ignore(o);
     this.cameras.main.setZoom(this.zoomFor(this.scale.width));
     this.cameras.main.setRoundPixels(true);
     this.scale.on('resize', (size: Phaser.Structs.Size) => {
@@ -117,7 +99,6 @@ export class WalkScene extends Phaser.Scene {
       .text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '9px', color: '#fffaf0', stroke: '#2b2420', strokeThickness: 3, resolution: 4 })
       .setOrigin(0.5, 1)
       .setDepth(9_000);
-    this.hudOnly.push(this.night, this.nameLabel);
     // Sur la petite carte, le joueur est un point bien visible.
     this.minimapDot = this.add.circle(0, 0, 38, PALETTE.player).setStrokeStyle(14, 0xffffff).setDepth(9_800);
     this.cameras.main.ignore(this.minimapDot);
@@ -141,99 +122,32 @@ export class WalkScene extends Phaser.Scene {
     return Math.max(1.6, Math.min(3, width / ZOOM_WIDTH));
   }
 
-  /** Recrée le décor : au lancement, et quand de nouvelles maisons s'ajoutent à l'anneau. */
+  /** Recrée le décor : au lancement, et quand des maisons s'ajoutent aux bouts de la rive. */
   private rebuild(): void {
     const session = this.bridge.session;
-    this.map = session.map;
-    this.mapShown = this.map;
-    for (const o of [...this.decor, ...this.huts, ...this.granaryPile]) o.destroy();
-    this.decor = [];
-    this.trees = [];
-    this.flowers = [];
-    this.houses = [];
-    this.huts = [];
-    this.granaryPile = [];
-    this.fish = [];
-    for (const b of this.bodies.values()) b.root.destroy(true);
-    this.bodies.clear();
+    this.mapShown = session.map;
     this.player?.root.destroy(true);
+    this.player?.boat.destroy();
+    this.view.build(session.map, session.seasonOfYear, session.winter);
+    this.cameras.main.setBounds(0, 0, session.map.width, session.map.height);
+    this.hudOnly = [this.night, this.nameLabel, this.view.granaryText];
 
-    const map = this.map;
-    const season = session.seasonOfYear;
-    this.cameras.main.setBounds(0, 0, map.width, map.height);
-    const existing = new Set(this.children.list);
-
-    this.grass = this.add.tileSprite(0, 0, map.width, map.height, `grass-${season}`).setOrigin(0).setDepth(-100);
-    const ground = this.add.graphics().setDepth(-90);
-    this.drawGround(ground);
-
-    this.field = this.add.tileSprite(map.field.x, map.field.y, map.field.width, map.field.height, `field-${season}`).setOrigin(0).setDepth(-80);
-    const fence = this.add.graphics().setDepth(-79);
-    fence.lineStyle(2, PALETTE.woodDark, 1).strokeRect(map.field.x - 3, map.field.y - 3, map.field.width + 6, map.field.height + 6);
-    for (let x = map.field.x; x <= map.field.x + map.field.width; x += 16) {
-      if (Math.abs(x - map.center.x) < 24) continue;
-      this.add.image(x, map.field.y - 4, 'fence').setDepth(map.field.y - 4);
-      this.add.image(x, map.field.y + map.field.height + 2, 'fence').setDepth(map.field.y + map.field.height + 2);
-    }
-
-    this.pondGfx = this.add.graphics().setDepth(-70);
-    for (let i = 0; i < 18; i++) {
-      const fish = this.add.ellipse(0, 0, 7, 3, PALETTE.fish, 0.55).setDepth(-69);
-      this.fish.push(fish);
-    }
-
-    for (const t of map.trees) {
-      const v = t.size < 0.35 ? 0 : t.size < 0.75 ? 1 : 2;
-      const img = this.add.image(t.x, t.y, `tree-${season}-${v}`).setOrigin(0.5, 0.92);
-      img.setDepth(t.y).setData('v', v);
-      this.trees.push(img);
-    }
-    // Fleurs et cailloux sur la place et autour.
-    for (let i = 0; i < 260; i++) {
-      const a = 2 * Math.PI * hash01(i, 61);
-      const r = map.roadRadius * Math.sqrt(hash01(i, 62)) * 0.92 + (hash01(i, 63) < 0.4 ? map.ringRadius * 0.55 : 0);
-      const p = polar(map, a, r);
-      if (((p.x - map.center.x) / 104) ** 2 + ((p.y - map.center.y - 10) / 80) ** 2 < 1) continue;
-      const inField = p.x > map.field.x - 8 && p.x < map.field.x + map.field.width + 8 && p.y > map.field.y - 8 && p.y < map.field.y + map.field.height + 8;
-      if (inField) continue;
-      const rock = hash01(i, 64) < 0.08;
-      const img = this.add.image(p.x, p.y, rock ? 'rock' : `flower-${season}`).setDepth(-60);
-      if (!rock) this.flowers.push(img);
-    }
-
-    this.add.image(map.center.x, map.center.y + 4, 'granary').setOrigin(0.5, 0.92).setDepth(map.center.y + 4);
-    this.add.image(map.center.x - 120, map.center.y + 70, 'well').setOrigin(0.5, 0.9).setDepth(map.center.y + 70);
-    this.granaryLabel = this.add
-      .text(map.center.x, map.granary.y - 18, '', { fontFamily: 'system-ui, sans-serif', fontSize: '9px', color: '#fffaf0', stroke: '#2b2420', strokeThickness: 3, resolution: 4 })
-      .setOrigin(0.5, 1)
-      .setDepth(8_000);
-
-    for (let h = 0; h < map.houseCount; h++) {
-      const p = housePoint(map, h);
-      const img = this.add.image(p.x, p.y + 10, 'house').setOrigin(0.5, 0.9).setDepth(p.y + 10);
-      // En bas de l'anneau, la porte donne vers le chemin, donc au nord : on voit la maison de dos.
-      img.setData('side', p.y > map.center.y + 40 ? '-back' : '');
-      this.houses.push(img);
-    }
-    this.decor = this.children.list.filter((o) => !existing.has(o));
-    this.hudOnly.push(this.granaryLabel);
-
-    this.player = this.makeBody(session.playerId, true);
+    this.player = this.view.makeBody(session.playerId, true);
+    // Quand le plan change, il est recalculé tout entier : on ramène le joueur chez lui.
     this.placePlayerAtHome();
     this.cameras.main.startFollow(this.player.root, true, 0.12, 0.12);
-    this.syncHouses();
     this.seasonShown = -1;
     this.placeMinimap();
   }
 
   /** La petite carte, en bas à droite : tout le village, et où l'on est. Cachée sur les petits écrans. */
   private placeMinimap(): void {
-    if (!this.map) return;
+    const map = this.bridge.session.map;
     const w = this.scale.width;
     const h = this.scale.height;
     const show = w >= 720 && h >= 420;
     const size = Math.round(Math.min(190, w * 0.18));
-    const height = Math.round((size * this.map.height) / this.map.width);
+    const height = Math.round((size * map.height) / map.width);
     if (!this.minimap) {
       this.minimap = this.cameras.add(0, 0, size, height, false, 'minimap');
       this.minimap.setBackgroundColor(0x1d2a1a);
@@ -241,69 +155,24 @@ export class WalkScene extends Phaser.Scene {
     const cam = this.minimap;
     cam.setVisible(show);
     cam.setViewport(w - size - 12, h - height - 12, size, height);
-    cam.setZoom(size / this.map.width);
-    cam.centerOn(this.map.width / 2, this.map.height / 2);
+    cam.setZoom(size / map.width);
+    cam.centerOn(map.width / 2, map.height / 2);
     this.hudOnly = this.hudOnly.filter((o) => o.scene);
     cam.ignore(this.hudOnly);
   }
 
-  private drawGround(g: Phaser.GameObjects.Graphics): void {
-    const map = this.map;
-    const c = map.center;
-    // Chemins vers le champ et l'étang.
-    g.fillStyle(PALETTE.roadEdge, 1);
-    g.fillRect(c.x - 15, map.field.y + map.field.height, 30, c.y - map.roadRadius - map.field.y - map.field.height + 10);
-    g.fillRect(c.x + map.roadRadius - 10, c.y - 15, map.pond.x - map.pond.rx - c.x - map.roadRadius + 30, 30);
-    g.fillStyle(PALETTE.road, 1);
-    g.fillRect(c.x - 12, map.field.y + map.field.height, 24, c.y - map.roadRadius - map.field.y - map.field.height + 10);
-    g.fillRect(c.x + map.roadRadius - 10, c.y - 12, map.pond.x - map.pond.rx - c.x - map.roadRadius + 30, 24);
-    // Le chemin qui fait le tour du village.
-    g.lineStyle(30, PALETTE.roadEdge, 1).strokeCircle(c.x, c.y, map.roadRadius);
-    g.lineStyle(24, PALETTE.road, 1).strokeCircle(c.x, c.y, map.roadRadius);
-    // La place du grenier.
-    g.fillStyle(PALETTE.roadEdge, 1).fillEllipse(c.x, c.y + 10, 196, 150);
-    g.fillStyle(PALETTE.road, 1).fillEllipse(c.x, c.y + 10, 188, 142);
-    g.lineStyle(14, PALETTE.road, 1).lineBetween(c.x, c.y - 60, c.x, c.y - map.roadRadius);
-    g.lineBetween(c.x + 90, c.y, c.x + map.roadRadius, c.y);
-    // Chaque maison a son petit chemin jusqu'au grand.
-    g.lineStyle(8, PALETTE.road, 1);
-    for (let h = 0; h < map.houseCount; h++) {
-      const d = doorPoint(map, h);
-      const angle = Math.atan2(d.y - c.y, d.x - c.x);
-      const r = polar(map, angle, map.roadRadius);
-      g.lineBetween(d.x, d.y + 6, r.x, r.y);
-    }
-  }
-
-  private makeBody(id: number, isPlayer: boolean): Body {
-    const look = villagerLook(id);
-    const body = this.add.image(0, 1, 'body-0').setOrigin(0.5, 1).setTint(isPlayer ? PALETTE.player : look.tunic);
-    const head = this.add.image(0, 1, 'head').setOrigin(0.5, 1).setTint(look.skin);
-    const hair = this.add.image(0, 1, 'hair').setOrigin(0.5, 1).setTint(look.hair);
-    const eye = this.add.image(0, -27, 'eye').setVisible(false);
-    const mark = this.add.image(isPlayer ? 0 : 8, isPlayer ? -30 : -24, isPlayer ? 'player-mark' : 'sanction-mark').setVisible(isPlayer);
-    const carried = this.add.image(8, -9, 'sack').setVisible(false);
-    const rod = this.add.graphics();
-    const root = this.add.container(0, 0, [body, head, hair, carried, rod, eye, mark]);
-    root.setSize(16, 24);
-    if (!isPlayer) {
-      root.setInteractive(new Phaser.Geom.Rectangle(-8, -23, 16, 24), Phaser.Geom.Rectangle.Contains);
-      root.on('pointerdown', () => {
-        if (!this.bridge.busy()) this.bridge.onPick(id);
-      });
-    }
-    return { root, body, head, hair, eye, mark, carried, rod, last: { x: 0, y: 0 }, facing: 1 };
-  }
-
   private placePlayerAtHome(): void {
     const s = this.bridge.session;
-    // Un peu en avant de la porte, côté chemin, pour ne pas être caché derrière son parent.
-    const d = doorPoint(this.map, s.homeOf(s.playerId));
-    const a = Math.atan2(d.y - this.map.center.y, d.x - this.map.center.x);
-    const front = { x: d.x - 12 * Math.cos(a) + 10, y: d.y - 12 * Math.sin(a) + 6 };
-    this.playerPos = blocked(this.map, front) ? polar(this.map, a, this.map.roadRadius) : front;
+    const map = s.map;
+    const home = s.homeOf(s.playerId);
+    // Un peu à côté de la porte, pour ne pas être caché par son parent.
+    const d = doorPoint(map, home);
+    const a = homeAngle(map, home);
+    const side = { x: d.x + 12 * Math.sin(a), y: d.y - 12 * Math.cos(a) };
+    this.playerPos = blocked(map, side) ? polar(map, a, map.houseRadius - 40) : side;
     this.target = null;
     this.player.root.setPosition(this.playerPos.x, this.playerPos.y);
+    this.player.last = { ...this.playerPos };
   }
 
   update(_time: number, delta: number): void {
@@ -318,10 +187,12 @@ export class WalkScene extends Phaser.Scene {
     }
     if (session.sim.state.season !== this.seasonShown) this.onNewSeason();
     if (!busy) this.movePlayer(dt);
-    this.drawVillagers();
+    const t = session.progress;
+    this.view.drawVillagers(this.walkers(), t, true);
+    this.view.drawLake(session.lakeShown(t));
+    this.view.drawGranary(session.granaryShown(t), this.need);
     this.drawPlayer(busy ? 0 : dt);
     this.drawTime();
-    this.drawPond();
     this.updateContext();
     this.bridge.onFrame();
   }
@@ -329,40 +200,29 @@ export class WalkScene extends Phaser.Scene {
   private onNewSeason(): void {
     const session = this.bridge.session;
     this.seasonShown = session.sim.state.season;
-    const s = session.seasonOfYear;
-    this.grass.setTexture(`grass-${s}`);
-    this.field.setTexture(`field-${s}`);
-    for (const t of this.trees) t.setTexture(`tree-${s}-${t.getData('v') as number}`);
-    for (const f of this.flowers) f.setTexture(`flower-${s}`);
-    this.floated.clear();
-    this.syncHouses();
+    this.view.setSeason(session.seasonOfYear, session.winter);
+    this.view.syncHouses(households(session.sim));
+    this.need = villageNeed(session.sim);
   }
 
-  /** Maisons habitées, vides, et une petite maison de plus par adulte au-delà du premier. */
-  private syncHouses(): void {
+  /** Les villageois, sauf le joueur, et ce que la carte montre d'eux cette saison. */
+  private walkers(): Walker[] {
     const session = this.bridge.session;
-    const params = session.p;
-    const adultsByHome = new Map<number, number>();
+    const observed = new Set(session.observed().map((v) => v.id));
+    const out: Walker[] = [];
     for (const v of session.sim.state.villagers) {
-      if (!adultsByHome.has(v.home)) adultsByHome.set(v.home, 0);
-      if (isAdult(v, params)) adultsByHome.set(v.home, adultsByHome.get(v.home)! + 1);
+      if (v.id === session.playerId) continue;
+      const f = session.forecastOf(v.id);
+      out.push({
+        id: v.id,
+        home: v.home,
+        role: session.roleOf(v),
+        marked: v.last.sanctionsReceived + v.last.lakeSanctionsReceived > 0,
+        observed: observed.has(v.id),
+        gift: f?.actor ? { deposited: f.deposited, surplus: f.surplus } : null,
+      });
     }
-    for (const h of this.huts) h.destroy();
-    this.huts = [];
-    this.houses.forEach((img, h) => {
-      const lived = adultsByHome.has(h);
-      img.setData('lived', lived);
-      img.setTexture(`house${img.getData('side') as string}${lived ? '' : '-empty'}`);
-      const extra = Math.min(2, Math.max(0, (adultsByHome.get(h) ?? 0) - 1));
-      const p = housePoint(this.map, h);
-      const angle = Math.atan2(p.y - this.map.center.y, p.x - this.map.center.x);
-      for (let i = 0; i < extra; i++) {
-        // Derrière la maison, côté extérieur de l'anneau.
-        const side = i === 0 ? -1 : 1;
-        const q = polar(this.map, angle + side * 0.035, this.map.ringRadius + 26);
-        this.huts.push(this.add.image(q.x, q.y + 8, 'hut').setOrigin(0.5, 0.9).setDepth(q.y + 8));
-      }
-    });
+    return out;
   }
 
   private movePlayer(dt: number): void {
@@ -387,137 +247,29 @@ export class WalkScene extends Phaser.Scene {
     if (dx === 0 && dy === 0) return;
     const len = Math.hypot(dx, dy);
     const step = (SPEED * dt) / 1000;
-    const occupied = new Set(this.houses.map((_, h) => h));
-    const next = moveBody(this.map, this.playerPos, (dx / len) * step, (dy / len) * step, occupied);
+    // L'eau ne bloque pas : on la traverse en barque, à la même vitesse (fiche 0031).
+    const next = moveBody(this.bridge.session.map, this.playerPos, (dx / len) * step, (dy / len) * step);
     if (next.x === this.playerPos.x && next.y === this.playerPos.y) this.target = null;
     this.playerPos = next;
   }
 
-  private animate(b: Body, x: number, y: number, moving: boolean, phase: number, working = false): void {
-    const dx = x - b.last.x;
-    if (Math.abs(dx) > 0.05) b.facing = dx < 0 ? -1 : 1;
-    b.last = { x, y };
-    b.root.setPosition(Math.round(x), Math.round(y));
-    b.root.setDepth(y);
-    const frame = moving && Math.floor(phase / 140) % 2 === 1 ? 1 : 0;
-    b.body.setTexture(`body-${frame}`).setFlipX(b.facing < 0);
-    // En marchant, la tête monte d'un pixel une image sur deux ; au champ, elle se penche de temps en temps.
-    const bob = moving && frame === 1 ? -1 : working && Math.floor(phase / 600) % 3 === 0 ? 2 : 0;
-    b.head.setY(1 + bob);
-    b.hair.setY(1 + bob);
-    b.hair.setFlipX(b.facing < 0);
-  }
-
-  private drawVillagers(): void {
-    const session = this.bridge.session;
-    const state = session.sim.state;
-    const params = state.params;
-    const t = session.progress;
-    const live = new Set<number>();
-    const observed = new Set(session.observed().map((v) => v.id));
-    const now = this.time.now;
-    for (const v of state.villagers) {
-      if (v.id === session.playerId) continue;
-      live.add(v.id);
-      let b = this.bodies.get(v.id);
-      if (!b) {
-        b = this.makeBody(v.id, false);
-        this.bodies.set(v.id, b);
-      }
-      const adult = isAdult(v, params);
-      const pose = walkPose(this.map, v.home, v.id, adult, t);
-      b.root.setScale(adult ? 1 : 0.75);
-      this.animate(b, pose.x, pose.y, pose.moving, now + v.id * 37, pose.working);
-      b.eye.setVisible(observed.has(v.id));
-      b.mark.setVisible(v.last.sanctionsReceived + v.last.pondSanctionsReceived > 0);
-      const f = session.forecastOf(v.id);
-      const carrying = adult && !!f && f.harvest > 0 && t > 0.3 && !hasGiven(v.id, t);
-      b.carried.setVisible(carrying);
-      this.drawRod(b, adult && atPond(v.id, t) && (f?.effort ?? 0) > 0.05, now + v.id * 91);
-      if (adult && f && atGranary(v.id, t) && !this.floated.has(v.id)) {
-        this.floated.add(v.id);
-        this.floatText(pose.x, pose.y - 26, `${Math.round(f.contributed)}/${Math.round(f.harvest)}`);
-      }
-    }
-    for (const [id, b] of this.bodies) {
-      if (live.has(id)) continue;
-      b.root.destroy(true);
-      this.bodies.delete(id);
-    }
-    this.drawGranaryPile(t);
-  }
-
-  private drawRod(b: Body, fishing: boolean, phase: number): void {
-    b.rod.clear();
-    if (!fishing) return;
-    const dir = b.facing;
-    const bob = Math.sin(phase / 300) * 1.5;
-    b.rod.lineStyle(1, PALETTE.woodDark, 1).lineBetween(4 * dir, -10, 14 * dir, -20);
-    b.rod.lineStyle(1, 0xf4f0e0, 0.7).lineBetween(14 * dir, -20, 20 * dir, -6 + bob);
-  }
-
   private drawPlayer(dt: number): void {
+    const session = this.bridge.session;
     const p = this.playerPos;
     this.minimapDot?.setPosition(p.x, p.y);
     // Après la mort, on regarde le village sans y être.
-    const alive = !!this.bridge.session.player;
+    const alive = !!session.player;
     this.player.root.setVisible(alive);
     this.minimapDot?.setVisible(alive);
     const moving = dt > 0 && (Math.abs(p.x - this.player.last.x) > 0.01 || Math.abs(p.y - this.player.last.y) > 0.01);
-    this.animate(this.player, p.x, p.y, moving, this.time.now);
-    const session = this.bridge.session;
-    const adult = session.playerAdult;
-    this.player.root.setScale(adult ? 1 : 0.85);
+    const afloat = onWater(session.map, p) && !this.view.onDeck(p, session.homeOf(session.playerId));
+    this.view.animate(this.player, { x: p.x, y: p.y, moving, fishing: this.time.now < this.castUntil, afloat }, this.time.now);
+    if (!alive) this.player.boat.setVisible(false);
+    this.player.root.setScale(session.playerAdult ? 1 : 0.85);
     this.player.mark.setY(-30 + Math.sin(this.time.now / 250));
-    const carrying = session.given === null && session.sacks > 0 && session.progress > 0.2;
+    // Le panier, une fois la pêche faite, jusqu'au grenier.
+    const carrying = session.casts !== null && session.given === null && session.surplusFish > 0;
     this.player.carried.setVisible(carrying);
-    this.drawRod(this.player, this.time.now < this.castUntil, this.time.now);
-  }
-
-  /**
-   * Les sacs versés cette saison, en deux tas de part et d'autre de la porte du grenier. Au-delà de 20 sacs,
-   * un sac dessiné en vaut plusieurs ; le nombre exact est écrit sur le toit.
-   */
-  private drawGranaryPile(t: number): void {
-    const session = this.bridge.session;
-    let sacks = 0;
-    for (const v of session.adults()) {
-      if (v.id === session.playerId) continue;
-      const f = session.forecastOf(v.id);
-      if (f && hasGiven(v.id, t)) sacks += f.contributed;
-    }
-    sacks += session.given ?? 0;
-    const n = Math.round(sacks);
-    const shown = n <= 20 ? n : Math.min(20, 10 + Math.round((n - 10) / 4));
-    if (this.granaryPile.length !== shown) {
-      for (const s of this.granaryPile) s.destroy();
-      this.granaryPile = [];
-      const base = this.map.granary.y + this.map.granary.height + 2;
-      for (let i = 0; i < shown; i++) {
-        const side = i % 2 === 0 ? -1 : 1;
-        const k = Math.floor(i / 2);
-        // Une pyramide de 4, 3, 2 et 1 sacs de chaque côté.
-        const row = k < 4 ? 0 : k < 7 ? 1 : k < 9 ? 2 : 3;
-        const first = [0, 4, 7, 9][row]!;
-        const count = [4, 3, 2, 1][row]!;
-        const col = k - first;
-        const x = this.map.center.x + side * (24 + (col - (count - 1) / 2) * 7);
-        const y = base - row * 5;
-        this.granaryPile.push(this.add.image(x, y, 'sack').setOrigin(0.5, 1).setDepth(base - 1 + row * 0.01));
-      }
-    }
-    this.granaryLabel.setText(n > 0 ? String(n) : '');
-  }
-
-  private floatText(x: number, y: number, text: string): void {
-    const cam = this.cameras.main;
-    if (!cam.worldView.contains(x, y)) return;
-    const label = this.add
-      .text(x, y, text, { fontFamily: 'system-ui, sans-serif', fontSize: '8px', color: '#f6d77a', stroke: '#2b2420', strokeThickness: 3, resolution: 4 })
-      .setOrigin(0.5, 1)
-      .setDepth(9_500);
-    this.minimap?.ignore(label);
-    this.tweens.add({ targets: label, y: y - 14, alpha: 0, duration: 2600, ease: 'Sine.easeOut', onComplete: () => label.destroy() });
   }
 
   /** Le jour qui passe : l'aube, la journée, le soir, la nuit ; les fenêtres s'allument. */
@@ -531,43 +283,7 @@ export class WalkScene extends Phaser.Scene {
       color = 0x5a2a20;
     } else if (t > 0.9) alpha = 0.25 + 0.2 * ((t - 0.9) / 0.1);
     this.night.setFillStyle(color, alpha);
-    const lit = t > 0.86 || t < 0.04;
-    for (const h of this.houses) if (h.getData('lived')) h.setTexture(`house${h.getData('side') as string}${lit ? '-lit' : ''}`);
-  }
-
-  private drawPond(): void {
-    const session = this.bridge.session;
-    const map = this.map;
-    const level = session.pondBefore + (session.pondNow - session.pondBefore) * Math.min(1, session.progress * 4);
-    const g = this.pondGfx;
-    const e = map.pond;
-    const low = Phaser.Display.Color.ValueToColor(PALETTE.waterLow);
-    const full = Phaser.Display.Color.ValueToColor(PALETTE.water);
-    const mix = Phaser.Display.Color.Interpolate.ColorWithColor(low, full, 100, Math.round(100 * Math.max(0, Math.min(1, level))));
-    const water = Phaser.Display.Color.GetColor(mix.r, mix.g, mix.b);
-    g.clear();
-    g.fillStyle(PALETTE.roadEdge, 1).fillEllipse(e.x, e.y, e.rx * 2 + 16, e.ry * 2 + 14);
-    g.fillStyle(PALETTE.road, 1).fillEllipse(e.x, e.y, e.rx * 2 + 8, e.ry * 2 + 6);
-    g.fillStyle(water, 1).fillEllipse(e.x, e.y, e.rx * 2, e.ry * 2);
-    g.fillStyle(PALETTE.waterDeep, 0.35).fillEllipse(e.x + 10, e.y + 8, e.rx * 1.3, e.ry * 1.2);
-    // Reflets qui bougent doucement.
-    const now = this.time.now / 1000;
-    for (let i = 0; i < 9; i++) {
-      const a = 2 * Math.PI * hash01(i, 71);
-      const r = 0.7 * Math.sqrt(hash01(i, 72));
-      const x = e.x + e.rx * r * Math.cos(a) + Math.sin(now * 0.6 + i) * 6;
-      const y = e.y + e.ry * r * Math.sin(a);
-      g.fillStyle(PALETTE.waterLight, 0.35).fillRect(Math.round(x), Math.round(y), 10 + (i % 3) * 4, 1);
-    }
-    // Poissons : autant d'ombres que de poissons dans l'étang.
-    const visible = Math.round(level * this.fish.length);
-    this.fish.forEach((f, i) => {
-      const a = 2 * Math.PI * hash01(i, 21) + now * (0.08 + 0.06 * hash01(i, 23));
-      const r = 0.25 + 0.5 * hash01(i, 22);
-      f.setPosition(e.x + e.rx * r * Math.cos(a), e.y + e.ry * r * Math.sin(a));
-      f.setRotation(a + Math.PI / 2);
-      f.setVisible(i < visible);
-    });
+    this.view.lightWindows(t > 0.86 || t < 0.04);
   }
 
   private updateContext(): void {
@@ -575,23 +291,25 @@ export class WalkScene extends Phaser.Scene {
     const p = this.playerPos;
     let near: number | null = null;
     let best = TALK_RANGE;
-    for (const [id, b] of this.bodies) {
+    for (const [id, b] of this.view.bodies) {
       const d = Math.hypot(b.root.x - p.x, b.root.y - p.y);
       if (d < best) {
         best = d;
         near = id;
       }
     }
-    const place = placeAt(this.map, p, session.homeOf(session.playerId));
+    const home = session.homeOf(session.playerId);
+    const place = placeAt(session.map, p, home);
+    const afloat = onWater(session.map, p) && !this.view.onDeck(p, home);
     if (near !== null) {
-      const b = this.bodies.get(near)!;
+      const b = this.view.bodies.get(near)!;
       const v = session.byId(near);
       const rel = v ? session.relation(v) : null;
       const label = rel ? tr(rel.key, rel.vars) : villagerName(near);
       this.nameLabel.setText(label).setPosition(b.root.x, b.root.y - (b.eye.visible ? 33 : 26)).setVisible(true);
     } else this.nameLabel.setVisible(false);
-    if (near !== this.context.near || place !== this.context.place) {
-      this.context = { place, near };
+    if (near !== this.context.near || place !== this.context.place || afloat !== this.context.afloat) {
+      this.context = { place, near, afloat };
       this.bridge.onContext(this.context);
     }
   }
@@ -607,39 +325,74 @@ export class WalkScene extends Phaser.Scene {
 
   // --- Animations demandées par l'interface ---
 
-  /** Le joueur dépose n sacs au grenier. */
+  /** Le joueur dépose n poissons au grenier. */
   animateGive(n: number): void {
     const from = this.playerPos;
+    const g = this.bridge.session.map.granary;
     for (let i = 0; i < n; i++) {
-      const s = this.add.image(from.x, from.y - 12, 'sack').setDepth(9_000);
+      const fish = this.add.image(from.x, from.y - 12, 'fish').setDepth(9_000);
+      this.minimap?.ignore(fish);
       this.tweens.add({
-        targets: s,
-        x: this.map.center.x + (hash01(i, 81) - 0.5) * 30,
-        y: this.map.granary.y + this.map.granary.height + 8,
+        targets: fish,
+        x: g.x + g.width / 2 + (hash01(i, 81) - 0.5) * 40,
+        y: g.y + g.height + 10,
         duration: 380,
         delay: i * 90,
         ease: 'Quad.easeIn',
-        onComplete: () => s.destroy(),
+        onComplete: () => fish.destroy(),
       });
     }
   }
 
-  /** Le joueur lance sa ligne une fois. */
-  animateCast(): void {
-    this.castUntil = this.time.now + 900;
-    const dir = this.player.facing;
-    const bob = this.add.image(this.playerPos.x + 22 * dir, this.playerPos.y - 4, 'bobber').setDepth(this.playerPos.y);
-    this.tweens.add({ targets: bob, y: bob.y + 2, yoyo: true, repeat: 2, duration: 150, onComplete: () => bob.destroy() });
+  /**
+   * Un lancer depuis la cabane : le flotteur part au bout de la ligne (ou dans le trou de la glace, l'hiver), puis
+   * `fish` poissons reviennent dans le panier.
+   */
+  animateCast(fish = 1): void {
+    const session = this.bridge.session;
+    const map = session.map;
+    const home = session.homeOf(session.playerId);
+    this.castUntil = this.time.now + 1100;
+    const c = cabinPoint(map, home);
+    const end = lineEndPoint(map, home);
+    const k = session.winter ? 0.35 : 0.8;
+    const spot = { x: c.x + (end.x - c.x) * k, y: c.y + (end.y - c.y) * k };
+    const from = this.playerPos;
+    const bob = this.add.image(from.x, from.y - 16, 'bobber').setDepth(9_000);
+    this.minimap?.ignore(bob);
+    this.tweens.add({
+      targets: bob,
+      x: spot.x,
+      y: spot.y,
+      duration: 350,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.tweens.add({ targets: bob, y: spot.y + 2, yoyo: true, repeat: 1, duration: 120, onComplete: () => bob.destroy() });
+        for (let i = 0; i < fish; i++) {
+          const f = this.add.image(spot.x, spot.y, 'fish').setDepth(9_000);
+          this.minimap?.ignore(f);
+          this.tweens.add({
+            targets: f,
+            x: from.x + 8,
+            y: from.y - 10,
+            duration: 420,
+            delay: 250 + i * 110,
+            ease: 'Quad.easeIn',
+            onComplete: () => f.destroy(),
+          });
+        }
+      },
+    });
   }
 
   /** Va vers un villageois (clic sur lui alors qu'il est loin). */
   walkTo(id: number): void {
-    const b = this.bodies.get(id);
+    const b = this.view.bodies.get(id);
     if (b) this.target = { x: b.root.x, y: b.root.y + 6 };
   }
 
   distanceTo(id: number): number {
-    const b = this.bodies.get(id);
+    const b = this.view.bodies.get(id);
     return b ? Math.hypot(b.root.x - this.playerPos.x, b.root.y - this.playerPos.y) : Infinity;
   }
 }

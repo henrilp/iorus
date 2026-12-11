@@ -35,6 +35,7 @@ import {
   type Villager,
 } from '../../sim';
 import { villagerName } from '../../vie/names';
+import { LAKE_WINDOW, levelAt } from './choreography';
 import { buildVillageMap, type VillageMap } from './villageMap';
 import { hasFished, hasGiven, type Role } from './walkChoreo';
 
@@ -365,6 +366,36 @@ export class WalkSession {
   lakeLevel(): number {
     const s = this.sim.state;
     return s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
+  }
+
+  /**
+   * Le niveau du lac à montrer à l'instant t de la saison qui se joue : il baisse pendant la pêche, de ce que tous
+   * pêchent d'après la prévision (le joueur : sa prise du moment). Le lac se repeuple à la fin de la saison, quand
+   * le moteur la calcule.
+   */
+  lakeShown(t: number): number {
+    const now = this.lakeLevel();
+    const cap = this.sim.state.lakeCapacity;
+    if (this.phase !== 'chapter' || cap <= 0) return now;
+    let caught = 0;
+    for (const [id, f] of this.forecast) if (f.actor) caught += id === this.playerId ? this.expectedCatch : f.caught;
+    return Math.max(0, levelAt(now, now - caught / cap, t, LAKE_WINDOW));
+  }
+
+  /**
+   * Les poissons au grenier à montrer à l'instant t : ce qu'il gardait au début de la saison, plus ce qu'ont déposé
+   * ceux qui sont déjà passés, à leur tour dans l'ordre de la rive, et ce qu'y a porté le joueur. Le secours et la
+   * part du chef ne se savent qu'à la fin de la saison, quand le moteur la calcule.
+   */
+  granaryShown(t: number): number {
+    let fish = this.sim.state.granary;
+    if (this.phase !== 'chapter') return fish;
+    for (const v of this.adults()) {
+      if (v.id === this.playerId) continue;
+      const f = this.forecast.get(v.id);
+      if (f?.actor && hasGiven(this.map, v.home, t)) fish += f.deposited;
+    }
+    return fish + (this.given ?? 0);
   }
 
   relation(v: Villager): Line | null {

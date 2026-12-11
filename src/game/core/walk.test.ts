@@ -16,6 +16,7 @@ import {
 } from './villageMap';
 import { LIFE_PACING, WalkSession, dueChoices, type LifeSettings } from './walk';
 import { granaryArrival, walkPose } from './walkChoreo';
+import { CRATE_MAX, LAKE_FISH, RACK_MAX, granaryCrates, households, lakeFish, rackFish, villageNeed } from './mapState';
 
 const SETTINGS: LifeSettings = {
   seed: 11,
@@ -195,6 +196,47 @@ describe('une vie à pied', () => {
     expect(me.last.share).toBeCloseTo(Math.round(surplus / 2) / surplus, 10);
     expect(s.conduct?.share).toBeCloseTo(Math.round(surplus / 2) / surplus, 10);
     expect(s.summary?.lines.some((l) => l.key === 'life.summary.fished')).toBe(true);
+  });
+
+  it('le lac baisse pendant la pêche, le grenier monte à chaque dépôt : à la fin, ce que le moteur calcule', () => {
+    const s = new WalkSession(SETTINGS);
+    closeCards(s);
+    s.fish(3);
+    s.give(Math.round(s.surplusFish / 2));
+    const lake0 = s.lakeShown(0);
+    const granary0 = s.granaryShown(0);
+    expect(lake0).toBeCloseTo(s.lakeLevel(), 12);
+    expect(granary0).toBeCloseTo(s.sim.state.granary + (s.given ?? 0), 12);
+    expect(s.lakeShown(0.5)).toBeLessThan(lake0);
+    expect(s.granaryShown(1)).toBeGreaterThan(s.granaryShown(0.5));
+    const lakeEnd = s.lakeShown(1);
+    const granaryEnd = s.granaryShown(1);
+    const stockBefore = s.sim.state.lakeStock;
+    s.tick(LIFE_PACING.seasonMs);
+    const m = s.lastSeason!;
+    // Le grenier montré à la fin des dépôts : ce que garde le moteur, plus le secours et la part du chef (au poisson près :
+    // le joueur porte des poissons entiers, le moteur compte au dixième).
+    expect(Math.abs(granaryEnd - (m.granary + m.relief + m.chiefTake))).toBeLessThan(1);
+    // Le lac montré après la pêche : le stock moins toutes les prises, avant qu'il se repeuple.
+    const caught = s.sim.state.villagers.reduce((a, v) => a + (v.last.actor ? v.last.caught : 0), 0);
+    expect(lakeEnd).toBeCloseTo(Math.max(0, stockBefore - caught) / s.sim.state.lakeCapacity, 1);
+  });
+
+  it('la carte se lit sans tableau : claies, caisses du grenier, poissons du lac', () => {
+    expect(rackFish(0, 8)).toBe(0);
+    expect(rackFish(3, 8)).toBe(1);
+    expect(rackFish(40, 8)).toBe(5);
+    expect(rackFish(1000, 8)).toBe(RACK_MAX);
+    expect(granaryCrates(0, 200)).toBe(0);
+    expect(granaryCrates(50, 200)).toBe(1);
+    expect(granaryCrates(1e6, 200)).toBe(CRATE_MAX);
+    expect(lakeFish(1)).toBe(LAKE_FISH);
+    expect(lakeFish(0)).toBe(0);
+    const s = new WalkSession(SETTINGS);
+    const homes = households(s.sim);
+    expect([...homes.values()].reduce((a, h) => a + h.people, 0)).toBe(s.sim.state.villagers.length);
+    expect(homes.get(s.homeOf(s.playerId))!.people).toBeGreaterThanOrEqual(2);
+    expect(villageNeed(s.sim)).toBeCloseTo([...homes.values()].reduce((a, h) => a + h.need, 0), 9);
   });
 
   it('dormir termine la saison', () => {

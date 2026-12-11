@@ -97,6 +97,7 @@
   "life.bar.conduct": "Ligne de conduite",
   "life.bar.neighbors": "Voisinage",
   "life.bar.help": "Aide",
+  "life.bar.rules": "Règles du village",
 
   "life.close": "Fermer",
 
@@ -208,6 +209,12 @@
   "life.rules.choice.granary": "Seulement au grenier",
   "life.rules.choice.lake": "Seulement au lac",
   "life.rules.choice.both": "Au grenier et au lac",
+  "life.rulesPanel.title": "Les règles du village",
+  "life.rulesPanel.chief": "{name} est chef du village : le grenier nourrit son foyer, il ne pêche pas.",
+  "life.rulesPanel.you": "Tu es chef jusqu’à tes {age} ans : tu peux changer le dû et les sanctions pendant ton mandat. Ce que tu décides reste jusqu’au chef suivant.",
+  "life.rulesPanel.noChief": "Le village n’a pas de chef : le dû est celui du réglage ; les sanctions restent celles du dernier chef.",
+  "life.rulesPanel.due": "Le dû",
+  "life.rulesPanel.sanctions": "Les sanctions",
 
   "life.card.changeConduct": "Changer ma ligne de conduite",
   "life.card.keep": "Ne rien changer",
@@ -323,7 +330,7 @@
   "life.cabin.catch": "Ta prise : {caught} ({n} lancer(s) en plus).",
   "life.cabin.cast": "Lancer (E)",
   "life.cabin.stop": "J’arrête ({n} lancers en plus)",
-  "life.cabin.rule": "{max} lancers en plus, c’est pêcher autant qu’on peut ; aucun, c’est ne pêcher que ce que mange ton foyer. Ta modération : {restraint}. La prise baisse avec le niveau du lac, et de moitié en hiver.",
+  "life.cabin.rule": "{max} lancers en plus, c’est pêcher autant qu’on peut ; aucun, c’est ne pêcher que ce que mange ton foyer. Ta modération : {restraint}. La prise baisse avec le niveau du lac, et de {winter} % en hiver.",
   "life.cabin.first": "Plus on est nombreux à pêcher beaucoup, plus le lac se vide ; il se repeuple d’autant mieux qu’il reste du poisson.",
   "life.cabin.keys": "E pour lancer, Entrée pour t’arrêter, Échap pour repartir sans rien décider."
 }

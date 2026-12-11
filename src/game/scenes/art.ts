@@ -1,10 +1,11 @@
 /**
- * Les graphismes du village à pied, dessinés au lancement (aucune image à charger) : de petites formes en pixels,
- * propres à ce jeu. Chaque texture est dessinée une fois puis réutilisée.
+ * Les graphismes du village de pêcheurs, dessinés au lancement (aucune image à charger) : de petites formes en pixels,
+ * propres à ce jeu (fiches 0030 et 0031). Chaque texture est dessinée une fois puis réutilisée.
  *
  * Les variations (teintes des habits, place des fleurs) viennent de `hash01`, jamais du hasard du moteur.
  */
 import * as Phaser from 'phaser';
+import { RACK_MAX } from '../core/mapState';
 import { hash01 } from '../core/visualHash';
 
 export const SEASON_COUNT = 4;
@@ -17,9 +18,8 @@ export const PALETTE = {
   flower: [0xf2e9a0, 0xf6c0c8, 0xe58f4f, 0xffffff],
   leaves: [0x3f7d3a, 0x4d7f2f, 0xc0672b, 0x8a9a8c],
   leavesLight: [0x5b9c4a, 0x6b9a3a, 0xdc8a3a, 0xf2f6f6],
-  crops: [0x6aa84f, 0xd9b44a, 0x9a6a33, 0xcfd6d4],
-  soil: 0x7a5a3a,
-  soilDark: 0x5e4329,
+  sand: 0xd9c08c,
+  sandDark: 0xbfa271,
   road: 0xc2a074,
   roadEdge: 0x9e7e55,
   wall: 0xe0bf92,
@@ -34,14 +34,18 @@ export const PALETTE = {
   stoneDark: 0x6c6962,
   wood: 0x8a6440,
   woodDark: 0x5e4129,
-  grain: 0xe8c860,
-  sack: 0xd8c08a,
-  sackDark: 0xa98f5c,
+  basket: 0xc89a52,
+  basketDark: 0x8a6436,
   water: 0x3b7cc0,
   waterDeep: 0x2d5f9a,
-  waterLow: 0x7d7752,
+  waterLow: 0x6f7a62,
   waterLight: 0x8cc4ec,
-  fish: 0x1f3f63,
+  ice: 0xdbe9f1,
+  iceDark: 0xb4cddb,
+  fishShadow: 0x1f3f63,
+  fish: 0xb8c4cc,
+  fishDark: 0x6f7f8a,
+  banner: 0xd8a23a,
   outline: 0x2b2420,
   skin: [0xf1c9a5, 0xd9a07a, 0xae7451, 0x7a4e33],
   hair: [0x2b2420, 0x6b4a30, 0xb88a4a, 0xd8d0c0, 0x8a3b26],
@@ -70,16 +74,17 @@ export function makeArt(scene: Phaser.Scene): void {
   for (let s = 0; s < SEASON_COUNT; s++) {
     grassTile(scene, s);
     for (let v = 0; v < 3; v++) tree(scene, s, v);
-    fieldTile(scene, s);
   }
   for (const side of ['', '-back']) {
     house(scene, `house${side}`, false, false, side !== '');
     house(scene, `house${side}-lit`, true, false, side !== '');
     house(scene, `house${side}-empty`, false, true, side !== '');
   }
-  hut(scene);
   granary(scene);
-  sack(scene);
+  cabin(scene);
+  boat(scene);
+  for (let n = 0; n <= RACK_MAX; n++) rack(scene, n);
+  fishIcons(scene);
   person(scene);
   marks(scene);
   decor(scene);
@@ -93,26 +98,6 @@ function grassTile(scene: Phaser.Scene, s: number): void {
       const y = Math.floor(hash01(i, 102) * 64);
       const c = hash01(i, 103) < 0.5 ? PALETTE.grassDark[s]! : PALETTE.grassLight[s]!;
       px(g, c, x, y, 1, hash01(i, 104) < 0.4 ? 2 : 1);
-    }
-  });
-}
-
-function fieldTile(scene: Phaser.Scene, s: number): void {
-  // Un sillon de 16 px : terre, puis une rangée de plants qui changent avec la saison.
-  make(scene, `field-${s}`, 16, 16, (g) => {
-    px(g, PALETTE.soil, 0, 0, 16, 16);
-    px(g, PALETTE.soilDark, 0, 11, 16, 2);
-    const crop = PALETTE.crops[s]!;
-    if (s === 3) {
-      // Hiver : terre gelée, quelques chaumes.
-      for (let x = 1; x < 16; x += 4) px(g, crop, x, 4, 1, 3);
-      return;
-    }
-    const tall = s === 1 ? 7 : s === 0 ? 4 : 5;
-    for (let x = 1; x < 16; x += 3) {
-      px(g, crop, x, 9 - tall, 2, tall);
-      px(g, PALETTE.outline, x, 9, 2, 1, 0.25);
-      if (s === 1) px(g, 0xf0d870, x, 9 - tall, 2, 2);
     }
   });
 }
@@ -183,18 +168,6 @@ function house(scene: Phaser.Scene, key: string, lit: boolean, empty: boolean, b
   });
 }
 
-function hut(scene: Phaser.Scene): void {
-  make(scene, 'hut', 26, 28, (g) => {
-    g.fillStyle(0x000000, 0.2).fillEllipse(13, 25, 24, 5);
-    px(g, PALETTE.outline, 3, 12, 20, 13);
-    px(g, PALETTE.wall, 4, 13, 18, 11);
-    px(g, PALETTE.wallShade, 4, 20, 18, 4);
-    px(g, PALETTE.door, 10, 17, 6, 7);
-    g.fillStyle(PALETTE.outline, 1).fillTriangle(0, 14, 26, 14, 13, 1);
-    g.fillStyle(PALETTE.roof, 1).fillTriangle(2, 13, 24, 13, 13, 3);
-  });
-}
-
 function granary(scene: Phaser.Scene): void {
   make(scene, 'granary', 84, 84, (g) => {
     g.fillStyle(0x000000, 0.22).fillEllipse(42, 79, 80, 10);
@@ -216,20 +189,104 @@ function granary(scene: Phaser.Scene): void {
     g.fillStyle(PALETTE.outline, 1).fillTriangle(0, 33, 84, 33, 42, 2);
     g.fillStyle(PALETTE.roof, 1).fillTriangle(4, 31, 80, 31, 42, 5);
     for (let y = 12; y < 31; y += 4) px(g, PALETTE.roofDark, 42 - (y - 5) * 1.45, y, (y - 5) * 2.9, 1);
-    // Lucarne et gerbe.
-    px(g, PALETTE.outline, 36, 16, 12, 10);
-    px(g, PALETTE.grain, 37, 17, 10, 8);
-    px(g, PALETTE.woodDark, 41, 17, 2, 8);
+    // Lucarne, et un poisson peint dessus : on y garde le poisson séché.
+    px(g, PALETTE.outline, 34, 16, 16, 10);
+    px(g, PALETTE.wall, 35, 17, 14, 8);
+    drawFish(g, 37, 19, PALETTE.fishDark, PALETTE.outline);
+  });
+  // Une caisse de poisson séché, devant le grenier.
+  make(scene, 'crate', 12, 10, (g) => {
+    px(g, PALETTE.outline, 0, 1, 12, 9);
+    px(g, PALETTE.wood, 1, 2, 10, 7);
+    px(g, PALETTE.woodDark, 1, 5, 10, 1);
+    px(g, PALETTE.fish, 2, 0, 3, 2);
+    px(g, PALETTE.fish, 7, 0, 3, 2);
   });
 }
 
-function sack(scene: Phaser.Scene): void {
-  make(scene, 'sack', 9, 10, (g) => {
-    px(g, PALETTE.outline, 1, 2, 7, 8);
-    px(g, PALETTE.sack, 2, 3, 5, 6);
-    px(g, PALETTE.sackDark, 2, 7, 5, 2);
-    px(g, PALETTE.outline, 3, 0, 3, 2);
-    px(g, PALETTE.sackDark, 4, 1, 1, 2);
+/** Un poisson de 9 × 4 pixels, tête à droite. */
+function drawFish(g: G, x: number, y: number, body: number, line: number): void {
+  px(g, line, x, y + 1, 1, 2);
+  px(g, line, x + 1, y, 1, 4);
+  px(g, body, x + 2, y + 1, 6, 2);
+  px(g, line, x + 2, y, 6, 1);
+  px(g, line, x + 2, y + 3, 6, 1);
+  px(g, line, x + 8, y + 1, 1, 2);
+  px(g, PALETTE.outline, x + 6, y + 1, 1, 1);
+}
+
+/** La cabane de pêche, sur pilotis au-dessus de l'eau, avec sa perche. */
+function cabin(scene: Phaser.Scene): void {
+  make(scene, 'cabin', 26, 30, (g) => {
+    // Pilotis et reflet.
+    g.fillStyle(0x000000, 0.18).fillEllipse(13, 27, 24, 5);
+    for (const x of [5, 12, 19]) px(g, PALETTE.woodDark, x, 18, 2, 10);
+    // Plancher.
+    px(g, PALETTE.outline, 1, 16, 24, 4);
+    px(g, PALETTE.wood, 2, 17, 22, 2);
+    // Murs et toit de chaume.
+    px(g, PALETTE.outline, 5, 7, 16, 10);
+    px(g, PALETTE.wall, 6, 8, 14, 8);
+    px(g, PALETTE.wallShade, 6, 13, 14, 3);
+    px(g, PALETTE.door, 11, 10, 5, 6);
+    g.fillStyle(PALETTE.outline, 1).fillTriangle(2, 9, 24, 9, 13, 0);
+    g.fillStyle(PALETTE.basket, 1).fillTriangle(4, 8, 22, 8, 13, 2);
+  });
+}
+
+/** La barque, vue de dessus, la proue vers la droite. */
+function boat(scene: Phaser.Scene): void {
+  make(scene, 'boat', 26, 12, (g) => {
+    g.fillStyle(0x000000, 0.2).fillEllipse(13, 9, 24, 5);
+    g.fillStyle(PALETTE.outline, 1).fillEllipse(13, 6, 26, 10);
+    g.fillStyle(PALETTE.wood, 1).fillEllipse(13, 6, 23, 7);
+    g.fillStyle(PALETTE.woodDark, 1).fillEllipse(13, 6, 17, 4);
+    px(g, PALETTE.wood, 9, 3, 2, 6);
+    px(g, PALETTE.wood, 16, 3, 2, 6);
+  });
+}
+
+/** La claie de séchage devant une porte : n poissons pendus, la réserve du foyer. */
+function rack(scene: Phaser.Scene, n: number): void {
+  make(scene, `rack-${n}`, 22, 18, (g) => {
+    g.fillStyle(0x000000, 0.16).fillEllipse(11, 16, 20, 3);
+    px(g, PALETTE.woodDark, 1, 3, 2, 14);
+    px(g, PALETTE.woodDark, 19, 3, 2, 14);
+    px(g, PALETTE.wood, 0, 3, 22, 2);
+    for (let i = 0; i < n; i++) {
+      const x = 3 + i * 3;
+      px(g, PALETTE.outline, x, 5, 2, 1);
+      px(g, PALETTE.fishDark, x, 6, 2, 6);
+      px(g, PALETTE.fish, x, 7, 1, 4);
+    }
+  });
+}
+
+function fishIcons(scene: Phaser.Scene): void {
+  make(scene, 'fish', 9, 4, (g) => drawFish(g, 0, 0, PALETTE.fish, PALETTE.outline));
+  // Le panier de poisson qu'on porte au grenier.
+  make(scene, 'basket', 9, 8, (g) => {
+    px(g, PALETTE.outline, 0, 3, 9, 5);
+    px(g, PALETTE.basket, 1, 4, 7, 3);
+    px(g, PALETTE.basketDark, 1, 5, 7, 1);
+    px(g, PALETTE.fish, 2, 1, 2, 3);
+    px(g, PALETTE.fish, 5, 0, 2, 4);
+    px(g, PALETTE.outline, 2, 1, 1, 1);
+    px(g, PALETTE.outline, 5, 0, 1, 1);
+  });
+  // Un trou dans la glace, devant la cabane, l'hiver.
+  make(scene, 'hole', 14, 8, (g) => {
+    g.fillStyle(PALETTE.iceDark, 1).fillEllipse(7, 4, 14, 8);
+    g.fillStyle(PALETTE.waterDeep, 1).fillEllipse(7, 4, 10, 5);
+  });
+  // La bannière devant la maison du chef.
+  make(scene, 'banner', 12, 26, (g) => {
+    g.fillStyle(0x000000, 0.18).fillEllipse(3, 24, 6, 3);
+    px(g, PALETTE.outline, 1, 0, 3, 25);
+    px(g, PALETTE.woodDark, 2, 1, 1, 23);
+    px(g, PALETTE.outline, 3, 2, 9, 10);
+    px(g, PALETTE.banner, 4, 3, 7, 8);
+    px(g, PALETTE.roof, 4, 6, 7, 2);
   });
 }
 
@@ -294,7 +351,7 @@ function marks(scene: Phaser.Scene): void {
     g.fillStyle(0x3b6ea0, 1).fillCircle(5.5, 3.5, 2);
     px(g, PALETTE.outline, 5, 3, 1, 1);
   });
-  // Une ligne lancée à l'étang.
+  // Le flotteur au bout de la ligne.
   make(scene, 'bobber', 5, 5, (g) => {
     g.fillStyle(0xffffff, 1).fillCircle(2.5, 2.5, 2.5);
     g.fillStyle(PALETTE.mark, 1).fillRect(0, 0, 5, 2.5);
@@ -317,22 +374,6 @@ function decor(scene: Phaser.Scene): void {
     g.fillStyle(PALETTE.outline, 1).fillEllipse(5, 4, 10, 6);
     g.fillStyle(PALETTE.stone, 1).fillEllipse(5, 3.5, 8, 4.5);
     px(g, 0xb0aca2, 3, 2, 2, 1);
-  });
-  make(scene, 'fence', 16, 10, (g) => {
-    px(g, PALETTE.woodDark, 1, 1, 3, 9);
-    px(g, PALETTE.woodDark, 12, 1, 3, 9);
-    px(g, PALETTE.wood, 0, 3, 16, 2);
-    px(g, PALETTE.wood, 0, 7, 16, 2);
-  });
-  make(scene, 'well', 22, 24, (g) => {
-    g.fillStyle(0x000000, 0.2).fillEllipse(11, 21, 20, 5);
-    px(g, PALETTE.outline, 2, 11, 18, 10);
-    px(g, PALETTE.stone, 3, 12, 16, 8);
-    px(g, PALETTE.stoneDark, 3, 16, 16, 1);
-    px(g, PALETTE.waterDeep, 5, 12, 12, 3);
-    px(g, PALETTE.woodDark, 3, 2, 2, 10);
-    px(g, PALETTE.woodDark, 17, 2, 2, 10);
-    px(g, PALETTE.roof, 1, 0, 20, 3);
   });
 }
 

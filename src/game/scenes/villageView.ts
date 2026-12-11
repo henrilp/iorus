@@ -1,0 +1,476 @@
+/**
+ * Le village de pêcheurs dessiné (fiche 0031, « La carte »), le même pour la vie à pied et pour l'observateur :
+ * le lac et son niveau, l'arc des maisons avec leurs cabanes, leurs barques et leurs claies, le déversoir, l'îlot du
+ * grenier et son niveau, les villageois qui vont et viennent selon leur journée (`walkPose`).
+ *
+ * La vue ne décide de rien et ne tire jamais dans le hasard du moteur : les irrégularités (une maison de travers, un
+ * rocher, les fleurs) viennent de `hash01`. La cabane, la barque, la glace et l'îlot sont du décor.
+ */
+import * as Phaser from 'phaser';
+import { tr } from '../../i18n';
+import { granaryCrates, lakeFish, rackFish, LAKE_FISH, type Household } from '../core/mapState';
+import {
+  boatPoint,
+  cabinPoint,
+  doorPoint,
+  homeAngle,
+  housePoint,
+  lineEndPoint,
+  polar,
+  shoreRadius,
+  HOUSE_SIZE,
+  type Point,
+  type VillageMap,
+} from '../core/villageMap';
+import { atGranary, hasFished, hasGiven, walkPose, type Pose, type Role } from '../core/walkChoreo';
+import { hash01 } from '../core/visualHash';
+import { PALETTE, makeArt, villagerLook } from './art';
+
+export interface Body {
+  root: Phaser.GameObjects.Container;
+  body: Phaser.GameObjects.Image;
+  head: Phaser.GameObjects.Image;
+  hair: Phaser.GameObjects.Image;
+  eye: Phaser.GameObjects.Image;
+  mark: Phaser.GameObjects.Image;
+  carried: Phaser.GameObjects.Image;
+  rod: Phaser.GameObjects.Graphics;
+  boat: Phaser.GameObjects.Image;
+  last: Point;
+  facing: number;
+}
+
+/** Un villageois à dessiner, et ce que la carte doit montrer de lui. */
+export interface Walker {
+  id: number;
+  home: number;
+  role: Role;
+  /** Sanctionné la saison dernière. */
+  marked: boolean;
+  /** Un voisin que le joueur observe (l'œil au-dessus de sa tête). */
+  observed?: boolean;
+  /** Ce qu'il porte au grenier cette saison, sur quel surplus ; null s'il ne pêche pas. */
+  gift: { deposited: number; surplus: number } | null;
+}
+
+/** Phaser attend des `Vector2` pour remplir un polygone. */
+const vec = (points: Point[]) => points.map((p) => new Phaser.Math.Vector2(p.x, p.y));
+
+const TEXT_STYLE = { fontFamily: 'system-ui, sans-serif', color: '#fffaf0', stroke: '#2b2420', strokeThickness: 3, resolution: 4 } as const;
+
+/** Une maison est vue de dos quand elle est au sud du lac : sa porte donne au nord, vers l'eau. */
+function seenFromBehind(map: VillageMap, home: number): boolean {
+  return housePoint(map, home).y > map.center.y;
+}
+
+/** Un pas le long de la rive, depuis la porte : là où sont posées la claie et la bannière. */
+function besideDoor(map: VillageMap, home: number, side: number, px: number): Point {
+  const a = homeAngle(map, home);
+  const d = doorPoint(map, home);
+  return { x: d.x - side * px * Math.sin(a), y: d.y + side * px * Math.cos(a) };
+}
+
+/** Le trou dans la glace, l'hiver, devant la cabane. */
+function holePoint(map: VillageMap, home: number): Point {
+  const c = cabinPoint(map, home);
+  const e = lineEndPoint(map, home);
+  return { x: c.x + (e.x - c.x) * 0.35, y: c.y + (e.y - c.y) * 0.35 };
+}
+
+export class VillageView {
+  readonly scene: Phaser.Scene;
+  map!: VillageMap;
+  /** Tout ce que `build` a créé, pour pouvoir le refaire. */
+  private objects: Phaser.GameObjects.GameObject[] = [];
+  private grass!: Phaser.GameObjects.TileSprite;
+  private lakeGfx!: Phaser.GameObjects.Graphics;
+  private glintGfx!: Phaser.GameObjects.Graphics;
+  private lineGfx!: Phaser.GameObjects.Graphics;
+  private fish: Phaser.GameObjects.Ellipse[] = [];
+  private trees: Phaser.GameObjects.Image[] = [];
+  private flowers: Phaser.GameObjects.Image[] = [];
+  private readonly houses = new Map<number, Phaser.GameObjects.Image>();
+  private readonly racks = new Map<number, Phaser.GameObjects.Image>();
+  private readonly boats = new Map<number, Phaser.GameObjects.Image>();
+  private readonly bobbers = new Map<number, Phaser.GameObjects.Image>();
+  private readonly holes = new Map<number, Phaser.GameObjects.Image>();
+  private crates: Phaser.GameObjects.Image[] = [];
+  private banner!: Phaser.GameObjects.Image;
+  private granaryLabel!: Phaser.GameObjects.Text;
+  private lived = new Set<number>();
+  private shorePoints: Phaser.Math.Vector2[] = [];
+  private drawnLake = { level: -1, winter: false };
+  private winter = false;
+  readonly bodies = new Map<number, Body>();
+  /** Ceux dont le dépôt a déjà été montré cette saison. */
+  private readonly floated = new Set<number>();
+  private readonly onPick: ((id: number) => void) | null;
+  /** Les textes flottants ne sont créés que s'ils sont dans cette caméra. */
+  private readonly mainCamera: () => Phaser.Cameras.Scene2D.Camera;
+  /** Objets à cacher d'une seconde caméra (la petite carte). */
+  onTextCreated: (o: Phaser.GameObjects.GameObject) => void = () => {};
+
+  constructor(scene: Phaser.Scene, onPick: ((id: number) => void) | null) {
+    this.scene = scene;
+    this.onPick = onPick;
+    this.mainCamera = () => scene.cameras.main;
+    makeArt(scene);
+  }
+
+  /** Dessine le décor d'un plan. À refaire quand le plan change (des maisons s'ajoutent aux bouts de la rive). */
+  build(map: VillageMap, seasonOfYear: number, winter: boolean): void {
+    this.clear();
+    this.map = map;
+    this.winter = winter;
+    this.shorePoints = vec(map.shore);
+    const s = this.scene;
+    const before = new Set(s.children.list);
+    const c = map.center;
+
+    this.grass = s.add.tileSprite(0, 0, map.width, map.height, `grass-${seasonOfYear}`).setOrigin(0).setDepth(-100);
+
+    // La plage le long de la rive, et un sentier de chaque porte jusqu'à l'eau.
+    const ground = s.add.graphics().setDepth(-95);
+    const beach = map.shore.map((p) => {
+      const a = Math.atan2(p.y - c.y, p.x - c.x);
+      return polar(map, a, shoreRadius(map, a) + 34);
+    });
+    ground.fillStyle(PALETTE.sandDark, 1).fillPoints(vec(beach.map((p) => ({ x: p.x, y: p.y + 2 }))), true);
+    ground.fillStyle(PALETTE.sand, 1).fillPoints(vec(beach), true);
+    ground.fillStyle(PALETTE.sand, 1).fillRect(map.spillway.channel.x - 10, 0, map.spillway.channel.width + 20, map.spillway.channel.height);
+    ground.lineStyle(9, PALETTE.sand, 1);
+    for (let h = map.minHome; h <= map.maxHome; h++) {
+      const d = doorPoint(map, h);
+      const a = homeAngle(map, h);
+      const shore = polar(map, a, shoreRadius(map, a));
+      ground.lineBetween(d.x, d.y, shore.x, shore.y);
+    }
+
+    // Le lac (couleur et poissons redessinés selon le niveau), le déversoir, les reflets.
+    this.lakeGfx = s.add.graphics().setDepth(-90);
+    for (let i = 0; i < LAKE_FISH; i++) this.fish.push(s.add.ellipse(0, 0, 8, 3, PALETTE.fishShadow, 0.5).setDepth(-85));
+    this.glintGfx = s.add.graphics().setDepth(-84);
+    this.lineGfx = s.add.graphics().setDepth(-80);
+    // Le déversoir : une rangée de pierres à la sortie du lac.
+    const mouth = polar(map, map.spillway.angle, shoreRadius(map, map.spillway.angle));
+    for (let k = -2; k <= 2; k++) s.add.image(mouth.x + k * 9, mouth.y + 4, 'rock').setDepth(mouth.y + 4);
+
+    // L'îlot du grenier.
+    const isl = map.islet;
+    const islet = s.add.graphics().setDepth(-82);
+    islet.fillStyle(PALETTE.sandDark, 1).fillEllipse(isl.x, isl.y + 3, isl.rx * 2 + 6, isl.ry * 2 + 6);
+    islet.fillStyle(PALETTE.sand, 1).fillEllipse(isl.x, isl.y, isl.rx * 2 + 4, isl.ry * 2 + 4);
+    islet.fillStyle(PALETTE.grass[seasonOfYear]!, 1).fillEllipse(isl.x, isl.y - 6, isl.rx * 1.6, isl.ry * 1.3);
+    const g = map.granary;
+    s.add.image(g.x + g.width / 2, g.y + g.height, 'granary').setOrigin(0.5, 0.95).setDepth(g.y + g.height);
+    this.granaryLabel = s.add
+      .text(g.x + g.width / 2, g.y - 6, '', { ...TEXT_STYLE, fontSize: '10px' })
+      .setOrigin(0.5, 1)
+      .setDepth(8_000);
+
+    // Les arbres, puis quelques rochers et des fleurs sur la terre ferme : des repères.
+    for (const t of map.trees) {
+      const v = t.size < 0.35 ? 0 : t.size < 0.75 ? 1 : 2;
+      this.trees.push(s.add.image(t.x, t.y, `tree-${seasonOfYear}-${v}`).setOrigin(0.5, 0.92).setDepth(t.y).setData('v', v));
+    }
+    for (let i = 0; i < 320; i++) {
+      const a = 2 * Math.PI * hash01(i, 61);
+      const r = shoreRadius(map, a) + 44 + (map.houseRadius - map.lakeRadius + 120) * hash01(i, 62);
+      const p = polar(map, a, r);
+      if (this.nearHouse(p, 30)) continue;
+      const rock = hash01(i, 64) < 0.1;
+      const img = s.add.image(p.x, p.y, rock ? 'rock' : `flower-${seasonOfYear}`).setDepth(rock ? p.y : -60);
+      if (!rock) this.flowers.push(img);
+    }
+
+    // Les maisons, chacune avec sa cabane sur l'eau, sa ligne, sa barque et sa claie.
+    for (let h = map.minHome; h <= map.maxHome; h++) {
+      const p = housePoint(map, h);
+      const base = p.y + HOUSE_SIZE.height / 2;
+      const house = s.add.image(p.x, base, 'house').setOrigin(0.5, 1).setDepth(base);
+      // Une maison sur huit est un peu de travers.
+      if (hash01(h + 5000, 51) < 0.125) house.setRotation((hash01(h + 5000, 52) - 0.5) * 0.16);
+      house.setData('side', seenFromBehind(map, h) ? '-back' : '');
+      this.houses.set(h, house);
+      const cab = cabinPoint(map, h);
+      s.add.image(cab.x, cab.y + 8, 'cabin').setOrigin(0.5, 0.85).setDepth(cab.y + 8);
+      const b = boatPoint(map, h);
+      // Amarrée le long de la rive.
+      this.boats.set(h, s.add.image(b.x, b.y, 'boat').setRotation(homeAngle(map, h) + Math.PI / 2).setDepth(b.y - 2));
+      const end = lineEndPoint(map, h);
+      this.bobbers.set(h, s.add.image(end.x, end.y, 'bobber').setDepth(-79));
+      const hole = holePoint(map, h);
+      this.holes.set(h, s.add.image(hole.x, hole.y, 'hole').setDepth(-79));
+      const r = besideDoor(map, h, 1, 22);
+      this.racks.set(h, s.add.image(r.x, r.y, 'rack-0').setOrigin(0.5, 0.9).setDepth(r.y));
+    }
+    this.banner = s.add.image(0, 0, 'banner').setOrigin(0.25, 0.95).setVisible(false);
+
+    this.objects = s.children.list.filter((o) => !before.has(o));
+    this.lived.clear();
+    this.drawnLake = { level: -1, winter };
+    this.applyWinter();
+  }
+
+  private nearHouse(p: Point, r: number): boolean {
+    for (let h = this.map.minHome; h <= this.map.maxHome; h++) {
+      const q = housePoint(this.map, h);
+      const d = doorPoint(this.map, h);
+      if (Math.hypot(p.x - q.x, p.y - q.y) < r + 14 || Math.hypot(p.x - d.x, p.y - d.y) < r) return true;
+    }
+    return false;
+  }
+
+  private clear(): void {
+    for (const o of this.objects) o.destroy();
+    for (const c of this.crates) c.destroy();
+    for (const b of this.bodies.values()) destroyBody(b);
+    this.objects = [];
+    this.crates = [];
+    this.fish = [];
+    this.trees = [];
+    this.flowers = [];
+    this.houses.clear();
+    this.racks.clear();
+    this.boats.clear();
+    this.bobbers.clear();
+    this.holes.clear();
+    this.bodies.clear();
+    this.floated.clear();
+  }
+
+  /** Une nouvelle saison : les couleurs changent, le lac gèle ou dégèle. */
+  setSeason(seasonOfYear: number, winter: boolean): void {
+    this.grass.setTexture(`grass-${seasonOfYear}`);
+    for (const t of this.trees) t.setTexture(`tree-${seasonOfYear}-${t.getData('v') as number}`);
+    for (const f of this.flowers) f.setTexture(`flower-${seasonOfYear}`);
+    this.winter = winter;
+    this.floated.clear();
+    this.applyWinter();
+  }
+
+  private applyWinter(): void {
+    for (const [h, b] of this.boats) b.setVisible(!this.winter && this.lived.has(h));
+    for (const b of this.bobbers.values()) b.setVisible(!this.winter);
+    for (const h of this.holes.values()) h.setVisible(this.winter);
+  }
+
+  /** Les maisons habitées ou vides, la réserve de chaque foyer sur sa claie, la bannière devant la maison du chef. */
+  syncHouses(homes: Map<number, Household>): void {
+    this.lived = new Set(homes.keys());
+    let chiefHome: number | null = null;
+    for (const [h, img] of this.houses) {
+      const hh = homes.get(h);
+      img.setData('lived', !!hh);
+      img.setTexture(`house${img.getData('side') as string}${hh ? '' : '-empty'}`);
+      this.racks.get(h)?.setTexture(`rack-${hh ? rackFish(hh.wealth, hh.need) : 0}`).setVisible(!!hh);
+      if (hh?.chief) chiefHome = h;
+    }
+    if (chiefHome !== null && this.houses.has(chiefHome)) {
+      const p = besideDoor(this.map, chiefHome, -1, 20);
+      this.banner.setPosition(p.x, p.y).setDepth(p.y).setVisible(true);
+    } else this.banner.setVisible(false);
+    this.applyWinter();
+  }
+
+  /** Les fenêtres s'allument le soir. */
+  lightWindows(lit: boolean): void {
+    for (const h of this.houses.values()) {
+      if (h.getData('lived')) h.setTexture(`house${h.getData('side') as string}${lit ? '-lit' : ''}`);
+    }
+  }
+
+  /** Le lac : sa couleur et ses poissons disent son niveau ; l'hiver, il gèle. */
+  drawLake(level: number): void {
+    const map = this.map;
+    const now = this.scene.time.now / 1000;
+    const l = Math.max(0, Math.min(1, level));
+    if (Math.abs(l - this.drawnLake.level) > 0.002 || this.drawnLake.winter !== this.winter) {
+      this.drawnLake = { level: l, winter: this.winter };
+      const g = this.lakeGfx;
+      g.clear();
+      let water: number = PALETTE.ice;
+      if (!this.winter) {
+        const mix = Phaser.Display.Color.Interpolate.ColorWithColor(
+          Phaser.Display.Color.ValueToColor(PALETTE.waterLow),
+          Phaser.Display.Color.ValueToColor(PALETTE.water),
+          100,
+          Math.round(100 * l),
+        );
+        water = Phaser.Display.Color.GetColor(mix.r, mix.g, mix.b);
+      }
+      g.fillStyle(water, 1).fillPoints(this.shorePoints, true);
+      g.fillRect(map.spillway.channel.x, map.spillway.channel.y, map.spillway.channel.width, map.spillway.channel.height);
+      if (this.winter) {
+        // Des fêlures dans la glace.
+        g.lineStyle(1, PALETTE.iceDark, 1);
+        for (let i = 0; i < 26; i++) {
+          const a = 2 * Math.PI * hash01(i, 91);
+          const p = polar(map, a, map.lakeRadius * (0.2 + 0.65 * hash01(i, 92)));
+          const b = a + (hash01(i, 93) - 0.5) * 1.4;
+          g.lineBetween(p.x, p.y, p.x + 22 * Math.cos(b), p.y + 22 * Math.sin(b));
+        }
+      } else {
+        g.fillStyle(PALETTE.waterDeep, 0.3).fillEllipse(map.center.x - 20, map.center.y - 30, map.lakeRadius * 1.1, map.lakeRadius * 0.9);
+      }
+    }
+    // Reflets et poissons qui bougent doucement ; sous la glace, on ne les voit plus.
+    const glints = this.glintGfx;
+    glints.clear();
+    const visible = this.winter ? 0 : lakeFish(level);
+    this.fish.forEach((f, i) => {
+      const a = 2 * Math.PI * hash01(i, 21) + now * (0.03 + 0.03 * hash01(i, 23));
+      const p = polar(map, a, map.lakeRadius * (0.15 + 0.65 * hash01(i, 22)));
+      const inIslet = ((p.x - map.islet.x) / (map.islet.rx * 1.3)) ** 2 + ((p.y - map.islet.y) / (map.islet.ry * 1.3)) ** 2 < 1;
+      f.setPosition(p.x, p.y).setRotation(a + Math.PI / 2).setVisible(i < visible && !inIslet);
+    });
+    if (this.winter) return;
+    for (let i = 0; i < 24; i++) {
+      const a = 2 * Math.PI * hash01(i, 71);
+      const p = polar(map, a, map.lakeRadius * 0.85 * Math.sqrt(hash01(i, 72)));
+      glints.fillStyle(PALETTE.waterLight, 0.35).fillRect(Math.round(p.x + Math.sin(now * 0.6 + i) * 6), Math.round(p.y), 10 + (i % 3) * 4, 1);
+    }
+  }
+
+  /** Le grenier : des caisses devant la porte, et le nombre de poissons écrit au-dessus du toit. */
+  drawGranary(fish: number, villageNeed: number): void {
+    const n = granaryCrates(fish, villageNeed);
+    if (this.crates.length !== n) {
+      for (const c of this.crates) c.destroy();
+      this.crates = [];
+      const g = this.map.granary;
+      for (let i = 0; i < n; i++) {
+        const row = Math.floor(i / 6);
+        const col = i % 6;
+        const x = g.x + g.width / 2 + (col - 2.5) * 13 + (row % 2) * 6;
+        const y = g.y + g.height + 12 + row * 9;
+        this.crates.push(this.scene.add.image(x, y, 'crate').setOrigin(0.5, 1).setDepth(y));
+      }
+    }
+    this.granaryLabel.setText(tr('hud.granary', { n: Math.round(fish) }));
+  }
+
+  get granaryText(): Phaser.GameObjects.Text {
+    return this.granaryLabel;
+  }
+
+  makeBody(id: number, isPlayer: boolean): Body {
+    const s = this.scene;
+    const look = villagerLook(id);
+    const boat = s.add.image(0, 0, 'boat').setVisible(false);
+    const body = s.add.image(0, 1, 'body-0').setOrigin(0.5, 1).setTint(isPlayer ? PALETTE.player : look.tunic);
+    const head = s.add.image(0, 1, 'head').setOrigin(0.5, 1).setTint(look.skin);
+    const hair = s.add.image(0, 1, 'hair').setOrigin(0.5, 1).setTint(look.hair);
+    const eye = s.add.image(0, -27, 'eye').setVisible(false);
+    const mark = s.add.image(isPlayer ? 0 : 8, isPlayer ? -30 : -24, isPlayer ? 'player-mark' : 'sanction-mark').setVisible(isPlayer);
+    const carried = s.add.image(8, -8, 'basket').setVisible(false);
+    const rod = s.add.graphics();
+    const root = s.add.container(0, 0, [body, head, hair, carried, rod, eye, mark]);
+    root.setSize(16, 24);
+    if (!isPlayer && this.onPick) {
+      const pick = this.onPick;
+      root.setInteractive(new Phaser.Geom.Rectangle(-8, -23, 16, 24), Phaser.Geom.Rectangle.Contains);
+      root.on('pointerdown', () => pick(id));
+    }
+    return { root, body, head, hair, eye, mark, carried, rod, boat, last: { x: 0, y: 0 }, facing: 1 };
+  }
+
+  /** Place un personnage, l'anime (marche, barque ou glace), et dessine sa canne s'il pêche. */
+  animate(b: Body, pose: Pose, time: number): void {
+    const dx = pose.x - b.last.x;
+    if (Math.abs(dx) > 0.05) b.facing = dx < 0 ? -1 : 1;
+    b.last = { x: pose.x, y: pose.y };
+    b.root.setPosition(Math.round(pose.x), Math.round(pose.y));
+    b.root.setDepth(pose.y);
+    const inBoat = pose.afloat && !this.winter;
+    b.boat.setVisible(inBoat).setPosition(Math.round(pose.x), Math.round(pose.y) + 1).setDepth(pose.y - 0.5);
+    if (inBoat) b.boat.setRotation(Math.abs(dx) > 0.05 || Math.abs(pose.y - b.boat.y) > 0.5 ? Math.atan2(pose.y - b.boat.y, dx) : b.boat.rotation);
+    const frame = pose.moving && !inBoat && Math.floor(time / 140) % 2 === 1 ? 1 : 0;
+    b.body.setTexture(`body-${frame}`).setFlipX(b.facing < 0);
+    // En marchant, la tête monte d'un pixel une image sur deux ; en barque, on rame et on oscille doucement.
+    const bob = inBoat ? Math.round(Math.sin(time / 300)) : frame === 1 ? -1 : 0;
+    b.head.setY(1 + bob);
+    b.hair.setY(1 + bob).setFlipX(b.facing < 0);
+    b.rod.clear();
+    if (pose.fishing) {
+      // La canne pointe vers le large, la ligne tremble un peu.
+      const dir = this.map.center.x < pose.x ? -1 : 1;
+      const wobble = Math.sin(time / 300) * 1.5;
+      b.rod.lineStyle(1, PALETTE.woodDark, 1).lineBetween(4 * dir, -10, 14 * dir, -20);
+      b.rod.lineStyle(1, 0xf4f0e0, 0.7).lineBetween(14 * dir, -20, 20 * dir, -6 + wobble);
+    }
+  }
+
+  /** Vrai sur le plancher de la cabane d'une maison. */
+  onDeck(p: Point, home: number): boolean {
+    const c = cabinPoint(this.map, home);
+    return Math.hypot(p.x - c.x, p.y - c.y) < 14;
+  }
+
+  /** Les villageois à l'instant t de la saison. `walking` faux : chacun reste devant chez lui (vitesse ×32). */
+  drawVillagers(walkers: Walker[], t: number, walking: boolean): void {
+    const live = new Set<number>();
+    const time = this.scene.time.now;
+    const afloatHomes = new Set<number>();
+    const fishingHomes = new Set<number>();
+    for (const w of walkers) {
+      live.add(w.id);
+      let b = this.bodies.get(w.id);
+      if (!b) {
+        b = this.makeBody(w.id, false);
+        this.bodies.set(w.id, b);
+      }
+      const pose = walking ? walkPose(this.map, w.home, w.id, w.role, t) : { ...walkPose(this.map, w.home, w.id, w.role, 1), moving: false, fishing: false };
+      // Sur sa cabane, on se tient sur le plancher : pas de barque.
+      if (this.onDeck(pose, w.home)) pose.afloat = false;
+      b.root.setScale(w.role === 'child' ? 0.75 : 1);
+      this.animate(b, pose, time + w.id * 37);
+      b.eye.setVisible(!!w.observed);
+      b.mark.setVisible(w.marked);
+      if (pose.afloat) afloatHomes.add(w.home);
+      if (pose.fishing) fishingHomes.add(w.home);
+      // Le panier de poisson, entre la pêche et le grenier ; puis, au grenier, ce qu'il dépose sur son surplus.
+      const gift = w.role === 'adult' ? w.gift : null;
+      b.carried.setVisible(walking && !!gift && gift.deposited >= 0.5 && hasFished(w.id, t) && !hasGiven(this.map, w.home, t));
+      if (walking && gift && atGranary(this.map, w.home, t) && !this.floated.has(w.id)) {
+        this.floated.add(w.id);
+        if (gift.surplus >= 0.5) this.floatText(pose.x, pose.y - 26, `${Math.round(gift.deposited)}/${Math.round(gift.surplus)}`);
+      }
+    }
+    for (const [id, b] of this.bodies) {
+      if (live.has(id)) continue;
+      destroyBody(b);
+      this.bodies.delete(id);
+    }
+    for (const [h, boat] of this.boats) boat.setVisible(!this.winter && this.lived.has(h) && !afloatHomes.has(h));
+    this.drawLines(fishingHomes, time);
+  }
+
+  /** Les longues lignes : de chaque cabane habitée vers le large ; le flotteur danse quand on y pêche. */
+  private drawLines(fishing: Set<number>, time: number): void {
+    const g = this.lineGfx;
+    g.clear();
+    if (this.winter) return;
+    for (const h of this.lived) {
+      const c = cabinPoint(this.map, h);
+      const e = lineEndPoint(this.map, h);
+      const bob = fishing.has(h) ? Math.sin(time / 200 + h) * 1.5 : 0;
+      g.lineStyle(1, 0xf4f0e0, fishing.has(h) ? 0.8 : 0.35).lineBetween(c.x, c.y, e.x, e.y + bob);
+      this.bobbers.get(h)?.setPosition(e.x, e.y + bob);
+    }
+    for (const [h, b] of this.bobbers) if (!this.lived.has(h)) b.setVisible(false);
+  }
+
+  floatText(x: number, y: number, text: string): void {
+    const cam = this.mainCamera();
+    if (!cam.worldView.contains(x, y)) return;
+    const label = this.scene.add.text(x, y, text, { ...TEXT_STYLE, fontSize: '8px', color: '#f6d77a' }).setOrigin(0.5, 1).setDepth(9_500);
+    this.onTextCreated(label);
+    this.scene.tweens.add({ targets: label, y: y - 14, alpha: 0, duration: 2600, ease: 'Sine.easeOut', onComplete: () => label.destroy() });
+  }
+}
+
+function destroyBody(b: Body): void {
+  b.root.destroy(true);
+  b.boat.destroy();
+}

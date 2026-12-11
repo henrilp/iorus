@@ -18,9 +18,9 @@ export interface SetupState {
   groupB: Traits;
   mean: Traits;
   spread: Traits;
-  pond: number;
+  lake: number;
   sanctions: boolean;
-  pondSanctions: boolean;
+  lakeSanctions: boolean;
   duration: number | null;
   seed: number;
 }
@@ -36,9 +36,9 @@ export function defaultSetup(): SetupState {
     groupB: { disposition: 0.6, influence: 0.7 },
     mean: { disposition: 0.5, influence: 0.7 },
     spread: { disposition: 0.2, influence: 0.15 },
-    pond: DEFAULT_PARAMS.pondCapacityPerVillager,
+    lake: DEFAULT_PARAMS.lakeCapacityPerVillager,
     sanctions: DEFAULT_PARAMS.sanctionsEnabled,
-    pondSanctions: DEFAULT_PARAMS.pondSanctionsEnabled,
+    lakeSanctions: DEFAULT_PARAMS.lakeSanctionsEnabled,
     duration: DEFAULT_DURATION,
     // La graine du moteur, pas son aléa : tirée ici une fois, affichée et modifiable.
     seed: Math.floor(Math.random() * 1_000_000),
@@ -57,9 +57,9 @@ export function toConfig(s: SetupState): SimConfig {
     size: s.size,
     composition,
     params: {
-      pondCapacityPerVillager: s.pond,
+      lakeCapacityPerVillager: s.lake,
       sanctionsEnabled: s.sanctions,
-      pondSanctionsEnabled: s.pondSanctions,
+      lakeSanctionsEnabled: s.lakeSanctions,
     },
   };
 }
@@ -134,10 +134,11 @@ export function renderSetup(root: HTMLElement, s: SetupState, onStart: (s: Setup
   });
   showMode();
 
-  // Étang
-  const pondChoices = (PARAM_SPECS.pondCapacityPerVillager.presets ?? []).map((preset) => {
-    const input = el('input', { type: 'radio', name: 'pond', value: preset.value, checked: s.pond === preset.value });
-    input.addEventListener('change', () => (s.pond = preset.value));
+  // Le lac : ses tailles et leur explication viennent du registre.
+  const lakeSpec = PARAM_SPECS.lakeCapacityPerVillager;
+  const lakeChoices = (lakeSpec.presets ?? []).map((preset) => {
+    const input = el('input', { type: 'radio', name: 'lake', value: preset.value, checked: s.lake === preset.value });
+    input.addEventListener('change', () => (s.lake = preset.value));
     return el('label', { class: 'check' }, input, ` ${text(preset.label)}`);
   });
 
@@ -171,13 +172,13 @@ export function renderSetup(root: HTMLElement, s: SetupState, onStart: (s: Setup
       panels.mix,
       el('p', { class: 'help' }, tr('setup.compositionHelp')),
     ),
-    el('fieldset', {}, el('legend', {}, tr('setup.pond')), el('div', { class: 'modes' }, ...pondChoices), el('p', { class: 'help' }, tr('setup.pondHelp'))),
+    el('fieldset', {}, el('legend', {}, tr('setup.lake')), el('div', { class: 'modes' }, ...lakeChoices), el('p', { class: 'help' }, text(lakeSpec.help))),
     el(
       'fieldset',
       {},
       el('legend', {}, tr('setup.rules')),
       check(text(PARAM_SPECS.sanctionsEnabled.label), tr('setup.sanctionsHelp'), s.sanctions, (v) => (s.sanctions = v)),
-      check(text(PARAM_SPECS.pondSanctionsEnabled.label), tr('setup.pondSanctionsHelp'), s.pondSanctions, (v) => (s.pondSanctions = v)),
+      check(text(PARAM_SPECS.lakeSanctionsEnabled.label), tr('setup.lakeSanctionsHelp'), s.lakeSanctions, (v) => (s.lakeSanctions = v)),
     ),
     el(
       'fieldset',

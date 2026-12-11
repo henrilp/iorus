@@ -233,13 +233,19 @@ button[aria-pressed='true'] {
 #stage {
   flex: 1;
   position: relative;
-  background: var(--stage);
+  background: #1d2a1a;
   min-height: 60vh;
+  overflow: hidden;
 }
 
 #canvas {
   position: absolute;
   inset: 0;
+}
+
+#canvas canvas {
+  display: block;
+  image-rendering: pixelated;
 }
 
 #sheet {

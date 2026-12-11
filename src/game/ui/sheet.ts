@@ -45,7 +45,7 @@ export function renderSheet(root: HTMLElement, session: GameSession, id: number 
           el(
             'tr',
             {},
-            ...(['season', 'harvest', 'given', 'received', 'caught', 'sanctioned'] as const).map((c) => el('th', {}, tr(`sheet.col.${c}`))),
+            ...(['season', 'caught', 'surplus', 'given', 'relief', 'sanctioned'] as const).map((c) => el('th', {}, tr(`sheet.col.${c}`))),
           ),
         ),
         el(
@@ -56,11 +56,11 @@ export function renderSheet(root: HTMLElement, session: GameSession, id: number 
               'tr',
               {},
               el('td', {}, seasonLabel(r.season)),
-              el('td', {}, formatNumber(r.harvest)),
-              el('td', {}, formatNumber(r.contributed)),
-              el('td', {}, formatNumber(r.received)),
-              el('td', {}, formatNumber(r.caught)),
-              el('td', {}, String(r.sanctionsReceived + r.pondSanctionsReceived)),
+              el('td', {}, r.actor ? formatNumber(r.caught) : '—'),
+              el('td', {}, r.actor ? formatNumber(r.surplus) : '—'),
+              el('td', {}, r.actor ? formatNumber(r.deposited) : '—'),
+              el('td', {}, formatNumber(r.relief + r.chiefTake)),
+              el('td', {}, String(r.sanctionsReceived + r.lakeSanctionsReceived)),
             ),
           ),
         ),
@@ -69,5 +69,6 @@ export function renderSheet(root: HTMLElement, session: GameSession, id: number 
 
   root.replaceChildren(header, facts);
   if (!isAdult(v, state.params)) root.append(el('p', { class: 'help' }, tr('sheet.child')));
+  if (state.chief?.id === v.id) root.append(el('p', { class: 'help' }, tr('sheet.chief')));
   root.append(el('h4', {}, tr('sheet.recent')), table);
 }
