@@ -2,7 +2,7 @@
  * Page du prototype « une vie », en texte. Toute la logique est dans life.ts ; ici, seulement l'affichage.
  */
 import { DEFAULT_PARAMS, GAME_PARAMS, PARAM_SPECS, type Composition, type SimParams } from '../sim';
-import { LifeSession, PACING, RESTRAINT_STANCES, SHARE_STANCES, type LifeSettings, type Stance } from './life';
+import { LifeSession, PACING, RESTRAINT_STANCES, SHARE_STANCES, dueChoices, type LifeSettings, type Stance } from './life';
 
 const setupEl = document.querySelector<HTMLElement>('#setup')!;
 const lifeEl = document.querySelector<HTMLElement>('#life')!;
@@ -46,7 +46,7 @@ let settings: LifeSettings | null = null;
 let session: LifeSession | null = null;
 
 function presetSelect(
-  key: 'pondCapacityPerVillager' | 'observedNeighbors' | 'droughtProbability' | 'arrivalProbability',
+  key: 'lakeCapacityPerVillager' | 'observedNeighbors' | 'leanYearProbability' | 'arrivalProbability',
   value: number,
 ): HTMLSelectElement {
   const select = el('select', { name: key });
@@ -76,10 +76,11 @@ function renderSetup(): void {
       el('label', {}, 'Graine du hasard ', el('input', { type: 'number', name: 'seed', value: String(settings?.seed ?? 42) })),
       el('label', {}, 'Villageois au départ ', el('input', { type: 'number', name: 'size', min: '5', max: '120', value: String(settings?.size ?? 30) })),
       el('label', {}, 'Population ', compo),
-      el('label', {}, `${PARAM_SPECS.pondCapacityPerVillager.label.fr} `, presetSelect('pondCapacityPerVillager', DEFAULT_PARAMS.pondCapacityPerVillager)),
-      el('p', { class: 'help' }, 'Avec le grand étang, les poissons se renouvellent assez pour que l’étang ne meure jamais ; avec le petit, un village qui pêche sans retenue peut le vider.'),
-      el('label', {}, `${PARAM_SPECS.droughtProbability.label.fr} `, presetSelect('droughtProbability', GAME_PARAMS.droughtProbability ?? 0)),
-      el('p', { class: 'help' }, `Une sécheresse dure ${DEFAULT_PARAMS.droughtSeasons} saisons ; les champs donnent ${Math.round(DEFAULT_PARAMS.droughtSeverity * 100)} % de moins. La fréquence proposée est un choix du prototype, pas une fréquence observée.`),
+      el('label', {}, `${PARAM_SPECS.lakeCapacityPerVillager.label.fr} `, presetSelect('lakeCapacityPerVillager', DEFAULT_PARAMS.lakeCapacityPerVillager)),
+      el('p', { class: 'help' }, PARAM_SPECS.lakeCapacityPerVillager.help.fr),
+      el('details', { class: 'help' }, el('summary', {}, 'Ce que change la taille du lac'), el('p', {}, PARAM_SPECS.lakeCapacityPerVillager.note?.fr ?? '')),
+      el('label', {}, `${PARAM_SPECS.leanYearProbability.label.fr} `, presetSelect('leanYearProbability', GAME_PARAMS.leanYearProbability ?? 0)),
+      el('p', { class: 'help' }, `${PARAM_SPECS.leanYearProbability.help.fr} Une mauvaise année dure ${DEFAULT_PARAMS.leanYearSeasons} saisons ; on y prend ${Math.round(DEFAULT_PARAMS.leanYearSeverity * 100)} % de poisson en moins. La fréquence proposée est un choix du prototype, pas une fréquence observée.`),
       el('label', {}, `${PARAM_SPECS.arrivalProbability.label.fr} `, presetSelect('arrivalProbability', GAME_PARAMS.arrivalProbability ?? 0)),
       el('p', { class: 'help' }, `À chaque arrivée, ${DEFAULT_PARAMS.arrivalSize} personnes venues d’ailleurs s’installent. Elles sont tirées comme les villageois de départ : le moteur ne leur prête aucun trait particulier.`),
     ),
@@ -88,9 +89,10 @@ function renderSetup(): void {
       {},
       el('legend', {}, 'Règles du village'),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'sanctionsEnabled' }), ` ${PARAM_SPECS.sanctionsEnabled.label.fr}`),
-      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'pondSanctionsEnabled' }), ` ${PARAM_SPECS.pondSanctionsEnabled.label.fr}`),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'lakeSanctionsEnabled' }), ` ${PARAM_SPECS.lakeSanctionsEnabled.label.fr}`),
       el('label', { class: 'check' }, chiefBox(), ` ${PARAM_SPECS.chiefEnabled.label.fr}`),
       el('p', { class: 'help' }, `${PARAM_SPECS.chiefEnabled.help.fr} Mandat : ${DEFAULT_PARAMS.chiefTermYears} ans.`),
+      el('p', { class: 'help' }, `${PARAM_SPECS.dueRate.label.fr} sans chef : ${Math.round(DEFAULT_PARAMS.dueRate * 100)} % du surplus. ${PARAM_SPECS.dueRate.help.fr}`),
     ),
     el(
       'fieldset',
@@ -105,13 +107,13 @@ function renderSetup(): void {
     e.preventDefault();
     const f = new FormData(form);
     const params: Partial<SimParams> = {
-      pondCapacityPerVillager: Number(f.get('pondCapacityPerVillager')),
+      lakeCapacityPerVillager: Number(f.get('lakeCapacityPerVillager')),
       observedNeighbors: Number(f.get('observedNeighbors')),
-      droughtProbability: Number(f.get('droughtProbability')),
+      leanYearProbability: Number(f.get('leanYearProbability')),
       arrivalProbability: Number(f.get('arrivalProbability')),
       chiefEnabled: f.get('chiefEnabled') === 'on',
       sanctionsEnabled: f.get('sanctionsEnabled') === 'on',
-      pondSanctionsEnabled: f.get('pondSanctionsEnabled') === 'on',
+      lakeSanctionsEnabled: f.get('lakeSanctionsEnabled') === 'on',
     };
     settings = {
       seed: Number(f.get('seed')),
@@ -174,8 +176,12 @@ function renderSide(s: LifeSession): void {
     el('dd', {}, String(children)),
     el('dt', {}, 'Village'),
     el('dd', {}, `${s.sim.state.villagers.length} habitants`),
-    el('dt', {}, 'Étang'),
-    el('dd', {}, `${Math.round((s.sim.state.pondStock / s.sim.state.pondCapacity) * 100)} %`),
+    el('dt', {}, 'Lac'),
+    el('dd', {}, `${Math.round((s.sim.state.lakeStock / s.sim.state.lakeCapacity) * 100)} %`),
+    el('dt', {}, 'Grenier'),
+    el('dd', {}, `${num.format(Math.round(s.sim.state.granary))} poissons`),
+    el('dt', {}, 'Le dû'),
+    el('dd', {}, `${Math.round(s.sim.state.due * 100)} % du surplus`),
   );
   const sections: HTMLElement[] = [el('section', {}, el('h2', {}, `Chapitre ${s.chapter + 1} sur ${PACING.chapterAges.length}`), status)];
 
@@ -197,10 +203,13 @@ function renderSide(s: LifeSession): void {
         {},
         el('h2', {}, 'Ta ligne de conduite'),
         el('p', { class: 'help' }, 'Elle s’applique chaque saison, jusqu’à ce que tu la changes. Les valeurs à droite sont ce que reçoit le moteur : un choix du prototype, pas une donnée observée.'),
-        el('strong', {}, 'Au grenier, verser'),
-        stanceRadios('share', SHARE_STANCES, conduct.share, 'de la récolte', (value) => s.setConduct({ share: value })),
-        el('strong', {}, 'À l’étang, pêcher'),
-        stanceRadios('restraint', RESTRAINT_STANCES, conduct.restraint, 'de retenue', (value) => s.setConduct({ restraint: value })),
+        ...(s.chief?.isPlayer && v ? [el('p', { class: 'help' }, 'Tu es chef : tu ne pêches pas et tu ne portes rien au grenier. Ta ligne de conduite reprendra à la fin de ton mandat.')] : []),
+        el('strong', {}, 'Au grenier, porter'),
+        el('p', { class: 'help' }, 'Une part de ton surplus : ce qui reste de ta prise une fois ton foyer nourri.'),
+        stanceRadios('share', SHARE_STANCES, conduct.share, 'du surplus', (value) => s.setConduct({ share: value })),
+        el('strong', {}, 'Au lac, pêcher'),
+        el('p', { class: 'help' }, 'Tu pêches toujours d’abord ce que mange ton foyer ; la modération porte sur l’effort au-delà.'),
+        stanceRadios('restraint', RESTRAINT_STANCES, conduct.restraint, 'de modération', (value) => s.setConduct({ restraint: value })),
         el('strong', {}, 'Avoir des enfants'),
         kids,
       ),
@@ -220,7 +229,7 @@ function renderSide(s: LifeSession): void {
         { class: 'help' },
         `Ces réglages du prototype ne touchent pas le moteur, mais ils décident quand on te demande ton avis. Chapitres à ${PACING.chapterAges.join(', ')} ans, d’un an chacun (le premier va jusqu’à la fin de ta première année adulte). ` +
           `Un même moment ne revient pas avant : faim et sanction ${c.hunger / 4} ans, enfant ${c.childOffer / 4} ans, voisin qui verse peu ou qui a faim ${c.cheater / 4} an. ` +
-          `Un voisin est signalé après ${PACING.cheaterStreak} saisons de suite nettement sous la moyenne.`,
+          `Un voisin est signalé après ${PACING.cheaterStreak} saisons de suite à porter au grenier nettement moins que le dû, ou à pêcher nettement plus que les autres.`,
       ),
       el('p', { class: 'help' }, `Graine ${settings?.seed}. ${modifiedParams()}`),
     ),
@@ -239,17 +248,29 @@ function renderRules(s: LifeSession): HTMLElement {
     box.append(el('p', { class: 'help' }, `Chef : ${who}${until}.`));
   }
   const canChange = !!chief?.isPlayer && !!s.player;
+  const due = el('select', { name: 'due' });
+  for (const value of dueChoices(p.dueRateMax)) {
+    const option = el('option', { value: String(value) }, value > 0 ? `${Math.round(value * 100)} % du surplus` : 'pas de dû');
+    if (Math.abs(value - s.sim.state.due) < 1e-9) option.selected = true;
+    due.append(option);
+  }
+  due.disabled = !canChange;
+  due.addEventListener('change', () => {
+    s.setRules(p.sanctionsEnabled, p.lakeSanctionsEnabled, Number(due.value));
+    render();
+  });
+  box.append(el('label', {}, 'Le dû ', due));
   for (const [key, label] of [
     ['sanctionsEnabled', 'Sanctions au grenier'],
-    ['pondSanctionsEnabled', 'Sanctions contre la surpêche'],
+    ['lakeSanctionsEnabled', 'Sanctions contre la surpêche'],
   ] as const) {
     const input = el('input', { type: 'checkbox' });
     input.checked = p[key];
     input.disabled = !canChange;
     input.addEventListener('change', () => {
       const granary = key === 'sanctionsEnabled' ? input.checked : p.sanctionsEnabled;
-      const pond = key === 'pondSanctionsEnabled' ? input.checked : p.pondSanctionsEnabled;
-      s.setRules(granary, pond);
+      const lake = key === 'lakeSanctionsEnabled' ? input.checked : p.lakeSanctionsEnabled;
+      s.setRules(granary, lake, s.sim.state.due);
       render();
     });
     box.append(el('label', { class: 'check' }, input, ` ${label}`));

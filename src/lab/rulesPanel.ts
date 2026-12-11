@@ -48,7 +48,7 @@ function renderRule(rule: Rule): HTMLElement {
   p.textContent = t(rule.text);
   card.append(h, p);
   if (rule.formula) card.append(renderFormula(rule.formula));
-  if (rule.id === 'share') card.append(renderBehaviorFigure());
+  if (rule.id === 'deposit') card.append(renderBehaviorFigure());
   return card;
 }
 
@@ -66,7 +66,7 @@ function renderBehaviorFigure(): HTMLElement {
   fig.className = 'behavior-figure';
   const cap = document.createElement('figcaption');
   cap.textContent =
-    'La règle en image : part versée (verticale) selon ce qu’on croit que versent les autres (horizontale), pour cinq dispositions et l’influençabilité choisie ci-dessous, sans peur ni imprévisibilité. À gauche : ce qu’on donne quand personne ne donne.';
+    'La règle en image : part du surplus portée au grenier (verticale) selon ce qu’on croit que portent les autres (horizontale), pour cinq dispositions et l’influençabilité choisie ci-dessous, sans peur ni imprévisibilité. À gauche : ce qu’on donne quand personne ne donne.';
   const influenceLabel = document.createElement('label');
   const influenceOut = document.createElement('output');
   const influenceInput = document.createElement('input');

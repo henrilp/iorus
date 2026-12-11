@@ -8,7 +8,7 @@
  * Tout ce qui règle le rythme (âges des chapitres, délais entre deux moments) est dans `PACING`, affiché sur la page :
  * ces nombres ne touchent pas le moteur, mais ils décident quand le joueur peut changer d'avis.
  */
-import { Simulation, isAdult, mean, type ChiefPath, type Composition, type PlayerConduct, type SimParams, type Villager } from '../sim';
+import { Simulation, isAdult, mean, type ChiefPath, type Composition, type PlayerConduct, type SeasonMetrics, type SimParams, type Villager } from '../sim';
 import { villagerName } from './names';
 
 export const PACING = {
@@ -17,8 +17,11 @@ export const PACING = {
   /** Durée d'un chapitre adulte, en années. */
   chapterYears: 1,
   /** Délai minimal, en saisons, avant qu'un même moment revienne. */
-  cooldown: { hunger: 8, sanctioned: 8, childOffer: 8, cheater: 4, hungryNeighbor: 4 },
-  /** Saisons de suite sous la moyenne avant qu'un voisin soit signalé. */
+  cooldown: { hunger: 8, sanctioned: 8, childOffer: 20, cheater: 4, hungryNeighbor: 4 },
+  /**
+   * Saisons de suite en faute avant qu'un voisin soit signalé : au grenier, sous le dû moins l'écart toléré
+   * (comptées aux saisons où il avait un surplus) ; au lac, nettement moins modéré que la moyenne.
+   */
   cheaterStreak: 2,
   /** Nombre de voisins dont on parle quand le voisinage du moteur est désactivé. */
   shownNeighbors: 2,
@@ -28,7 +31,11 @@ export const PACING = {
 
 export type Stance<T> = { label: string; value: T };
 
-/** Les mots de la ligne de conduite et la valeur que reçoit le moteur (choix du prototype, affichés à côté des mots). */
+/**
+ * Les mots de la ligne de conduite et la valeur que reçoit le moteur (choix du prototype, affichés à côté des mots).
+ * Au grenier, une part du surplus : ce qui reste de la prise une fois le foyer nourri. Au lac, une modération : on
+ * pêche toujours d'abord ce que mange son foyer, la modération ne porte que sur l'effort au-delà (fiche 0031).
+ */
 export const SHARE_STANCES: Stance<number | 'neighbors'>[] = [
   { label: 'presque rien', value: 0.1 },
   { label: 'un peu', value: 0.3 },
@@ -37,9 +44,9 @@ export const SHARE_STANCES: Stance<number | 'neighbors'>[] = [
 ];
 export const RESTRAINT_STANCES: Stance<number | 'neighbors'>[] = [
   { label: 'tout ce que je peux', value: 0 },
-  { label: 'avec un peu de retenue', value: 0.4 },
+  { label: 'un peu plus que ce que mange mon foyer', value: 0.6 },
   { label: 'comme mes voisins', value: 'neighbors' },
-  { label: 'très peu', value: 0.8 },
+  { label: 'seulement ce que mange mon foyer', value: 1 },
 ];
 
 export interface LifeSettings {
@@ -74,8 +81,8 @@ export type Phase = 'chapter' | 'between' | 'dead' | 'over';
 const SEASON_NAMES = ['Printemps', 'Été', 'Automne', 'Hiver'];
 const num = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const fmt = (x: number) => num.format(x);
-/** Une part (0 à 1) dite en sacs sur 10. */
-const sacks = (share: number) => `${Math.round(share * 10)} sac${Math.round(share * 10) > 1 ? 's' : ''} sur 10`;
+/** Une part (0 à 1) dite en pour cent. */
+const pct = (share: number) => `${Math.round(share * 100)} %`;
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
 /** Le chemin par lequel un chef a été choisi, dit en une phrase (k : nombre de candidats par chemin). */
@@ -88,35 +95,59 @@ function chiefPathText(path: ChiefPath, k: number): string {
       return k > 1 ? `${among} qui ont le plus gagné cette année` : 'la personne qui a le plus gagné cette année';
     case 'mostGenerous':
       return k > 1
-        ? `${among} qui ont versé la plus grande part de leur récolte au grenier cette année`
-        : 'la personne qui a versé la plus grande part de sa récolte au grenier cette année';
+        ? `${among} qui ont porté au grenier la plus grande part de leur surplus cette année`
+        : 'la personne qui a porté au grenier la plus grande part de son surplus cette année';
   }
 }
 
 /** Les sanctions autorisées, dites en une phrase. */
-export function rulesText(granary: boolean, pond: boolean): string {
-  if (granary && pond) return 'les sanctions sont autorisées au grenier et à l’étang';
-  if (granary) return 'les sanctions sont autorisées au grenier, pas à l’étang';
-  if (pond) return 'les sanctions sont autorisées à l’étang, pas au grenier';
+export function rulesText(granary: boolean, lake: boolean): string {
+  if (granary && lake) return 'les sanctions sont autorisées au grenier et au lac';
+  if (granary) return 'les sanctions sont autorisées au grenier, pas au lac';
+  if (lake) return 'les sanctions sont autorisées au lac, pas au grenier';
   return 'aucune sanction n’est autorisée';
 }
 
+/** Le dû, dit en une phrase. */
+export function dueText(due: number): string {
+  return due > 0 ? `le dû est de ${pct(due)} du surplus` : 'il n’y a pas de dû';
+}
+
+/** Les dûs qu'un chef peut fixer : de 0 au maximum, par dixièmes. */
+export function dueChoices(max: number): number[] {
+  return Array.from({ length: Math.floor(max * 10 + 1e-9) + 1 }, (_, i) => i / 10);
+}
+
 export function stanceLabel(stances: Stance<number | 'neighbors'>[], value: number | 'neighbors'): string {
-  return stances.find((s) => s.value === value)?.label ?? (typeof value === 'number' ? sacks(value) : String(value));
+  return stances.find((s) => s.value === value)?.label ?? (typeof value === 'number' ? pct(value) : String(value));
 }
 
 /** Les mots de la ligne de conduite, dits au joueur (« je peux » devient « tu peux »). */
 function toYou(label: string): string {
-  return label.replace('je peux', 'tu peux').replace('mes voisins', 'tes voisins');
+  return label.replace('je peux', 'tu peux').replace('mes voisins', 'tes voisins').replace('mon foyer', 'ton foyer');
 }
 
 interface Snapshot {
   ageYears: number;
   wealth: number;
   population: number;
-  pond: number;
-  meanShare: number;
+  lake: number;
+  granary: number;
+  due: number;
+  /** Part moyenne du surplus portée au grenier sur la dernière année ; null si presque personne n'avait de surplus. */
+  meanShare: number | null;
   shares: Map<number, number>;
+}
+
+/**
+ * Part moyenne du surplus portée au grenier sur quelques saisons, pondérée par le nombre de ceux qui avaient un surplus ;
+ * null si personne n'en avait (la moyenne du moteur vaut alors 0, ce qui se lirait « personne ne donne rien »).
+ */
+function shareOver(seasons: SeasonMetrics[]): number | null {
+  const weights = seasons.map((m) => m.withSurplus * m.adults);
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total < 1) return null;
+  return seasons.reduce((a, m, i) => a + m.meanShare * (weights[i] ?? 0), 0) / total;
 }
 
 export class LifeSession {
@@ -132,19 +163,18 @@ export class LifeSession {
 
   private readonly lastShown = new Map<string, number>();
   private readonly shareStreak = new Map<number, number>();
-  private readonly pondStreak = new Map<number, number>();
-  /** Parts versées sur les quatre dernières saisons, par villageois, pour comparer d'un chapitre à l'autre. */
+  private readonly lakeStreak = new Map<number, number>();
+  /** Parts du surplus portées au grenier sur les quatre dernières saisons avec un surplus, par villageois. */
   private readonly recentShares = new Map<number, number[]>();
   private snapshot: Snapshot | null = null;
   private decade: string[] = [];
   private childAnswer: 'never' | null = null;
-  private reachedBirthWealth = false;
-  private askedFirstHarvest = false;
+  private askedFirstFishing = false;
   private deathAge = 0;
   private deathWealth = 0;
   private starved = false;
-  /** Vrai si une sécheresse a commencé à la saison qui vient d'être calculée. */
-  private droughtStarted = false;
+  /** Vrai si une mauvaise année a commencé à la saison qui vient d'être calculée. */
+  private leanYearStarted = false;
   /** Vrai si le village vient de choisir le joueur comme chef. */
   private chosenChief = false;
 
@@ -193,6 +223,27 @@ export class LifeSession {
     return this.sim.state.villagers.filter((v) => v.parentId === this.playerId);
   }
 
+  /** Le lac, en part de sa capacité. */
+  private lake(): number {
+    const s = this.sim.state;
+    return s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
+  }
+
+  /** Ce que mange le foyer d'un adulte en une saison : lui et ses enfants à charge. */
+  private need(v: Villager): number {
+    return this.sim.need(v);
+  }
+
+  /** Ce qu'un adulte a fait cette saison, en une courte parenthèse. */
+  private didText(n: Villager): string {
+    const l = n.last;
+    if (!l.actor) return this.sim.state.chief?.id === n.id ? 'chef, ne pêche pas' : 'n’a pas pêché';
+    const parts = [`a pêché ${fmt(l.caught)}`];
+    parts.push(l.surplus > 0 ? `a porté ${fmt(l.deposited)} au grenier sur un surplus de ${fmt(l.surplus)}` : 'sans surplus');
+    if (l.relief > 0) parts.push(`secouru par le grenier : ${fmt(l.relief)}`);
+    return parts.join(', ');
+  }
+
   private relation(v: Villager): string {
     if (v.id === this.parentId) return `${villagerName(v.id)}, ton parent`;
     if (v.parentId === this.playerId) return `${villagerName(v.id)}, ton enfant`;
@@ -215,7 +266,7 @@ export class LifeSession {
     if (!this.sim.act({ kind: 'conduct', conduct: next })) return;
     if (quiet) return;
     const age = Math.floor(this.ageYears);
-    if (change.share !== undefined) this.note('choice', `À ${age} ans, tu choisis de verser ${toYou(stanceLabel(SHARE_STANCES, next.share))} au grenier.`);
+    if (change.share !== undefined) this.note('choice', `À ${age} ans, tu choisis de porter ${toYou(stanceLabel(SHARE_STANCES, next.share))} de ton surplus au grenier.`);
     if (change.restraint !== undefined) this.note('choice', `À ${age} ans, tu choisis de pêcher ${toYou(stanceLabel(RESTRAINT_STANCES, next.restraint))}.`);
     if (change.children !== undefined)
       this.note('choice', next.children ? `À ${age} ans, tu veux des enfants.` : `À ${age} ans, tu ne veux pas d’enfant.`);
@@ -237,11 +288,11 @@ export class LifeSession {
   /** Pendant un chapitre : une saison. */
   nextSeason(): void {
     if (this.phase !== 'chapter' || this.moments.length > 0) return;
-    if (this.beforeFirstHarvest()) return;
+    if (this.beforeFirstFishing()) return;
     this.advance();
     if (this.phase !== 'chapter') return;
-    // Devenu adulte : la première récolte et la première pêche passent avant tout autre moment.
-    if (this.beforeFirstHarvest()) return;
+    // Devenu adulte : la première pêche et le premier dépôt passent avant tout autre moment.
+    if (this.beforeFirstFishing()) return;
     this.chapterMoments();
     const v = this.player;
     if (v && v.ageSeasons >= this.chapterEnd()) this.endChapter();
@@ -269,27 +320,33 @@ export class LifeSession {
   epilogue(): void {
     if (this.phase !== 'dead' || this.moments.length > 0) return;
     const sim = this.sim;
-    const startShare = this.snapshotNow().meanShare;
+    const start = this.snapshotNow();
     for (let d = 1; d <= PACING.epilogueDecades && !sim.state.extinct; d++) {
-      sim.runYears(10);
-      const adults = this.adults();
+      const decade = sim.runYears(10);
+      // Les parts se comparent sur une année entière : en hiver, beaucoup n'ont pas de surplus.
+      const share = shareOver(decade.slice(-this.p.seasonsPerYear));
       const lineage = sim.state.villagers.filter((v) => v.isPlayer);
-      const lineageAdults = adults.filter((v) => v.isPlayer);
-      const pond = sim.state.pondCapacity > 0 ? sim.state.pondStock / sim.state.pondCapacity : 0;
+      const givers = lineage.filter((v) => v.last.actor && v.last.surplus > 0);
       const lineageText =
         lineage.length === 0
           ? 'plus aucun de tes descendants n’est en vie'
           : `${plural(lineage.length, 'descendant')} en vie` +
-            (lineageAdults.length > 0 ? `, qui versent en moyenne ${sacks(mean(lineageAdults.map((v) => v.last.share)))}` : '');
+            (givers.length > 0 ? `, qui portent au grenier en moyenne ${pct(mean(givers.map((v) => v.last.share)))} de leur surplus` : '');
+      const starved = decade.reduce((a, m) => a + m.starved, 0);
+      const village =
+        share === null
+          ? 'Au village, presque personne n’a de surplus à porter au grenier'
+          : `Au village, on porte en moyenne ${pct(share)} de son surplus au grenier` + (start.meanShare !== null ? ` (${pct(start.meanShare)} à ta mort)` : '');
       this.note(
         'epilogue',
         `${d * 10} ans après ta mort : ${sim.state.villagers.length} villageois, ${lineageText}. ` +
-          `Au village, on verse en moyenne ${sacks(mean(adults.map((v) => v.last.share)))} (${sacks(startShare)} à ta mort). ` +
-          `L’étang est à ${Math.round(pond * 100)} %.`,
+          `${village} ; ${dueText(sim.state.due)}. ` +
+          `Le lac est à ${pct(this.lake())}, le grenier garde ${fmt(Math.round(sim.state.granary))} poissons.` +
+          (starved > 0 ? ` En dix ans, ${plural(starved, 'personne')} ${starved > 1 ? 'sont mortes' : 'est morte'} de faim.` : ''),
       );
     }
     if (sim.state.extinct) this.note('epilogue', 'Le village s’est éteint.');
-    this.note('epilogue', 'Qu’est-ce qui reste d’une vie : tes enfants, ton exemple, l’étang ?');
+    this.note('epilogue', 'Qu’est-ce qui reste d’une vie : tes enfants, ton exemple, le lac, le grenier ?');
     this.phase = 'over';
   }
 
@@ -311,17 +368,16 @@ export class LifeSession {
       this.die();
       return;
     }
-    if (v.wealth >= this.p.birthWealthThreshold) this.reachedBirthWealth = true;
     const history = this.sim.state.history;
-    this.droughtStarted = !!history.at(-1)?.drought && !history.at(-2)?.drought;
-    if (this.droughtStarted && this.phase !== 'chapter') this.event(`Une sécheresse, quand tu avais ${Math.floor(this.ageYears)} ans.`);
+    this.leanYearStarted = !!history.at(-1)?.leanYear && !history.at(-2)?.leanYear;
+    if (this.leanYearStarted && this.phase !== 'chapter') this.event(`Une mauvaise année, quand tu avais ${Math.floor(this.ageYears)} ans : le poisson s’est fait rare.`);
     this.newcomers(before);
     this.chiefNews();
     if (this.phase === 'chapter') this.note('season', this.seasonText(v));
     this.sanctionOutcomes();
   }
 
-  /** Naissances et morts dans la famille, séries sous la moyenne, parts récentes. */
+  /** Naissances et morts dans la famille, séries de fautes, parts récentes. */
   private track(before: Map<number, { age: number; life: number; hunger: number }>): void {
     const s = this.sim.state;
     const now = new Set(s.villagers.map((v) => v.id));
@@ -343,16 +399,25 @@ export class LifeSession {
       }
     }
 
-    const adults = this.adults();
-    const avgShare = mean(adults.map((v) => v.last.share));
-    const avgRestraint = mean(adults.map((v) => 1 - v.last.effort));
-    for (const v of adults) {
-      this.shareStreak.set(v.id, v.last.share < avgShare - this.p.sanctionGap ? (this.shareStreak.get(v.id) ?? 0) + 1 : 0);
-      this.pondStreak.set(v.id, 1 - v.last.effort < avgRestraint - this.p.sanctionGap ? (this.pondStreak.get(v.id) ?? 0) + 1 : 0);
-      const list = this.recentShares.get(v.id) ?? [];
-      list.push(v.last.share);
-      if (list.length > spy) list.shift();
-      this.recentShares.set(v.id, list);
+    // Mêmes critères que les sanctions du moteur : au grenier, celui qui a un surplus et en porte moins que le dû moins
+    // l'écart toléré (une saison sans surplus ne compte ni pour ni contre) ; au lac, une modération nettement sous la
+    // moyenne de ceux qui pêchent. Le chef ne pêche ni ne verse : sa série s'arrête.
+    const actors = s.villagers.filter((v) => v.last.actor);
+    const avgRestraint = mean(actors.map((v) => v.last.restraint));
+    for (const v of this.adults()) {
+      if (!v.last.actor) {
+        this.shareStreak.set(v.id, 0);
+        this.lakeStreak.set(v.id, 0);
+        continue;
+      }
+      if (v.last.surplus > 0) {
+        this.shareStreak.set(v.id, v.last.share < s.due - this.p.sanctionGap ? (this.shareStreak.get(v.id) ?? 0) + 1 : 0);
+        const list = this.recentShares.get(v.id) ?? [];
+        list.push(v.last.share);
+        if (list.length > spy) list.shift();
+        this.recentShares.set(v.id, list);
+      }
+      this.lakeStreak.set(v.id, v.last.restraint < avgRestraint - this.p.sanctionGap ? (this.lakeStreak.get(v.id) ?? 0) + 1 : 0);
     }
     for (const id of this.recentShares.keys()) if (!now.has(id)) this.recentShares.delete(id);
   }
@@ -372,7 +437,7 @@ export class LifeSession {
       title: 'Des nouveaux venus',
       lines: [
         `${names.length} personnes venues d’ailleurs s’installent au bout du village : ${names.join(', ')}.`,
-        `Comme tout le monde, elles récolteront, verseront au grenier, pêcheront à l’étang et recevront leur part. Le village compte maintenant ${this.sim.state.villagers.length} habitants.`,
+        `Leurs maisons prolongent la rive. Comme tout le monde, elles pêcheront au lac, porteront au grenier une part de leur surplus, et le grenier les secourra s’il leur manque de quoi manger. Le village compte maintenant ${this.sim.state.villagers.length} habitants.`,
       ],
       choices: [],
     });
@@ -389,8 +454,10 @@ export class LifeSession {
     const age = Math.floor(this.ageYears);
     const who = this.byId(e.chiefId);
     const name = who ? this.relation(who) : villagerName(e.chiefId);
-    const rules = e.rules ? rulesText(e.rules.granary, e.rules.pond) : '';
-    const text = `${name} devient chef, par tirage au sort ${chiefPathText(e.path, this.p.chiefCandidates)}. Désormais, ${rules}.`;
+    const rules = e.rules ? `${dueText(e.rules.due)}, et ${rulesText(e.rules.granary, e.rules.lake)}` : '';
+    const text =
+      `${name} devient chef, par tirage au sort ${chiefPathText(e.path, this.p.chiefCandidates)}, pour ${this.p.chiefTermYears} ans. ` +
+      `Pendant son mandat, ${who ? villagerName(who.id) : 'le chef'} ne pêche pas : le grenier nourrit son foyer. Désormais, ${rules}.`;
     if (this.phase === 'chapter') this.push({ id: 'chief', title: 'Un nouveau chef', lines: [text], choices: [] });
     else this.event(`Quand tu avais ${age} ans, ${text}`);
   }
@@ -404,10 +471,14 @@ export class LifeSession {
     return { name: villagerName(c.id), isPlayer: c.id === this.playerId, untilAge };
   }
 
-  /** Le joueur chef change les règles du village. */
-  setRules(granary: boolean, pond: boolean): void {
-    if (!this.sim.act({ kind: 'rules', granary, pond })) return;
-    this.note('choice', `À ${Math.floor(this.ageYears)} ans, en chef, tu décides que ${rulesText(granary, pond)}.`);
+  /** Le joueur chef change les règles du village : les sanctions autorisées et le dû. */
+  setRules(granary: boolean, lake: boolean, due: number): void {
+    const s = this.sim.state;
+    const before = { granary: this.p.sanctionsEnabled, lake: this.p.lakeSanctionsEnabled, due: s.due };
+    if (!this.sim.act({ kind: 'rules', granary, lake, due })) return;
+    const age = Math.floor(this.ageYears);
+    if (s.due !== before.due) this.note('choice', `À ${age} ans, en chef, tu décides que ${dueText(s.due)}.`);
+    if (granary !== before.granary || lake !== before.lake) this.note('choice', `À ${age} ans, en chef, tu décides que ${rulesText(granary, lake)}.`);
   }
 
   private readonly knownChildren = new Set<number>();
@@ -423,33 +494,41 @@ export class LifeSession {
 
   private seasonText(v: Villager): string {
     const s = this.sim.state;
+    const m = s.history.at(-1);
     const season = SEASON_NAMES[(s.season - 1) % SEASON_NAMES.length];
     // L'âge pendant la saison écoulée (on vieillit à sa fin).
     const head = `${season}, ${Math.floor((v.ageSeasons - 1) / this.p.seasonsPerYear)} ans.`;
     const parts: string[] = [head];
-    if (s.history.at(-1)?.drought) parts.push('Sécheresse : les champs donnent moins.');
+    if (m?.winter) parts.push('L’hiver : on prend moins de poisson.');
+    if (m?.leanYear) parts.push('Mauvaise année : le poisson se fait rare.');
     const l = v.last;
-    if (!isAdult(v, this.p) || (l.harvest === 0 && l.share === 0)) {
-      const parent = this.byId(this.parentId);
-      if (parent && isAdult(parent, this.p)) {
-        parts.push(
-          `${villagerName(parent.id)}, ton parent, a récolté ${fmt(parent.last.harvest)} et versé ${sacks(parent.last.share)} au grenier.`,
-        );
-      }
-      parts.push(`Ta réserve : ${fmt(v.wealth)}.`);
-      return parts.join(' ');
-    }
     const kids = this.children().filter((c) => !isAdult(c, this.p)).length;
-    parts.push(
-      `Tu as récolté ${fmt(l.harvest)} et versé ${fmt(l.contributed)} au grenier (${sacks(l.share)}). ` +
-        `Le grenier t’a rendu ${fmt(l.received)}. Tu as pêché ${fmt(l.caught)}. ` +
-        `Après les repas (${fmt(this.p.consumption)}${kids > 0 ? `, et ${fmt(kids * this.p.childConsumption)} pour ${plural(kids, 'enfant')}` : ''}), ta réserve est de ${fmt(v.wealth)}.`,
-    );
-    const ns = this.neighbors().filter((n) => isAdult(n, this.p));
-    if (ns.length > 0) {
-      parts.push(`Tes voisins ${ns.map((n) => `${villagerName(n.id)} (${sacks(n.last.share)})`).join(', ')}.`);
+    const meal = `${fmt(this.p.consumption)}${kids > 0 ? `, et ${fmt(kids * this.p.childConsumption)} pour ${plural(kids, 'enfant')}` : ''}`;
+    if (!isAdult(v, this.p)) {
+      const parent = this.byId(this.parentId);
+      if (parent && isAdult(parent, this.p)) parts.push(`${villagerName(parent.id)}, ton parent, ${this.didText(parent)}.`);
+    } else if (!l.actor) {
+      parts.push(
+        l.chiefTake > 0
+          ? `Tu es chef : tu ne pêches pas. Le grenier a nourri ton foyer (${meal}) : ${fmt(l.chiefTake)}.`
+          : `Tu es chef : tu ne pêches pas. Le grenier était vide ; ton foyer (${meal}) a mangé sur ta réserve.`,
+      );
+    } else {
+      const need = this.need(v);
+      const due = s.due * l.surplus;
+      parts.push(
+        l.surplus > 0
+          ? `Tu as pêché ${fmt(l.caught)} ; ton foyer en mange ${fmt(need)}, il en reste ${fmt(l.surplus)}. ` +
+              `Tu en as porté ${fmt(l.deposited)} au grenier${s.due > 0 ? ` ; le dû : ${fmt(due)}` : ''}.`
+          : `Tu as pêché ${fmt(l.caught)} ; ton foyer en mange ${fmt(need)} : rien à porter au grenier.`,
+      );
+      if (l.relief > 0) parts.push(`Il te manquait de quoi manger : le grenier t’a secouru de ${fmt(l.relief)}.`);
     }
-    const fines = l.sanctionsReceived + l.pondSanctionsReceived;
+    if (l.hungry) parts.push('Le grenier n’avait pas assez pour tous : tu as eu faim.');
+    parts.push(`Ta réserve : ${fmt(v.wealth)}. Le grenier : ${fmt(Math.round(s.granary))}.`);
+    const ns = this.neighbors().filter((n) => isAdult(n, this.p));
+    if (ns.length > 0 && isAdult(v, this.p)) parts.push(`Tes voisins : ${ns.map((n) => `${villagerName(n.id)} (${this.didText(n)})`).join(' ; ')}.`);
+    const fines = l.sanctionsReceived + l.lakeSanctionsReceived;
     if (fines > 0) parts.push(`Tu as reçu ${plural(fines, 'amende')} : ${fmt(fines * this.p.sanctionFine)} de perdu.`);
     return parts.join(' ');
   }
@@ -457,7 +536,7 @@ export class LifeSession {
   private sanctionOutcomes(): void {
     for (const o of this.sim.state.playerSanctions) {
       const name = villagerName(o.targetId);
-      const what = o.domain === 'granary' ? 'versé' : 'retenu sa pêche';
+      const what = o.domain === 'granary' ? 'porté assez au grenier' : 'retenu sa pêche';
       this.note(
         'story',
         o.applied
@@ -496,14 +575,17 @@ export class LifeSession {
   }
 
   private snapshotNow(): Snapshot {
-    const adults = this.adults();
     const s = this.sim.state;
+    // Les parts se comparent sur la dernière année : en hiver, beaucoup n'ont pas de surplus.
+    const year = s.history.slice(-this.p.seasonsPerYear);
     return {
       ageYears: Math.floor(this.ageYears),
       wealth: this.player?.wealth ?? 0,
       population: s.villagers.length,
-      pond: s.pondCapacity > 0 ? s.pondStock / s.pondCapacity : 0,
-      meanShare: mean(adults.map((v) => v.last.share)),
+      lake: this.lake(),
+      granary: s.granary,
+      due: s.due,
+      meanShare: shareOver(year),
       shares: new Map([...this.recentShares].map(([id, list]) => [id, mean(list)])),
     };
   }
@@ -520,7 +602,9 @@ export class LifeSession {
     const lines = [...this.decade];
     lines.push(`Ta réserve est passée de ${fmt(then.wealth)} à ${fmt(now.wealth)}.`);
     lines.push(`Le village compte ${now.population} habitants ; il en avait ${then.population}.`);
-    lines.push(`L’étang est à ${Math.round(now.pond * 100)} % ; il était à ${Math.round(then.pond * 100)} %.`);
+    lines.push(`Le lac est à ${pct(now.lake)} ; il était à ${pct(then.lake)}.`);
+    lines.push(`Le grenier garde ${fmt(Math.round(now.granary))} poissons ; il en gardait ${fmt(Math.round(then.granary))}.`);
+    if (now.due !== then.due) lines.push(`Le dû est passé de ${pct(then.due)} à ${pct(now.due)} du surplus.`);
     this.decade = [];
     this.push({ id: 'decade', title: `${age} ans : dix ans ont passé`, lines, choices: [] });
 
@@ -530,14 +614,22 @@ export class LifeSession {
       if (share === undefined) continue;
       const before = then.shares.get(n.id);
       if (before !== undefined) {
-        around.push(`${this.relation(n)} : « Je verse ${sacks(share)}. J’en versais ${Math.round(before * 10)} quand tu avais ${then.ageYears} ans. »`);
+        around.push(
+          `${this.relation(n)} : « Je porte au grenier ${pct(share)} de mon surplus. J’en portais ${pct(before)} quand tu avais ${then.ageYears} ans. »`,
+        );
       } else {
         const parent = this.byId(n.parentId);
         const origin = parent ? `, enfant de ${villagerName(parent.id)},` : '';
-        around.push(`${villagerName(n.id)}${origin} vit maintenant près de chez toi : « Je verse ${sacks(share)}. »`);
+        around.push(`${villagerName(n.id)}${origin} vit maintenant près de chez toi : « Je porte au grenier ${pct(share)} de mon surplus. »`);
       }
     }
-    around.push(`Au village, on verse en moyenne ${sacks(now.meanShare)} ; c’était ${sacks(then.meanShare)} quand tu avais ${then.ageYears} ans.`);
+    if (now.meanShare !== null && then.meanShare !== null) {
+      around.push(
+        `Au village, on porte en moyenne ${pct(now.meanShare)} de son surplus au grenier ; c’était ${pct(then.meanShare)} quand tu avais ${then.ageYears} ans.`,
+      );
+    } else if (now.meanShare === null) {
+      around.push('Au village, presque personne n’a eu de surplus à porter au grenier cette année.');
+    }
     this.push({ id: 'around', title: 'Ce qui a changé autour de toi', lines: around, choices: [] });
 
     if (index >= 3) {
@@ -545,8 +637,11 @@ export class LifeSession {
       if (grown.length > 0) {
         const lines2 = grown.map((c) => {
           const ns = this.sim.neighbors(c.id, 2).filter((n) => isAdult(n, this.p));
-          const range = ns.length > 0 ? ` Autour de moi, on en verse ${ns.map((n) => Math.round(n.last.share * 10)).join(' et ')}.` : '';
-          return `${villagerName(c.id)} : « Je verse ${sacks(c.last.share)}.${range} »`;
+          const near = ns.map((n) => this.recentShares.get(n.id)).filter((x): x is number[] => !!x && x.length > 0);
+          const range = near.length > 0 ? ` Autour de moi, on en porte ${near.map((x) => pct(mean(x))).join(' et ')}.` : '';
+          const own = this.recentShares.get(c.id);
+          const mine = own && own.length > 0 ? `Je porte au grenier ${pct(mean(own))} de mon surplus.` : 'Je n’ai pas eu de surplus cette année.';
+          return `${villagerName(c.id)} : « ${mine}${range} »`;
         });
         this.push({ id: 'children', title: 'Tes enfants adultes', lines: lines2, choices: [] });
       }
@@ -584,53 +679,64 @@ export class LifeSession {
   }
 
   private queueArrival(): void {
+    const p = this.p;
     const parent = this.byId(this.parentId);
     const name = parent ? villagerName(parent.id) : 'personne';
+    const own =
+      p.playerStartAge < p.adultAge
+        ? `À ${p.adultAge} ans, tu pêcheras toi-même. D’ici là, ${name} te nourrit.`
+        : 'Dès cette saison, tu pêches toi-même. Ta réserve est vide.';
+    const chief = p.chiefEnabled ? ' Le chef, pendant son mandat, ne pêche pas : le grenier le nourrit, avant les autres.' : '';
     this.push({
       id: 'arrival',
-      title: `${this.p.playerStartAge} ans`,
+      title: `${p.playerStartAge} ans`,
       lines: [
-        `Tu as ${this.p.playerStartAge} ans. Tu vis chez ${name}, ton parent, dans un village de ${this.sim.state.villagers.length} habitants.`,
-        `Chaque saison, les adultes récoltent, versent une part de leur récolte au grenier commun, pêchent à l’étang et mangent sur leur réserve. Ce qui est versé au grenier est multiplié par ${fmt(this.p.granaryMultiplier)}, puis partagé à parts égales entre tous les adultes, qu’ils aient versé ou non.`,
-        `À ${this.p.adultAge} ans, tu récolteras toi-même. D’ici là, ${name} te nourrit.`,
+        `Tu as ${p.playerStartAge} ans. Tu vis chez ${name}, ton parent, dans un village de ${this.sim.state.villagers.length} habitants, au bord d’un lac.`,
+        `Chaque saison, les adultes pêchent depuis leur cabane, nourrissent leur foyer, et portent au grenier commun une part de ce qui leur reste. Le grenier garde ce qu’on y porte ; il nourrit ceux à qui il manque de quoi manger, et ne rend rien d’autre.${chief} Aujourd’hui, ${dueText(this.sim.state.due)}.`,
+        own,
       ],
       choices: [],
     });
   }
 
-  /** La première récolte et la première pêche, juste avant la première saison adulte. */
-  private beforeFirstHarvest(): boolean {
+  /** La première pêche et le premier dépôt, juste avant la première saison adulte. */
+  private beforeFirstFishing(): boolean {
     const v = this.player;
-    if (this.askedFirstHarvest || !v || v.ageSeasons < this.p.adultAge * this.p.seasonsPerYear) return false;
-    this.askedFirstHarvest = true;
+    const p = this.p;
+    if (this.askedFirstFishing || !v || v.ageSeasons < p.adultAge * p.seasonsPerYear) return false;
+    this.askedFirstFishing = true;
     const parent = this.byId(this.parentId);
-    const around = this.neighbors(6).filter((n) => isAdult(n, this.p));
-    const shares = around.map((n) => Math.round(n.last.share * 10));
-    const range = shares.length > 0 ? `Les voisins, entre ${Math.min(...shares)} et ${Math.max(...shares)}.` : '';
-    const speaker = parent && isAdult(parent, this.p) ? parent : around[0];
-    this.push({
-      id: 'first-harvest',
-      title: `${this.p.adultAge} ans : ta première récolte`,
-      speaker: speaker ? this.relation(speaker) : undefined,
-      lines: [
-        speaker ? `« Cette saison, j’ai versé ${sacks(speaker.last.share)} au grenier. ${range} »` : range,
-        `Tout ce qui est versé est multiplié par ${fmt(this.p.granaryMultiplier)} puis partagé entre les ${this.adults().length} adultes. Tu manges ${fmt(this.p.consumption)} par saison ; une récolte en donne environ ${fmt(this.p.baseHarvest)}.`,
-        'Combien vas-tu verser ?',
-      ],
-      choices: SHARE_STANCES.map((st) => ({ label: `Verser ${st.label}`, run: () => this.setConduct({ share: st.value }) })),
-    });
-    const fisher = around.find((n) => n.id !== speaker?.id) ?? speaker;
-    const pond = this.sim.state.pondStock / this.sim.state.pondCapacity;
+    const around = this.neighbors(6).filter((n) => isAdult(n, p) && n.last.actor);
+    const fisher = parent && isAdult(parent, p) && parent.last.actor ? parent : around[0];
+    const winter = p.winterSeverity > 0 ? ` En hiver, chacun prend ${pct(p.winterSeverity)} de moins.` : '';
     this.push({
       id: 'first-fishing',
-      title: 'Ta première pêche',
+      title: `${p.adultAge} ans : ta première pêche`,
       speaker: fisher ? this.relation(fisher) : undefined,
       lines: [
-        fisher ? `« J’ai pêché ${fmt(fisher.last.caught)} cette saison. L’étang est à ${Math.round(pond * 100)} %. »` : '',
-        'Plus on est nombreux à pêcher beaucoup, plus l’étang se vide ; il se repeuple d’autant mieux qu’il reste du poisson.',
-        'Comment vas-tu pêcher ?',
-      ],
+        fisher
+          ? `« J’ai pêché ${fmt(fisher.last.caught)} cette saison. Mon foyer en mange ${fmt(this.need(fisher))}. Le lac est à ${pct(this.lake())}. »`
+          : `Le lac est à ${pct(this.lake())} de ce qu’il peut porter.`,
+        `On pêche d’abord de quoi nourrir son foyer ; au-delà, chacun choisit. Plus on est nombreux à pêcher beaucoup, plus le lac se vide ; il se repeuple d’autant mieux qu’il reste du poisson.${winter}`,
+        `Tu manges ${fmt(p.consumption)} par saison. Comment vas-tu pêcher ?`,
+      ].filter(Boolean),
       choices: RESTRAINT_STANCES.map((st) => ({ label: `Pêcher ${st.label}`, run: () => this.setConduct({ restraint: st.value }) })),
+    });
+    const giver = [fisher, ...around].find((n) => n && n.last.surplus > 0);
+    const shares = around.filter((n) => n.last.surplus > 0).map((n) => Math.round(n.last.share * 100));
+    const range = shares.length > 1 ? ` Les voisins, entre ${Math.min(...shares)} et ${Math.max(...shares)} %.` : '';
+    this.push({
+      id: 'first-deposit',
+      title: 'Le grenier',
+      speaker: giver ? this.relation(giver) : undefined,
+      lines: [
+        giver
+          ? `« Cette saison, il me restait ${fmt(giver.last.surplus)} une fois mon foyer nourri. J’en ai porté ${fmt(giver.last.deposited)} au grenier, ${pct(giver.last.share)}.${range} »`
+          : '',
+        `Ce qui reste de ta prise une fois ton foyer nourri, tu le gardes ou tu en portes une part au grenier. Aujourd’hui, ${dueText(this.sim.state.due)}. Le grenier garde ${fmt(Math.round(this.sim.state.granary))} poissons.`,
+        'Quelle part de ton surplus vas-tu porter au grenier ?',
+      ].filter(Boolean),
+      choices: SHARE_STANCES.map((st) => ({ label: `Porter ${st.label}`, run: () => this.setConduct({ share: st.value }) })),
     });
     return true;
   }
@@ -645,82 +751,103 @@ export class LifeSession {
 
     if (this.chosenChief) {
       this.chosenChief = false;
-      const c = this.sim.state.chief!;
+      const chief = this.sim.state.chief!;
+      const st = this.sim.state;
       this.push({
         id: 'chief-player',
         title: 'Le village te choisit comme chef',
         lines: [
-          `Le sort te désigne ${chiefPathText(c.path, p.chiefCandidates)}. Le village te confie cette place pour ${p.chiefTermYears} ans.`,
-          `Le chef décide quelles sanctions sont autorisées. Une sanction coûte ${fmt(p.sanctionCost)} à qui la donne et fait perdre ${fmt(p.sanctionFine)} à qui la reçoit ; elle vise qui verse nettement moins que les autres au grenier, ou pêche nettement plus. Aujourd’hui, ${rulesText(p.sanctionsEnabled, p.pondSanctionsEnabled)}.`,
-          'Ce que tu décides restera jusqu’au chef suivant, qui décidera à son tour.',
+          `Le sort te désigne ${chiefPathText(chief.path, p.chiefCandidates)}. Le village te confie cette place pour ${p.chiefTermYears} ans.`,
+          `Pendant ton mandat, tu ne pêches pas et tu ne portes rien au grenier : le grenier nourrit ton foyer, avant de secourir les autres. S’il est vide, tu manges sur ta réserve. Il garde aujourd’hui ${fmt(Math.round(st.granary))} poissons.`,
+          `Tu fixes le dû : la part de son surplus que chacun est censé porter au grenier, de 0 à ${pct(p.dueRateMax)}. Le dû n’oblige à rien : il sert de repère aux sanctions du grenier. Aujourd’hui, ${dueText(st.due)}.`,
+        ],
+        choices: dueChoices(p.dueRateMax).map((due) => ({
+          label: due > 0 ? `Le dû : ${pct(due)} du surplus` : 'Pas de dû',
+          run: () => this.setRules(this.p.sanctionsEnabled, this.p.lakeSanctionsEnabled, due),
+        })),
+      });
+      this.push({
+        id: 'chief-sanctions',
+        title: 'Les sanctions',
+        lines: [
+          `Tu décides aussi quelles sanctions sont autorisées. Une sanction coûte ${fmt(p.sanctionCost)} à qui la donne et fait perdre ${fmt(p.sanctionFine)} à qui la reçoit. Au grenier, elle vise qui a un surplus et en porte nettement moins que le dû ; au lac, qui se modère nettement moins que les autres. Aujourd’hui, ${rulesText(p.sanctionsEnabled, p.lakeSanctionsEnabled)}.`,
+          'Ce que tu décides restera jusqu’au chef suivant, qui décidera à son tour. Tu peux changer d’avis pendant ton mandat, depuis le panneau des règles.',
         ],
         choices: (
           [
-            ['Autoriser les sanctions au grenier et à l’étang', true, true],
+            ['Autoriser les sanctions au grenier et au lac', true, true],
             ['Seulement au grenier', true, false],
-            ['Seulement à l’étang', false, true],
+            ['Seulement au lac', false, true],
             ['Aucune sanction', false, false],
           ] as const
-        ).map(([label, granary, pond]) => ({ label, run: () => this.setRules(granary, pond) })),
+        ).map(([label, granary, lake]) => ({ label, run: () => this.setRules(granary, lake, this.sim.state.due) })),
       });
       return true;
     }
 
-    if (this.droughtStarted) {
-      this.droughtStarted = false;
-      const witness = this.neighbors().find((n) => isAdult(n, p));
-      const need = p.consumption + kids * p.childConsumption;
+    if (this.leanYearStarted) {
+      this.leanYearStarted = false;
+      const witness = this.neighbors().find((n) => isAdult(n, p) && n.last.actor);
+      const lines = [
+        witness ? `« Le poisson se fait rare. J’ai pêché ${fmt(witness.last.caught)} cette saison ; mon foyer en mange ${fmt(this.need(witness))}. »` : '',
+        `Pendant une mauvaise année, chacun prend ${pct(p.leanYearSeverity)} de moins, pendant ${plural(p.leanYearSeasons, 'saison')}. Le grenier garde ${fmt(Math.round(this.sim.state.granary))} poissons pour ceux à qui il manquera de quoi manger.`,
+      ];
+      if (v.last.actor) {
+        lines.push(`Tu as pêché ${fmt(v.last.caught)} ; ton foyer en mange ${fmt(this.need(v))}. Ta réserve : ${fmt(v.wealth)}.`);
+        lines.push(`Tu portes ${this.conductText('share')} de ton surplus au grenier et tu pêches ${this.conductText('restraint')}.`);
+      }
       this.push({
-        id: 'drought',
-        title: 'Sécheresse',
+        id: 'lean-year',
+        title: 'Une mauvaise année',
         speaker: witness ? this.relation(witness) : undefined,
-        lines: [
-          witness ? `« Mes champs m’ont donné ${fmt(witness.last.harvest)} cette saison. D’habitude, c’est autour de ${fmt(p.baseHarvest)}. »` : '',
-          `Tu as récolté ${fmt(v.last.harvest)}. Tu manges ${fmt(p.consumption)} par saison${kids > 0 ? `, et tes enfants ${fmt(kids * p.childConsumption)} : ${fmt(need)} en tout` : ''}. Ta réserve : ${fmt(v.wealth)}.`,
-          'Personne ne sait combien de temps ça durera. L’étang n’est pas touché ; le grenier partage ce que chacun y verse.',
-          `Tu verses ${this.conductText('share')} au grenier et tu pêches ${this.conductText('restraint')}.`,
-        ].filter(Boolean),
-        // On ne propose pas ce que le joueur fait déjà.
-        choices: [
-          { label: 'Verser presque rien', change: { share: 0.1 } },
-          { label: 'Pêcher tout ce que je peux', change: { restraint: 0 } },
-          { label: 'Verser beaucoup', change: { share: 0.7 } },
-        ]
-          .filter(({ change }) => Object.entries(change).some(([k, val]) => this.conduct?.[k as 'share' | 'restraint'] !== val))
-          .map(({ label, change }) => ({ label, run: () => this.setConduct(change) }))
-          .concat([{ label: 'Ne rien changer', run: () => undefined }]),
+        lines: lines.filter(Boolean),
+        // On ne propose pas ce que le joueur fait déjà ; le chef, qui ne pêche pas, n'a rien à changer ici.
+        choices: v.last.actor
+          ? [
+              { label: 'Porter presque rien au grenier', change: { share: 0.1 } },
+              { label: 'Pêcher tout ce que je peux', change: { restraint: 0 } },
+              { label: 'Porter beaucoup au grenier', change: { share: 0.7 } },
+            ]
+              .filter(({ change }) => Object.entries(change).some(([k, val]) => this.conduct?.[k as 'share' | 'restraint'] !== val))
+              .map(({ label, change }) => ({ label, run: () => this.setConduct(change) }))
+              .concat([{ label: 'Ne rien changer', run: () => undefined }])
+          : [],
       });
       return true;
     }
 
     if (v.hungerSeasons > 0 && this.ready('hunger', c.hunger)) {
+      const isChief = !v.last.actor;
       this.push({
         id: 'hunger',
         title: 'Tu as faim',
         lines: [
           `Il te reste ${fmt(v.wealth)}. Tu manges ${fmt(p.consumption)} par saison${kids > 0 ? `, et tes enfants ${fmt(kids * p.childConsumption)}` : ''}.`,
+          `Le grenier, qui garde ${fmt(Math.round(this.sim.state.granary))} poissons, n’a pas pu donner à tous ce qui leur manquait.`,
           `Tu as eu faim ${plural(v.hungerSeasons, 'saison')} de suite. Après ${p.starvationSeasons} saisons de faim d’affilée, on meurt.`,
-          `Tu verses ${this.conductText('share')} au grenier et tu pêches ${this.conductText('restraint')}.`,
+          isChief
+            ? `Tu es chef : tu ne pêches pas, le grenier te nourrit tant qu’il a de quoi. Aujourd’hui, ${dueText(this.sim.state.due)} ; tu peux le changer depuis le panneau des règles.`
+            : `Tu portes ${this.conductText('share')} de ton surplus au grenier et tu pêches ${this.conductText('restraint')}.`,
         ],
-        choices: [
-          { label: 'Verser presque rien', run: () => this.setConduct({ share: 0.1 }) },
-          { label: 'Pêcher tout ce que je peux', run: () => this.setConduct({ restraint: 0 }) },
-          { label: 'Ne rien changer', run: () => undefined },
-        ],
+        choices: isChief
+          ? []
+          : [
+              { label: 'Porter presque rien au grenier', run: () => this.setConduct({ share: 0.1 }) },
+              { label: 'Pêcher tout ce que je peux', run: () => this.setConduct({ restraint: 0 }) },
+              { label: 'Ne rien changer', run: () => undefined },
+            ],
       });
       return true;
     }
 
-    const fines = v.last.sanctionsReceived + v.last.pondSanctionsReceived;
+    const fines = v.last.sanctionsReceived + v.last.lakeSanctionsReceived;
     if (fines > 0 && this.ready('sanctioned', c.sanctioned)) {
       const punisher = this.byId(v.last.punishedBy[0] ?? null);
-      const adults = this.adults();
       const granary = v.last.sanctionsReceived > 0;
-      const avg = granary ? mean(adults.map((a) => a.last.share)) : mean(adults.map((a) => 1 - a.last.effort));
-      const mine = granary ? v.last.share : 1 - v.last.effort;
+      const actors = this.sim.state.villagers.filter((a) => a.last.actor);
       const what = granary
-        ? `Tu as versé ${sacks(mine)} ; en moyenne, on en verse ${Math.round(avg * 10)}.`
-        : `Tu as pêché bien plus que les autres : ta retenue est de ${sacks(mine)}, celle des autres de ${Math.round(avg * 10)} en moyenne.`;
+        ? `Tu as porté au grenier ${pct(v.last.share)} de ton surplus ; le dû est de ${pct(this.sim.state.due)}.`
+        : `Tu as pêché bien plus que les autres : ta modération est de ${pct(v.last.restraint)}, celle des autres de ${pct(mean(actors.map((a) => a.last.restraint)))} en moyenne.`;
       this.push({
         id: 'sanctioned',
         title: 'Une sanction',
@@ -731,7 +858,7 @@ export class LifeSession {
         ],
         choices: [
           {
-            label: granary ? 'Verser comme mes voisins' : 'Pêcher comme mes voisins',
+            label: granary ? 'Porter au grenier comme mes voisins' : 'Pêcher comme mes voisins',
             run: () => this.setConduct(granary ? { share: 'neighbors' } : { restraint: 'neighbors' }),
           },
           { label: 'Ne rien changer', run: () => undefined },
@@ -742,13 +869,14 @@ export class LifeSession {
 
     const age = v.ageSeasons / p.seasonsPerYear;
     const fertile = age >= p.fertileAgeMin && age <= p.fertileAgeMax;
-    if (fertile && !this.conduct?.children && this.childAnswer !== 'never' && v.wealth >= p.birthWealthThreshold && this.ready('child-offer', c.childOffer)) {
+    if (fertile && !this.conduct?.children && this.childAnswer !== 'never' && this.ready('child-offer', c.childOffer)) {
       this.push({
         id: 'child-offer',
         title: 'Tu pourrais avoir un enfant',
         lines: [
-          `Ta réserve : ${fmt(v.wealth)}. Un enfant prend ${fmt(p.birthEndowment)} à sa naissance, puis ${fmt(p.childConsumption)} par saison jusqu’à ses ${p.adultAge} ans.`,
-          `Si tu en veux, il en viendra peut-être un chaque année, tant que ta réserve dépasse ${fmt(p.birthWealthThreshold)} et que tu as moins de ${p.fertileAgeMax} ans.`,
+          `Un enfant est une bouche à nourrir : ${fmt(p.childConsumption)} par saison jusqu’à ses ${p.adultAge} ans. Il mange sur ta prise avant que tu portes quoi que ce soit au grenier, puis sur ta réserve, puis sur le secours du grenier s’il le faut.`,
+          `Ta réserve : ${fmt(v.wealth)}. Tu manges ${fmt(p.consumption)} par saison${kids > 0 ? `, et tes enfants ${fmt(kids * p.childConsumption)}` : ''}.`,
+          `Si tu en veux, il en viendra peut-être un chaque année (une chance sur ${Math.round(1 / Math.max(p.birthProbability, 1e-9))}), tant que tu as moins de ${p.fertileAgeMax} ans.`,
         ],
         choices: [
           { label: 'Je veux des enfants', run: () => this.setConduct({ children: true }) },
@@ -788,43 +916,45 @@ export class LifeSession {
       return ns.find((n) => n.id !== exclude.id);
     };
 
-    // Un voisin verse nettement moins que les autres, ou pêche nettement plus.
+    // Un voisin porte au grenier moins que le dû, ou pêche nettement plus que les autres. Le joueur chef ne pêche ni ne
+    // verse, mais peut sanctionner comme tout adulte.
     if (this.ready('cheater', c.cheater)) {
-      const avgShare = mean(adults.map((a) => a.last.share));
-      const avgRestraint = mean(adults.map((a) => 1 - a.last.effort));
+      const actors = adults.filter((a) => a.last.actor);
+      const avgRestraint = mean(actors.map((a) => a.last.restraint));
       const granaryCheat = ns.find((n) => (this.shareStreak.get(n.id) ?? 0) >= PACING.cheaterStreak);
-      const pondCheat = ns.find((n) => (this.pondStreak.get(n.id) ?? 0) >= PACING.cheaterStreak);
-      const cheat = granaryCheat ?? pondCheat;
+      const lakeCheat = ns.find((n) => (this.lakeStreak.get(n.id) ?? 0) >= PACING.cheaterStreak);
+      const cheat = granaryCheat ?? lakeCheat;
       if (cheat) {
         const granary = cheat === granaryCheat;
         const w = witness(cheat);
         const name = villagerName(cheat.id);
         // « Moi aussi » n'est proposé que si le joueur n'en est pas déjà là.
         const choices: Choice[] = [];
-        if (granary && this.conduct?.share !== 0.1) {
-          choices.push({ label: 'Verser presque rien moi aussi', run: () => this.setConduct({ share: 0.1 }) });
+        if (granary && v.last.actor && this.conduct?.share !== 0.1) {
+          choices.push({ label: 'Porter presque rien au grenier moi aussi', run: () => this.setConduct({ share: 0.1 }) });
         }
-        if (!granary && this.conduct?.restraint !== 0) {
+        if (!granary && v.last.actor && this.conduct?.restraint !== 0) {
           choices.push({ label: 'Pêcher tout ce que je peux moi aussi', run: () => this.setConduct({ restraint: 0 }) });
         }
         choices.push({ label: 'Ne rien changer', run: () => undefined });
-        const allowed = granary ? p.sanctionsEnabled : p.pondSanctionsEnabled;
+        const allowed = granary ? p.sanctionsEnabled : p.lakeSanctionsEnabled;
         if (allowed) {
           choices.push({
             label: `Sanctionner ${name} (ça te coûte ${fmt(p.sanctionCost)}, ${name} perd ${fmt(p.sanctionFine)})`,
             run: () => {
-              if (this.sim.act({ kind: 'sanction', targetId: cheat.id, domain: granary ? 'granary' : 'pond' })) {
+              if (this.sim.act({ kind: 'sanction', targetId: cheat.id, domain: granary ? 'granary' : 'lake' })) {
                 this.note('choice', `À ${Math.floor(this.ageYears)} ans, tu décides de sanctionner ${name} à la saison suivante.`);
               }
             },
           });
         }
+        const recent = this.recentShares.get(cheat.id) ?? [cheat.last.share];
         const line = granary
-          ? `« ${name} a versé ${sacks(cheat.last.share)} ces dernières saisons ; en moyenne, on en verse ${Math.round(avgShare * 10)}. ${name} a reçu sa part du grenier comme nous. »`
-          : `« ${name} pêche bien plus que les autres depuis plusieurs saisons : ${fmt(cheat.last.caught)} cette saison. Sa retenue est de ${sacks(1 - cheat.last.effort)}, celle des autres de ${Math.round(avgRestraint * 10)} en moyenne. »`;
+          ? `« ${name} porte au grenier moins que le dû depuis plusieurs saisons : ${pct(mean(recent.slice(-PACING.cheaterStreak)))} de son surplus, quand le dû est de ${pct(this.sim.state.due)}. »`
+          : `« ${name} pêche bien plus que les autres depuis plusieurs saisons : ${fmt(cheat.last.caught)} cette saison. Sa modération est de ${pct(cheat.last.restraint)}, celle des autres de ${pct(avgRestraint)} en moyenne. »`;
         this.push({
           id: 'cheater',
-          title: granary ? `${name} verse peu` : `${name} pêche beaucoup`,
+          title: granary ? `${name} porte peu au grenier` : `${name} pêche beaucoup`,
           speaker: w ? this.relation(w) : undefined,
           lines: [line, allowed ? '' : 'Au village, les sanctions ne sont pas d’usage.'].filter(Boolean),
           choices,
@@ -833,63 +963,40 @@ export class LifeSession {
       }
     }
 
-    // Un voisin a faim.
+    // Un voisin a faim : le grenier n'a pas suffi.
     const hungry = ns.find((n) => n.hungerSeasons > 0);
     if (hungry && this.ready('hungry-neighbor', c.hungryNeighbor)) {
-      const gain = (5 * p.granaryMultiplier) / Math.max(1, adults.length);
+      const m = this.sim.state.history.at(-1);
+      const choices: Choice[] = [];
+      if (v.last.actor && this.conduct?.share !== 0.7) choices.push({ label: 'Porter beaucoup au grenier', run: () => this.setConduct({ share: 0.7 }) });
+      if (choices.length > 0) choices.push({ label: 'Ne rien changer', run: () => undefined });
       this.push({
         id: 'hungry-neighbor',
         title: `${villagerName(hungry.id)} a faim`,
         speaker: this.relation(hungry),
         lines: [
           `« Je n’ai plus rien depuis ${plural(hungry.hungerSeasons, 'saison')}. »`,
-          `Si tu verses 5 de plus au grenier, ${villagerName(hungry.id)} en reçoit ${fmt(gain)}, comme chacun des ${adults.length} adultes.`,
+          `Le grenier nourrit d’abord le chef, puis ceux à qui il manque de quoi manger ; quand il ne suffit pas pour tous, il partage ce qu’il a au prorata de ce qui manque à chacun. ` +
+            `Cette saison, il a donné ${fmt(Math.round(m?.relief ?? 0))} poissons, et il manquait encore ${fmt(Math.round(m?.reliefUncovered ?? 0))} à ceux qui avaient faim. Il en garde ${fmt(Math.round(this.sim.state.granary))}.`,
+          'Ce qu’on y porte aujourd’hui servira au secours des saisons qui viennent, à qui en manquera.',
         ],
-        choices: [
-          { label: 'Verser beaucoup', run: () => this.setConduct({ share: 0.7 }) },
-          { label: 'Ne rien changer', run: () => undefined },
-        ],
+        choices,
       });
       return;
     }
 
-    // Pas assez pour un enfant, aux chapitres de 25 et 35 ans.
-    const id = `poor-${this.chapter}`;
-    const age = v.ageSeasons / p.seasonsPerYear;
-    if ((this.chapter === 1 || this.chapter === 2) && !this.reachedBirthWealth && age >= p.fertileAgeMin && !this.lastShown.has(id)) {
-      const peer = adults.find(
-        (a) => a.id !== v.id && Math.abs(a.ageSeasons - v.ageSeasons) <= 5 * p.seasonsPerYear && this.sim.state.villagers.some((k) => k.parentId === a.id),
-      );
-      const kids = peer ? this.sim.state.villagers.filter((k) => k.parentId === peer.id).length : 0;
+    // Le lac baisse (une fois par chapitre).
+    const lake = this.lake();
+    const lid = `lake-${this.chapter}`;
+    if (lake < 0.5 && !this.lastShown.has(lid) && v.last.actor) {
+      const fisher = ns.find((n) => n.last.actor);
       this.push({
-        id,
-        title: 'Pas assez pour un enfant',
-        speaker: peer ? this.relation(peer) : undefined,
-        lines: [
-          peer ? `« J’ai ${plural(kids, 'enfant')}. »` : '',
-          `Ta réserve : ${fmt(v.wealth)}. Il faut ${fmt(p.birthWealthThreshold)} pour pouvoir avoir un enfant.`,
-          `Tu verses ${this.conductText('share')} au grenier.`,
-        ].filter(Boolean),
-        choices: [
-          { label: 'Verser presque rien pour amasser', run: () => this.setConduct({ share: 0.1 }) },
-          { label: 'Ne rien changer', run: () => undefined },
-        ],
-      });
-      return;
-    }
-
-    // L'étang baisse (une fois par chapitre).
-    const pond = this.sim.state.pondStock / this.sim.state.pondCapacity;
-    const pid = `pond-${this.chapter}`;
-    if (pond < 0.5 && !this.lastShown.has(pid)) {
-      const fisher = ns[0];
-      this.push({
-        id: pid,
-        title: 'L’étang baisse',
+        id: lid,
+        title: 'Le lac baisse',
         speaker: fisher ? this.relation(fisher) : undefined,
         lines: [
-          fisher ? `« J’ai pêché ${fmt(fisher.last.caught)} cette saison. »` : '',
-          `L’étang est à ${Math.round(pond * 100)} % de ce qu’il peut porter. Tu pêches ${this.conductText('restraint')}.`,
+          fisher ? `« J’ai pêché ${fmt(fisher.last.caught)} cette saison ; mon foyer en mange ${fmt(this.need(fisher))}. »` : '',
+          `Le lac est à ${pct(lake)} de ce qu’il peut porter. Tu pêches ${this.conductText('restraint')}.`,
         ].filter(Boolean),
         choices: RESTRAINT_STANCES.map((st) => ({ label: `Pêcher ${st.label}`, run: () => this.setConduct({ restraint: st.value }) })),
       });

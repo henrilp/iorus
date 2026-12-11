@@ -2,7 +2,7 @@
  * Labo : page de mise au point du moteur, sans graphismes.
  * Trois onglets : les réglages essentiels, tous les paramètres, et les règles du moteur.
  */
-import { DEFAULT_PARAMS, PARAM_SPECS, Simulation, type Composition } from '../sim';
+import { DEFAULT_PARAMS, PARAM_SPECS, Simulation, type Composition, type SimParams } from '../sim';
 import { createCharts } from './charts';
 import { selectTab, type TabId } from './nav';
 import { createParamInput, createPresetSelect, renderParamsPanel } from './paramsPanel';
@@ -21,29 +21,51 @@ document.querySelectorAll<HTMLButtonElement>('nav [role=tab]').forEach((button) 
 renderParamsPanel(document.querySelector<HTMLElement>('#tab-params')!);
 renderRulesPanel(document.querySelector<HTMLElement>('#tab-rules')!);
 
-// Les sanctions apparaissent aussi dans les réglages simples, liées au même paramètre.
-const sanctionsLabel = document.createElement('label');
-sanctionsLabel.className = 'check';
-sanctionsLabel.append(createParamInput('sanctionsEnabled'), ` ${t(PARAM_SPECS.sanctionsEnabled.label)}`);
-const sanctionsHelp = document.createElement('p');
-sanctionsHelp.className = 'help';
-sanctionsHelp.textContent = t(PARAM_SPECS.sanctionsEnabled.help);
-const pondSanctionsLabel = document.createElement('label');
-pondSanctionsLabel.className = 'check';
-pondSanctionsLabel.append(createParamInput('pondSanctionsEnabled'), ` ${t(PARAM_SPECS.pondSanctionsEnabled.label)}`);
-const pondSanctionsHelp = document.createElement('p');
-pondSanctionsHelp.className = 'help';
-pondSanctionsHelp.textContent = t(PARAM_SPECS.pondSanctionsEnabled.help);
-document.querySelector('#simple-sanctions')!.append(sanctionsLabel, sanctionsHelp, pondSanctionsLabel, pondSanctionsHelp);
+/** Un réglage du registre dans les réglages simples : son libellé, son aide, et sa note s'il en a une. */
+function simpleSetting(key: keyof SimParams, control: 'input' | 'preset', noteTitle?: string): HTMLElement[] {
+  const spec = PARAM_SPECS[key];
+  const input = control === 'preset' ? createPresetSelect(key) : createParamInput(key);
+  const label = document.createElement('label');
+  if (input instanceof HTMLInputElement && input.type === 'checkbox') {
+    label.className = 'check';
+    label.append(input, ` ${t(spec.label)}`);
+  } else {
+    label.append(`${t(spec.label)} `, input);
+  }
+  const help = document.createElement('p');
+  help.className = 'help';
+  help.textContent = t(spec.help);
+  const nodes: HTMLElement[] = [label, help];
+  if (noteTitle && spec.note) {
+    const details = document.createElement('details');
+    details.className = 'help';
+    const summary = document.createElement('summary');
+    summary.textContent = noteTitle;
+    const note = document.createElement('p');
+    note.textContent = t(spec.note);
+    details.append(summary, note);
+    nodes.push(details);
+  }
+  return nodes;
+}
 
-// La taille de l'étang, parmi les valeurs proposées au joueur.
-const pondLabel = document.createElement('label');
-pondLabel.append(`${t(PARAM_SPECS.pondCapacityPerVillager.label)} `, createPresetSelect('pondCapacityPerVillager'));
-const pondHelp = document.createElement('p');
-pondHelp.className = 'help';
-pondHelp.textContent =
-  'Avec le grand étang, les poissons se renouvellent assez pour que l’étang ne meure jamais. Avec le petit, un village qui pêche sans retenue peut le vider ; des villageois qui se modèrent le gardent.';
-document.querySelector('#simple-pond')!.append(pondLabel, pondHelp);
+// Le monde : la taille du lac, les mauvaises années et la natalité, liés aux mêmes paramètres que le panneau complet.
+document
+  .querySelector('#simple-lake')!
+  .append(
+    ...simpleSetting('lakeCapacityPerVillager', 'preset', 'Ce que change la taille du lac'),
+    ...simpleSetting('leanYearProbability', 'preset'),
+    ...simpleSetting('birthProbability', 'input', 'Pourquoi cette valeur ?'),
+  );
+
+// Les règles du village : le dû et les sanctions.
+document
+  .querySelector('#simple-sanctions')!
+  .append(
+    ...simpleSetting('dueRate', 'input', 'Ce que change le dû'),
+    ...simpleSetting('sanctionsEnabled', 'input'),
+    ...simpleSetting('lakeSanctionsEnabled', 'input'),
+  );
 
 // Réglages simples
 function num(name: string): number {
@@ -97,7 +119,8 @@ function run(): void {
   const last = history.at(-1);
   summaryEl.textContent = sim.state.extinct
     ? `Le village s’est éteint en l’an ${last?.year ?? 0}.`
-    : `An ${last?.year ?? 0} : ${last?.population ?? 0} villageois, étang à ${Math.round((last?.pond ?? 0) * 100)} %.`;
+    : `An ${last?.year ?? 0} : ${last?.population ?? 0} villageois, lac à ${Math.round((last?.lake ?? 0) * 100)} %, ` +
+      `${formatValue(Math.round(last?.granary ?? 0))} poissons au grenier, dû de ${formatValue(last?.due ?? 0)}.`;
 }
 
 form.addEventListener('input', syncForm);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { LifeSession, PACING, type LifeSettings } from './life';
+import { LifeSession, PACING, dueChoices, type LifeSettings } from './life';
 import { villagerName } from './names';
 
 const settings: LifeSettings = {
@@ -34,7 +34,7 @@ describe('une vie en texte', () => {
   test('une vie se joue jusqu’au bout, chapitre après chapitre', () => {
     const { session, chapters, moments } = playLife(settings, 0);
     expect(session.phase).toBe('over');
-    expect(moments.slice(0, 3)).toEqual(['arrival', 'first-harvest', 'first-fishing']);
+    expect(moments.slice(0, 3)).toEqual(['arrival', 'first-fishing', 'first-deposit']);
     // Les chapitres atteints commencent aux âges prévus.
     for (const age of chapters) expect(PACING.chapterAges).toContain(age);
     expect(session.log.some((e) => e.kind === 'death')).toBe(true);
@@ -58,10 +58,17 @@ describe('une vie en texte', () => {
     expect(b).not.toEqual(a);
   });
 
-  test('une sécheresse arrête le temps et demande un choix', () => {
-    const { moments, session } = playLife({ ...settings, params: { ...settings.params, droughtProbability: 0.3 } }, 3);
-    expect(moments).toContain('drought');
-    expect(session.log.some((e) => e.text.includes('Sécheresse'))).toBe(true);
+  test('une mauvaise année arrête le temps et demande un choix', () => {
+    const { moments, session } = playLife({ ...settings, params: { ...settings.params, leanYearProbability: 0.3 } }, 3);
+    expect(moments).toContain('lean-year');
+    expect(session.log.some((e) => e.text.includes('Mauvaise année'))).toBe(true);
+  });
+
+  test('le bilan de la saison dit la prise, ce que mange le foyer et le dû', () => {
+    const { session } = playLife(settings, 0);
+    const seasons = session.log.filter((e) => e.kind === 'season').map((e) => e.text);
+    expect(seasons.some((t) => /Tu as pêché .+ ; ton foyer en mange/.test(t))).toBe(true);
+    expect(seasons.some((t) => t.includes('le dû :'))).toBe(true);
   });
 
   test('des nouveaux venus sont racontés', () => {
@@ -69,10 +76,46 @@ describe('une vie en texte', () => {
     expect(session.log.some((e) => e.text.includes('venues d’ailleurs'))).toBe(true);
   });
 
-  test('un chef est choisi et raconté ; si c’est le joueur, il décide des règles', () => {
-    const { session, moments } = playLife({ ...settings, params: { ...settings.params, chiefEnabled: true } }, 3);
-    expect(session.log.some((e) => e.text.includes('devient chef')) || moments.includes('chief-player')).toBe(true);
-    if (moments.includes('chief-player')) expect(session.log.some((e) => e.text.includes('en chef, tu décides'))).toBe(true);
+  test('un chef est choisi et raconté, avec le dû qu’il fixe', () => {
+    const { session } = playLife({ ...settings, params: { ...settings.params, chiefEnabled: true } }, 3);
+    expect(session.log.some((e) => e.text.includes('devient chef') && /le dû est de|il n’y a pas de dû/.test(e.text))).toBe(true);
+  });
+
+  test('le joueur chef fixe le dû, par dixièmes jusqu’au maximum, et ne pêche pas', () => {
+    expect(dueChoices(0.6)).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
+    // Cherche une graine où le joueur devient chef, en choisissant chaque fois le dû le plus haut.
+    for (let seed = 1; seed <= 60; seed++) {
+      const session = new LifeSession({ ...settings, seed, params: { ...settings.params, chiefEnabled: true } });
+      let chose = false;
+      for (let guard = 0; guard < 5000 && session.phase !== 'over' && !chose; guard++) {
+        const m = session.moments[0];
+        if (m?.id === 'chief-player') {
+          expect(m.choices.map((c) => c.label)).toHaveLength(7);
+          session.resolve(m.choices.at(-1));
+          chose = true;
+        } else if (m) session.resolve(m.choices[1] ?? m.choices[0]);
+        else if (session.phase === 'chapter') session.nextSeason();
+        else if (session.phase === 'between') session.isLastChapter ? session.fastForwardToEnd() : session.fastForward();
+        else if (session.phase === 'dead') session.epilogue();
+      }
+      if (!chose) continue;
+      expect(session.sim.state.due).toBe(0.6);
+      expect(session.sim.state.journal.some((j) => j.action.kind === 'rules' && j.action.due === 0.6)).toBe(true);
+      expect(session.log.some((e) => e.text.includes('en chef, tu décides que le dû est de 60 %'))).toBe(true);
+      // Les sanctions se décident ensuite, sans toucher au dû.
+      expect(session.moments[0]?.id).toBe('chief-sanctions');
+      session.resolve(session.moments[0]!.choices[0]);
+      expect(session.sim.state.due).toBe(0.6);
+      // Pendant son mandat, qui vient de commencer, le joueur ne pêche pas : le grenier le nourrit.
+      session.sim.step();
+      if (session.player) {
+        expect(session.sim.state.chief?.id).toBe(session.playerId);
+        expect(session.player.last.actor).toBe(false);
+        expect(session.player.last.caught).toBe(0);
+      }
+      return;
+    }
+    throw new Error('aucune graine où le joueur devient chef');
   });
 
   test('les noms sont stables et distincts', () => {

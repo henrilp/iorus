@@ -40,7 +40,9 @@ main { display: grid; grid-template-columns: 440px 1fr; min-height: 100vh; }
 @media (max-width: 860px) { #panel { height: auto; position: static; border-right: 0; } }
 #panel header { padding: 16px 16px 0; }
 h1 { font-size: 20px; margin: 0 0 4px; }
-p.note, p.help { color: var(--muted); margin: 0 0 8px; font-size: 12.5px; }
+p.note, p.help, details.help { color: var(--muted); margin: 0 0 8px; font-size: 12.5px; }
+details.help summary { cursor: pointer; }
+details.help p { margin: 4px 0 0; }
 
 nav { display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--line); }
 nav button { border: 1px solid transparent; border-bottom: 0; background: none; color: var(--muted); padding: 8px 10px; border-radius: 8px 8px 0 0; cursor: pointer; font: inherit; }

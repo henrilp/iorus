@@ -39,6 +39,8 @@ Points de comportement à ne pas manquer :
 
 ## Étape 4 : le labo et le prototype en texte
 
+*Faite le 2026-12-11, en un commit sur `pecheurs`.* Choix faits en passant, à valider ou corriger par Henri : la modération « un peu plus que ce que mange mon foyer » vaut 0,6 (0,4 avant) et « seulement ce que mange mon foyer » vaut 1 ; le moment « tu pourrais avoir un enfant » revient tous les 5 ans au lieu de 2 (plus de condition de réserve pour le freiner) ; le joueur chef fixe le dû puis les sanctions sur deux cartes à la suite, et peut encore sanctionner un voisin ; le graphique de la part versée s'interrompt aux saisons où personne n'a de surplus. Observé : le joueur peut devenir chef dès 15 ans (chemin du revenu), et ses saisons de chef se résument au bilan.
+
 Un seul commit sur `pecheurs`, validé par Henri (montrer le diff avant). À la fin de l'étape, `npx tsc` ne doit plus signaler d'erreur dans `src/lab/` ni `src/vie/`, et `pnpm vitest run src/sim src/proto src/vie src/i18n` doit passer. Vérifier les deux pages dans le navigateur (`pnpm dev`, puis http://localhost:5173/ et /vie/) : aucune erreur dans la console, une partie qui tourne jusqu'au bout.
 
 ### Le labo (`src/lab/`, `index.html`)

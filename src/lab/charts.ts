@@ -4,15 +4,19 @@ import type { SeasonMetrics } from '../sim';
 interface Series {
   title: string;
   explanation: string;
-  lines: { label: string; color: string; value: (m: SeasonMetrics) => number }[];
+  /** Une valeur non finie (NaN) laisse un trou dans la courbe : la grandeur n'a pas de sens à cette saison. */
+  lines: { label: string; color: string; value: (m: SeasonMetrics) => number; dashed?: boolean }[];
   max?: number;
 }
 
 const SERIES: Series[] = [
   {
-    title: 'Part de la récolte versée au grenier',
-    explanation: 'Moyenne sur les adultes. 1 : chacun verse toute sa récolte au pot commun ; 0 : personne ne verse rien.',
-    lines: [{ label: 'part moyenne', color: '#c9822b', value: (m) => m.meanShare }],
+    title: 'Part du surplus portée au grenier',
+    explanation: 'Le surplus est ce qui reste de la prise une fois le foyer nourri. Orange : part moyenne du surplus portée au grenier, chez ceux qui en ont un (1 : tout ; 0 : rien) ; la courbe s’interrompt aux saisons où personne n’a de surplus. Pointillés : le dû en vigueur, fixé par le chef s’il y en a un.',
+    lines: [
+      { label: 'part moyenne', color: '#c9822b', value: (m) => (m.withSurplus > 0 ? m.meanShare : NaN) },
+      { label: 'dû', color: '--muted', value: (m) => m.due, dashed: true },
+    ],
     max: 1,
   },
   {
@@ -25,10 +29,31 @@ const SERIES: Series[] = [
     max: 1,
   },
   {
-    title: 'Étang',
+    title: 'Lac',
     explanation: 'Poissons restants, en part de la capacité. 1 : plein ; 0 : vidé par la pêche.',
-    lines: [{ label: 'stock', color: '#3f7fb5', value: (m) => m.pond }],
+    lines: [{ label: 'stock', color: '#3f7fb5', value: (m) => m.lake }],
     max: 1,
+  },
+  {
+    title: 'Grenier',
+    explanation: 'Poissons gardés au grenier à la fin de chaque saison. Il reçoit ce que chacun y porte, nourrit le chef et secourt ceux à qui il manque de quoi manger ; il ne rend rien d’autre.',
+    lines: [{ label: 'grenier', color: '#c9822b', value: (m) => m.granary }],
+  },
+  {
+    title: 'Secours par saison',
+    explanation: 'Orange : poissons donnés par le grenier à ceux à qui il manquait de quoi manger. Rouge : ce qui leur manquait encore quand le grenier n’a pas suffi.',
+    lines: [
+      { label: 'secours', color: '#c9822b', value: (m) => m.relief },
+      { label: 'non couvert', color: '#a0525f', value: (m) => m.reliefUncovered },
+    ],
+  },
+  {
+    title: 'Faim par saison',
+    explanation: 'Trait foncé : personnes à qui il a manqué de quoi manger après le secours. Rouge : morts de faim.',
+    lines: [
+      { label: 'faim', color: '--fg', value: (m) => m.hungry },
+      { label: 'morts de faim', color: '#a0525f', value: (m) => m.starved },
+    ],
   },
   {
     title: 'Inégalités (indice de Gini)',
@@ -49,10 +74,10 @@ const SERIES: Series[] = [
   },
   {
     title: 'Sanctions par saison',
-    explanation: 'Violet : sanctions pour le grenier. Bleu : sanctions contre la surpêche. Zéro si elles sont interdites.',
+    explanation: 'Violet : sanctions contre ceux qui portent au grenier moins que le dû. Bleu : sanctions contre la surpêche. Zéro si elles sont interdites.',
     lines: [
-      { label: 'grenier', color: '#8a5fb5', value: (m) => m.sanctions - m.pondSanctions },
-      { label: 'pêche', color: '#3f7fb5', value: (m) => m.pondSanctions },
+      { label: 'grenier', color: '#8a5fb5', value: (m) => m.sanctions - m.lakeSanctions },
+      { label: 'pêche', color: '#3f7fb5', value: (m) => m.lakeSanctions },
     ],
   },
 ];
@@ -133,7 +158,7 @@ function draw(canvas: HTMLCanvasElement, series: Series, history: SeasonMetrics[
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, w, h);
 
-  const max = series.max ?? Math.max(1, ...history.flatMap((m) => series.lines.map((l) => l.value(m))));
+  const max = series.max ?? Math.max(1, ...history.flatMap((m) => series.lines.map((l) => l.value(m))).filter(Number.isFinite));
   const pad = 4;
   const x = (i: number) => pad + (i / Math.max(1, history.length - 1)) * (w - 2 * pad);
   const y = (v: number) => h - pad - (v / max) * (h - 2 * pad);
@@ -148,13 +173,22 @@ function draw(canvas: HTMLCanvasElement, series: Series, history: SeasonMetrics[
   for (const line of series.lines) {
     ctx.strokeStyle = color(line.color);
     ctx.lineWidth = 1.5;
+    ctx.setLineDash(line.dashed ? [4, 3] : []);
     ctx.beginPath();
+    let drawing = false;
     history.forEach((m, i) => {
-      if (i === 0) ctx.moveTo(x(i), y(line.value(m)));
-      else ctx.lineTo(x(i), y(line.value(m)));
+      const v = line.value(m);
+      if (!Number.isFinite(v)) {
+        drawing = false;
+        return;
+      }
+      if (drawing) ctx.lineTo(x(i), y(v));
+      else ctx.moveTo(x(i), y(v));
+      drawing = true;
     });
     ctx.stroke();
   }
+  ctx.setLineDash([]);
 
   const last = history.at(-1);
   ctx.fillStyle = color('--muted');
