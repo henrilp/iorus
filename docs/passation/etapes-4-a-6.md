@@ -85,6 +85,8 @@ Un seul commit sur `pecheurs`, validé par Henri (montrer le diff avant). À la 
 
 ## Étape 5 : la carte et les gestes du jeu (`src/game/`, `jeu/index.html`)
 
+*En cours le 2026-12-11. Le cœur (`src/game/core/`) et les textes sont faits ; les lancers viennent en plus du besoin (décision d'Henri, fiche 0031, « Étape 5 »). La suite, les scènes et l'interface, est décrite dans [etape-5-graphismes.md](etape-5-graphismes.md).*
+
 Plus gros que l'étape 4 ; elle peut prendre plusieurs commits, chacun validé par Henri. Lire [0030](../decisions/0030-une-vie-a-pied.md) (en partie remplacée) et la section « La carte » et « Le joueur » de 0031.
 
 1. **Le cœur** (`src/game/core/`), sans Phaser, testé :
@@ -115,7 +117,7 @@ Plus gros que l'étape 4 ; elle peut prendre plusieurs commits, chacun validé p
 1. **La configuration du jeu et le voisinage ([0029](../decisions/0029-configuration-du-jeu.md)).** Mesuré à l'étape 3 : avec 2 voisins, F5 (sanctions de la surpêche) et le passager clandestin cassent de peu ; avec 0 voisin, l'invasion casse ; aucun nombre de voisins de 0 à 10 ne fait tout tenir. Les trois voies de 0029 restent : garder 2 voisins et le dire ; passer à plus de voisins ; revoir les faits pour un voisinage (accord d'Henri et source vérifiée). À trancher avant l'étape 5 de préférence, puisque le jeu doit dire quels faits il reproduit.
 2. **F5 tient sans marge** avec les valeurs par défaut (0,054 pour 0,05, 5 graines) et casse sous 25 des 115 variations. Ne jamais assouplir le seuil ni changer la fenêtre sans l'accord d'Henri.
 3. **Le seuil des sanctions au grenier** (hypothèse `sanctions-du`, 0,1) est une proposition.
-4. **Les lancers et la modération** (étape 5, ci-dessus).
+4. ~~**Les lancers et la modération**~~ : tranché le 2026-12-11, les lancers viennent en plus du besoin (fiche 0031, « Étape 5 »).
 5. **La fiche 0015** (« le modèle v1 est figé ») garde son statut, alors que 0031 revient sur ce gel : demander à Henri s'il faut écrire « en partie remplacée par 0031 ».
 6. **La fiche sur « pas de morale »** (étape 6).
 7. Reportés par la fiche, hors de ces étapes : l'officier de justice, d'autres règles de partage du grenier, un quota de pêche, les dialogues plus riches, le registre du village chez le chef.

@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_PARAMS, replay } from '../../sim';
-import { buildVillageMap, blocked, doorPoint, housePoint, moveBody, placeAt } from './villageMap';
-import { LIFE_PACING, WalkSession, type LifeSettings } from './walk';
-import { walkPose } from './walkChoreo';
+import { PHASES } from './choreography';
+import {
+  HOUSE_SIZE,
+  blocked,
+  buildVillageMap,
+  cabinPoint,
+  doorPoint,
+  homeAngle,
+  housePoint,
+  moveBody,
+  onIslet,
+  onWater,
+  placeAt,
+} from './villageMap';
+import { LIFE_PACING, WalkSession, dueChoices, type LifeSettings } from './walk';
+import { granaryArrival, walkPose } from './walkChoreo';
 
 const SETTINGS: LifeSettings = {
   seed: 11,
@@ -10,6 +23,8 @@ const SETTINGS: LifeSettings = {
   composition: { mode: 'mix', mean: { disposition: 0.5, influence: 0.7 }, spread: { disposition: 0.2, influence: 0.15 } },
   params: { ...GAME_PARAMS, sanctionsEnabled: true },
 };
+
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Ferme les cartes en prenant toujours le dernier choix proposé (« continuer »). */
 function closeCards(s: WalkSession): void {
@@ -25,50 +40,104 @@ function playSeason(s: WalkSession): void {
   s.tick(LIFE_PACING.seasonMs);
 }
 
-describe('le plan du village à pied', () => {
-  it('les maisons suivent l’anneau du moteur : deux emplacements qui se suivent sont proches', () => {
-    const map = buildVillageMap(30);
+describe('le plan du village de pêcheurs', () => {
+  const map = buildVillageMap(0, 29, 30);
+
+  it('les maisons suivent la rive dans l’ordre du moteur : deux emplacements qui se suivent sont proches', () => {
     for (let h = 1; h < 30; h++) {
-      const d = Math.hypot(housePoint(map, h).x - housePoint(map, h - 1).x, housePoint(map, h).y - housePoint(map, h - 1).y);
-      expect(d).toBeLessThan(200);
+      const d = dist(housePoint(map, h), housePoint(map, h - 1));
+      expect(d).toBeLessThan(90);
+      expect(d).toBeGreaterThan(HOUSE_SIZE.width);
     }
   });
 
-  it('on ne traverse ni le grenier ni les maisons, mais on glisse le long', () => {
-    const map = buildVillageMap(30);
-    expect(blocked(map, map.center)).toBe(true);
+  it('au départ, l’arc couvre environ la moitié du tour, au sud ; ses deux bouts sont loin l’un de l’autre', () => {
+    const span = homeAngle(map, 0) - homeAngle(map, 29);
+    expect(span).toBeGreaterThan(0.85 * Math.PI);
+    expect(span).toBeLessThan(1.05 * Math.PI);
+    expect(housePoint(map, 15).y).toBeGreaterThan(map.center.y);
+    expect(dist(housePoint(map, 0), housePoint(map, 29))).toBeGreaterThan(map.houseRadius);
+  });
+
+  it('l’arc grandit par ses deux bouts sans jamais se refermer sur le déversoir', () => {
+    const grown = buildVillageMap(-40, 75, 30);
+    for (let h = -40; h <= 75; h++) {
+      let d = Math.abs(homeAngle(grown, h) - grown.spillway.angle) % (2 * Math.PI);
+      if (d > Math.PI) d = 2 * Math.PI - d;
+      expect(d).toBeGreaterThan(grown.spillway.halfAngle);
+      if (h > -40) expect(dist(housePoint(grown, h), housePoint(grown, h - 1))).toBeGreaterThan(HOUSE_SIZE.width);
+    }
+    // Tant que l’arc tient, le lac ne change pas de taille : la maison du joueur ne bouge pas.
+    const fewMore = buildVillageMap(-5, 34, 30);
+    expect(fewMore.lakeRadius).toBe(map.lakeRadius);
+    expect(housePoint(fewMore, 12)).toEqual(housePoint(map, 12));
+  });
+
+  it('les maisons et les portes sont à terre, les cabanes sur l’eau, le grenier sur l’îlot', () => {
+    for (let h = 0; h < 30; h++) {
+      expect(onWater(map, housePoint(map, h))).toBe(false);
+      expect(onWater(map, doorPoint(map, h))).toBe(false);
+      expect(onWater(map, cabinPoint(map, h))).toBe(true);
+      expect(dist(doorPoint(map, h), cabinPoint(map, h))).toBeGreaterThan(74);
+    }
+    const g = { x: map.granary.x + map.granary.width / 2, y: map.granary.y + map.granary.height / 2 };
+    expect(onIslet(map, g)).toBe(true);
+    expect(onWater(map, g)).toBe(false);
+  });
+
+  it('on ne traverse ni le grenier ni les maisons ; l’eau ne bloque pas : on la traverse en barque', () => {
+    expect(blocked(map, { x: map.granary.x + 10, y: map.granary.y + 10 })).toBe(true);
     expect(blocked(map, housePoint(map, 3))).toBe(true);
     const door = doorPoint(map, 3);
     expect(blocked(map, door)).toBe(false);
-    const moved = moveBody(map, door, 4, 0);
-    expect(blocked(map, moved)).toBe(false);
+    expect(blocked(map, moveBody(map, door, 4, 0))).toBe(false);
+    expect(blocked(map, map.center)).toBe(false);
+    expect(onWater(map, map.center)).toBe(true);
   });
 
-  it('les lieux des gestes sont reconnus', () => {
-    const map = buildVillageMap(30);
-    expect(placeAt(map, { x: map.center.x, y: map.granary.y - 20 }, 0)).toBe('granary');
-    expect(placeAt(map, { x: map.pond.x - map.pond.rx - 20, y: map.pond.y }, 0)).toBe('pond');
+  it('les lieux des gestes sont reconnus : le grenier, sa cabane, sa porte', () => {
+    expect(placeAt(map, { x: map.islet.x, y: map.islet.y + map.islet.ry - 10 }, 0)).toBe('granary');
+    expect(placeAt(map, cabinPoint(map, 5), 5)).toBe('cabin');
+    expect(placeAt(map, cabinPoint(map, 6), 5)).toBe(null);
     expect(placeAt(map, doorPoint(map, 5), 5)).toBe('home');
   });
+});
 
-  it('les villageois partent de chez eux et y reviennent', () => {
-    const map = buildVillageMap(30);
-    const start = walkPose(map, 4, 17, true, 0);
-    const end = walkPose(map, 4, 17, true, 1);
-    expect(Math.hypot(start.x - end.x, start.y - end.y)).toBeLessThan(1);
-    const field = walkPose(map, 4, 17, true, 0.25);
-    expect(placeAt(map, field, 4)).toBe('field');
+describe('la journée d’un villageois', () => {
+  const map = buildVillageMap(0, 29, 30);
+
+  it('un adulte part de chez lui, pêche depuis sa cabane, va en barque au grenier et revient', () => {
+    const start = walkPose(map, 4, 17, 'adult', 0);
+    const end = walkPose(map, 4, 17, 'adult', 1);
+    expect(dist(start, end)).toBeLessThan(1);
+    const fishing = walkPose(map, 4, 17, 'adult', (PHASES.fishStart + PHASES.fishEnd) / 2);
+    expect(fishing.fishing).toBe(true);
+    expect(placeAt(map, fishing, 4)).toBe('cabin');
+    const arrive = granaryArrival(map, 4);
+    const there = walkPose(map, 4, 17, 'adult', arrive + 0.01);
+    expect(placeAt(map, there, 4)).toBe('granary');
+    expect(walkPose(map, 4, 17, 'adult', arrive - 0.03).afloat).toBe(true);
+  });
+
+  it('chacun arrive au grenier à son tour, dans l’ordre de la rive', () => {
+    for (let h = 1; h < 30; h++) expect(granaryArrival(map, h)).toBeGreaterThan(granaryArrival(map, h - 1));
+    expect(granaryArrival(map, 29) + PHASES.atGranary + 0.1).toBeLessThanOrEqual(PHASES.homeArrive + 1e-9);
+  });
+
+  it('le chef ne pêche pas ; il passe au grenier au moment des repas', () => {
+    for (let t = 0; t <= 1; t += 0.01) expect(walkPose(map, 4, 17, 'chief', t).fishing).toBe(false);
+    expect(placeAt(map, walkPose(map, 4, 17, 'chief', PHASES.chiefGranary + 0.02), 4)).toBe('granary');
   });
 });
 
 describe('une vie à pied', () => {
-  it('commence à 15 ans chez un parent, avec une carte d’ouverture', () => {
+  it('commence à 15 ans chez un parent, avec une carte d’ouverture ; on pêche dès la première saison', () => {
     const s = new WalkSession(SETTINGS);
     expect(s.ageYears).toBe(15);
     expect(s.parentId).not.toBeNull();
     expect(s.cards[0]?.id).toBe('opening');
-    expect(s.sacks).toBe(0);
-    expect(s.canGive()).toBe(false);
+    expect(s.playerAdult).toBe(true);
+    expect(s.canFish()).toBe(true);
   });
 
   it('le temps ne passe pas tant qu’une carte est ouverte', () => {
@@ -77,42 +146,55 @@ describe('une vie à pied', () => {
     expect(s.sim.state.season).toBe(0);
   });
 
-  it('la prévision de la saison est exacte, quoi que décide le joueur', () => {
+  it('la prévision de la saison est exacte, quoi que décide le joueur ; sa prise se lit lancer après lancer', () => {
     const s = new WalkSession(SETTINGS);
-    closeCards(s);
-    // Jusqu'à l'âge adulte.
-    while (!s.playerAdult) playSeason(s);
-    const choices = [0, 3, 10, 6];
-    for (const n of choices) {
+    for (const n of [0, 3, 5, 1, 4, 2, 0, 5]) {
       closeCards(s);
+      if (s.phase !== 'chapter') break;
       const forecast = new Map([...s.sim.state.villagers].map((v) => [v.id, s.forecastOf(v.id)]));
-      s.give(n);
-      s.fish(n % (LIFE_PACING.maxCasts + 1));
+      const expected = s.catchFor(n);
+      s.fish(n);
+      s.give(Math.floor(s.surplusFish / 2));
       s.tick(LIFE_PACING.seasonMs);
+      const me = s.sim.state.villagers.find((v) => v.id === s.playerId);
+      if (me?.last.actor) expect(me.last.caught).toBeCloseTo(expected, 9);
       for (const v of s.sim.state.villagers) {
         const f = forecast.get(v.id);
-        if (!f) continue;
-        expect(v.last.harvest).toBeCloseTo(f.harvest, 10);
-        if (v.id !== s.playerId) expect(v.last.share).toBeCloseTo(f.share, 10);
+        if (!f || v.id === s.playerId) continue;
+        expect(v.last.caught).toBeCloseTo(f.caught, 9);
+        expect(v.last.share).toBeCloseTo(f.share, 9);
+        expect(v.last.deposited).toBeCloseTo(f.deposited, 9);
       }
     }
   });
 
-  it('les sacs portés au grenier fixent la part versée, qui devient la ligne de conduite', () => {
+  it('plus de lancers, plus de prise ; sans lancer en plus, on pêche à peu près ce que mange son foyer', () => {
     const s = new WalkSession(SETTINGS);
     closeCards(s);
-    while (!s.playerAdult) playSeason(s);
+    for (let n = 1; n <= LIFE_PACING.maxCasts; n++) expect(s.catchFor(n)).toBeGreaterThan(s.catchFor(n - 1));
+    const f = s.forecastOf(s.playerId)!;
+    const noise = f.caught / s.catchAt(f.restraint);
+    expect(noise).toBeCloseTo(1, 9);
+    expect(s.catchFor(0)).toBeGreaterThan(0.5 * s.need);
+    expect(s.catchFor(0)).toBeLessThan(1.5 * s.need);
+  });
+
+  it('les lancers fixent la modération, les poissons portés la part du surplus : la ligne de conduite suit', () => {
+    const s = new WalkSession(SETTINGS);
     closeCards(s);
-    const sacks = s.sacks;
-    expect(sacks).toBeGreaterThan(0);
-    s.give(Math.round(sacks / 2));
+    s.fish(4);
+    expect(s.canFish()).toBe(false);
+    expect(s.conduct?.restraint).toBeCloseTo(1 - 4 / LIFE_PACING.maxCasts, 10);
+    const surplus = s.surplusFish;
+    expect(surplus).toBeGreaterThan(0);
+    s.give(Math.round(surplus / 2));
     expect(s.canGive()).toBe(false);
-    s.fish(1);
     s.tick(LIFE_PACING.seasonMs);
     const me = s.player!;
-    expect(me.last.share).toBeCloseTo(Math.round(sacks / 2) / sacks, 10);
-    expect(me.last.effort).toBeCloseTo(1 / LIFE_PACING.maxCasts, 10);
-    expect(s.conduct?.share).toBeCloseTo(Math.round(sacks / 2) / sacks, 10);
+    expect(me.last.restraint).toBeCloseTo(1 - 4 / LIFE_PACING.maxCasts, 10);
+    expect(me.last.share).toBeCloseTo(Math.round(surplus / 2) / surplus, 10);
+    expect(s.conduct?.share).toBeCloseTo(Math.round(surplus / 2) / surplus, 10);
+    expect(s.summary?.lines.some((l) => l.key === 'life.summary.fished')).toBe(true);
   });
 
   it('dormir termine la saison', () => {
@@ -127,7 +209,7 @@ describe('une vie à pied', () => {
     const s = new WalkSession(SETTINGS);
     let guard = 0;
     while (s.phase === 'chapter' && guard++ < 20) playSeason(s);
-    expect(s.player!.ageSeasons).toBe((SETTINGS.params.adultAge ?? 16) * 4 + 4);
+    expect(s.player!.ageSeasons).toBe((s.p.adultAge + 1) * 4);
     expect(s.phase).toBe('between');
     guard = 0;
     while (s.phase === 'between' && guard++ < 50) closeCards(s);
@@ -158,12 +240,41 @@ describe('une vie à pied', () => {
     let guard = 0;
     while (s.phase === 'chapter' && guard++ < 20) {
       closeCards(s);
-      s.give(2);
       s.fish(3);
+      s.give(2);
       s.tick(LIFE_PACING.seasonMs);
     }
     const again = replay(s.config, s.sim.state.journal, s.sim.state.season);
     expect(again.state).toEqual(s.sim.state);
+  });
+
+  it('le joueur chef fixe le dû puis les sanctions, et ne pêche pas pendant son mandat', () => {
+    expect(dueChoices(0.6)).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
+    for (let seed = 1; seed <= 80; seed++) {
+      const s = new WalkSession({ ...SETTINGS, seed });
+      let guard = 0;
+      while (s.phase !== 'over' && guard++ < 600 && s.cards[0]?.id !== 'chief') {
+        if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.find((c) => c.id === 'epilogue' || c.id === 'keep' || c.id === 'later') ?? s.cards[0]!.choices.at(-1));
+        else s.tick(LIFE_PACING.seasonMs);
+      }
+      const card = s.cards[0];
+      if (card?.id !== 'chief') continue;
+      expect(card.choices).toHaveLength(7);
+      s.resolve(card.choices.at(-1));
+      expect(s.sim.state.due).toBe(0.6);
+      expect(s.cards[0]?.id).toBe('chiefRules');
+      s.resolve(s.cards[0]!.choices.find((c) => c.id === 'lake'));
+      expect(s.p.sanctionsEnabled).toBe(false);
+      expect(s.p.lakeSanctionsEnabled).toBe(true);
+      expect(s.sim.state.due).toBe(0.6);
+      expect(s.playerIsChief).toBe(true);
+      expect(s.canFish()).toBe(false);
+      expect(s.canGive()).toBe(false);
+      s.sim.step();
+      expect(s.player!.last.actor).toBe(false);
+      return;
+    }
+    throw new Error('aucune graine où le joueur devient chef');
   });
 
   it('une vie va jusqu’à la mort et à la chronique de l’après', () => {

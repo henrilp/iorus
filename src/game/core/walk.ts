@@ -1,12 +1,21 @@
 /**
- * Une vie jouée à pied (fiches 0020, 0022 et 0030) : le moteur, le temps d'un chapitre, les gestes du joueur
+ * Une vie jouée à pied (fiches 0020, 0022, 0030 et 0031) : le moteur, le temps d'un chapitre, les gestes du joueur
  * et ce que les villageois lui disent.
  *
  * Pendant un chapitre, une saison se joue à la vitesse de la marche. Au début de chaque saison, on sait déjà ce que
- * chacun va récolter et verser : on rejoue la partie sur une copie (`replay`) et on calcule la saison d'avance.
- * Ni la récolte du joueur ni ce que font les autres villageois avant les sanctions ne dépendent de ce que le
- * joueur décide pendant la saison ; la prévision est donc exacte (testé). Le hasard du moteur n'est jamais touché.
- * À la fin de la saison, le moteur calcule la vraie saison avec la ligne de conduite du joueur.
+ * chacun va pêcher et porter au grenier : on rejoue la partie sur une copie (`replay`) et on calcule la saison
+ * d'avance. Le nombre et l'ordre des tirages du moteur ne dépendent pas de ce que décide le joueur ; la prévision est
+ * donc exacte (testé), et la prise du joueur se lit lancer après lancer. Une seule exception, rare : quand le lac est
+ * presque vide, le moteur réduit la prise de tous pour ne pas pêcher plus qu'il n'y a de poissons, et la prise des
+ * autres dépend alors de celle du joueur. Le hasard du moteur n'est jamais touché. À la fin de la saison, le moteur
+ * calcule la vraie saison avec la ligne de conduite du joueur.
+ *
+ * Les deux gestes (fiche 0031) :
+ * - à sa cabane, le joueur pêche d'abord ce que mange son foyer, puis lance sa ligne de 0 à `maxCasts` fois en plus :
+ *   sa modération vaut 1 − lancers ÷ `maxCasts` (le moteur pêche toujours le besoin d'abord) ;
+ * - au grenier, il voit sa prise, ce que mange son foyer et ce qui reste, et choisit combien de poissons il porte ;
+ *   sa part du surplus vaut poissons portés ÷ poissons de surplus. Le dû est affiché à côté.
+ * Chaque geste fixe sa ligne de conduite jusqu'au prochain changement. Le chef ne pêche ni ne verse.
  *
  * Entre deux chapitres, le temps file ; seuls les moments graves l'arrêtent, par une carte.
  *
@@ -19,28 +28,34 @@ import {
   mean,
   replay,
   type Composition,
-  type LastActions,
   type PlayerConduct,
+  type SeasonMetrics,
   type SimConfig,
   type SimParams,
   type Villager,
 } from '../../sim';
 import { villagerName } from '../../vie/names';
 import { buildVillageMap, type VillageMap } from './villageMap';
-import { hasGiven } from './walkChoreo';
+import { hasFished, hasGiven, type Role } from './walkChoreo';
 
 /**
  * Le rythme d'une vie jouée. Ces nombres ne touchent pas le moteur, mais ils décident quand le joueur peut agir
  * et changer d'avis : ils sont affichés dans le jeu (« Le rythme de la vie »).
  */
 export const LIFE_PACING = {
-  /** Durée d'une saison jouée à pied, en millisecondes. */
-  seasonMs: 75_000,
+  /**
+   * Durée d'une saison jouée à pied, en millisecondes. Provisoire : on pêche chez soi et il ne reste qu'un trajet,
+   * en barque, vers le grenier (fiche 0031). À remesurer en jouant.
+   */
+  seasonMs: 60_000,
   /** Âges de début des chapitres. Le premier dure jusqu'à la fin de la première année adulte. */
   chapterAges: [15, 25, 35, 45, 55],
   /** Durée d'un chapitre adulte, en années. */
   chapterYears: 1,
-  /** Nombre de lancers possibles à l'étang : 5 lancers = pêcher le maximum, 0 = ne pas pêcher. */
+  /**
+   * Lancers possibles en plus de ce que mange le foyer : 0 = ne pêcher que le besoin du foyer (modération 1),
+   * `maxCasts` = pêcher autant qu'on peut (modération 0).
+   */
   maxCasts: 5,
   /** Délai minimal, en saisons, avant qu'une même carte revienne. */
   cooldown: 8,
@@ -87,11 +102,19 @@ export interface Talk {
 export interface SeasonSummary {
   season: number;
   ageYears: number;
-  adult: boolean;
-  harvest: number;
-  contributed: number;
-  received: number;
+  /** Vrai s'il a pêché et déposé (adulte et pas chef). */
+  actor: boolean;
+  chief: boolean;
   caught: number;
+  /** Ce que mange son foyer en une saison. */
+  need: number;
+  surplus: number;
+  deposited: number;
+  /** Le dû, en poissons : la part due de son surplus. */
+  dueFish: number;
+  relief: number;
+  chiefTake: number;
+  hungry: boolean;
   fines: number;
   wealth: number;
   lines: Line[];
@@ -106,12 +129,40 @@ export interface LifeSettings {
   params: Partial<SimParams>;
 }
 
-type Forecast = Pick<LastActions, 'harvest' | 'share' | 'contributed' | 'effort'>;
+/** Ce qu'un adulte fera cette saison, d'après la prévision. */
+export interface Forecast {
+  /** Faux pour le chef, qui ne pêche ni ne verse. */
+  actor: boolean;
+  caught: number;
+  /** Ce que mange son foyer cette saison. */
+  need: number;
+  surplus: number;
+  share: number;
+  deposited: number;
+  restraint: number;
+}
 
 const SEASONS: TextKey[] = ['life.season.0', 'life.season.1', 'life.season.2', 'life.season.3'];
 
 /** Arrondi pour les répliques : un chiffre après la virgule au plus. */
 const r1 = (x: number) => Math.round(x * 10) / 10;
+const pct = (x: number) => Math.round(x * 100);
+
+/**
+ * Part moyenne du surplus portée au grenier sur quelques saisons, pondérée par le nombre de ceux qui avaient un surplus ;
+ * null si personne n'en avait (la moyenne du moteur vaut alors 0, ce qui se lirait « personne ne donne rien »).
+ */
+export function shareOver(seasons: readonly SeasonMetrics[]): number | null {
+  const weights = seasons.map((m) => m.withSurplus * m.adults);
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total < 1) return null;
+  return seasons.reduce((a, m, i) => a + m.meanShare * (weights[i] ?? 0), 0) / total;
+}
+
+/** Les dûs qu'un chef peut fixer : de 0 au maximum, par dixièmes. */
+export function dueChoices(max: number): number[] {
+  return Array.from({ length: Math.floor(max * 10 + 1e-9) + 1 }, (_, i) => i / 10);
+}
 
 export class WalkSession {
   readonly sim: Simulation;
@@ -128,15 +179,25 @@ export class WalkSession {
   readonly cards: Card[] = [];
   /** Bilan de la dernière saison calculée, pour le joueur. */
   summary: SeasonSummary | null = null;
-  /** Niveau de l'étang avant et après la dernière saison (fraction de la capacité), pour l'animation. */
-  pondBefore = 1;
-  pondNow = 1;
+  /** Niveau du lac (fraction de la capacité) et poissons au grenier, avant et après la dernière saison, pour l'animation. */
+  lakeBefore = 1;
+  lakeNow = 1;
+  granaryBefore = 0;
+  granaryNow = 0;
+  /** Ce que la dernière saison a fait au grenier : dépôts, puis secours et part du chef. */
+  lastSeason: SeasonMetrics | null = null;
 
-  /** Ce que chacun récoltera et versera cette saison (prévision exacte, voir plus haut). */
+  /** Ce que chacun pêchera et portera au grenier cette saison (prévision exacte, voir plus haut). */
   private forecast = new Map<number, Forecast>();
-  /** Sacs que le joueur a versés cette saison (null : pas encore passé au grenier). */
+  /**
+   * La prise du joueur cette saison est proportionnelle à son effort : `perUnit` est la prise pour un effort de 1,
+   * `needEffort` l'effort qu'il faut pour pêcher ce que mange son foyer (voir `computeForecast`).
+   */
+  private perUnit = 0;
+  private needEffort = 1;
+  /** Poissons que le joueur a portés au grenier cette saison (null : pas encore passé au grenier). */
   given: number | null = null;
-  /** Lancers du joueur cette saison (null : pas encore passé à l'étang). */
+  /** Lancers du joueur en plus du besoin cette saison (null : pas encore pêché). */
   casts: number | null = null;
   /** Villageois que le joueur veut sanctionner cette saison. */
   readonly wantsToSanction = new Set<number>();
@@ -146,10 +207,11 @@ export class WalkSession {
   private childAskedChapter = -1;
   private readonly knownChildren = new Set<number>();
   private decade: Line[] = [];
-  /** Parts versées par les voisins au chapitre précédent, pour dire ce qui a changé. */
+  /** Dernière part du surplus portée au grenier par chacun, aux saisons où il avait un surplus. */
+  private readonly lastShare = new Map<number, number>();
+  /** Parts des voisins au chapitre précédent, pour dire ce qui a changé. */
   private previousShares = new Map<number, number>();
   private previousAge = 0;
-  private metParent = false;
   private deathAge = 0;
   private deathWealth = 0;
   private starved = false;
@@ -161,8 +223,9 @@ export class WalkSession {
     this.sim = new Simulation(this.config);
     this.playerId = this.sim.state.controlledId!;
     this.parentId = this.player?.parentId ?? null;
-    this.map = buildVillageMap(this.houseCount());
-    this.pondBefore = this.pondNow = this.pondLevel();
+    this.map = this.buildMap();
+    this.lakeBefore = this.lakeNow = this.lakeLevel();
+    this.granaryBefore = this.granaryNow = this.sim.state.granary;
     this.computeForecast();
     this.cards.push(this.openingCard());
   }
@@ -190,9 +253,13 @@ export class WalkSession {
     return v ? Math.floor(v.ageSeasons / this.p.seasonsPerYear) : this.deathAge;
   }
 
-  /** Saison de l'année qui se joue (0 = printemps). */
+  /** Saison de l'année qui se joue (0 = printemps ; la dernière est l'hiver, où le lac gèle à l'écran). */
   get seasonOfYear(): number {
     return this.sim.state.season % this.p.seasonsPerYear;
+  }
+
+  get winter(): boolean {
+    return this.seasonOfYear === this.p.seasonsPerYear - 1;
   }
 
   get seasonName(): Line {
@@ -204,13 +271,56 @@ export class WalkSession {
     return !!v && isAdult(v, this.p);
   }
 
-  /** Sacs récoltés par le joueur cette saison (0 s'il est encore enfant). */
-  get sacks(): number {
-    const f = this.forecast.get(this.playerId);
-    return f ? Math.round(f.harvest) : 0;
+  /** Vrai si le joueur est le chef en place : il ne pêche ni ne verse. */
+  get playerIsChief(): boolean {
+    return !!this.player && this.sim.state.chief?.id === this.playerId;
   }
 
-  /** Ce qu'un villageois récolte et verse cette saison, d'après la prévision. */
+  /** Le dû en vigueur : part du surplus que chacun est censé porter au grenier. */
+  get due(): number {
+    return this.sim.state.due;
+  }
+
+  /** Ce que mange le foyer du joueur cette saison. */
+  get need(): number {
+    const v = this.player;
+    return v ? this.sim.need(v) : 0;
+  }
+
+  /** La prise du joueur cette saison pour une modération donnée : le besoin d'abord, puis (1 − modération) du reste. */
+  catchAt(restraint: number): number {
+    const r = Math.max(0, Math.min(1, restraint));
+    return this.perUnit * (this.needEffort + (1 - r) * (1 - this.needEffort));
+  }
+
+  /** La prise du joueur s'il lance sa ligne n fois en plus de ce que mange son foyer. */
+  catchFor(n: number): number {
+    const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));
+    return this.catchAt(1 - k / LIFE_PACING.maxCasts);
+  }
+
+  /**
+   * La prise du joueur cette saison : celle de ses lancers s'il a pêché, sinon celle de sa ligne de conduite
+   * (« comme mes voisins » suit sa croyance, qui ne change pas pendant la saison : la prévision la donne).
+   */
+  get expectedCatch(): number {
+    if (this.casts !== null) return this.catchFor(this.casts);
+    const r = this.conduct?.restraint;
+    if (typeof r === 'number' && this.forecast.get(this.playerId)?.actor) return this.catchAt(r);
+    return this.forecast.get(this.playerId)?.caught ?? 0;
+  }
+
+  /** Ce qui lui reste une fois son foyer nourri, en poissons entiers : ce qu'il peut porter au grenier. */
+  get surplusFish(): number {
+    return Math.max(0, Math.round(this.expectedCatch - this.need));
+  }
+
+  /** Le dû, en poissons, sur son surplus de la saison. */
+  get dueFish(): number {
+    return this.due * Math.max(0, this.expectedCatch - this.need);
+  }
+
+  /** Ce qu'un villageois pêche et porte au grenier cette saison, d'après la prévision. */
   forecastOf(id: number): Forecast | undefined {
     return this.forecast.get(id);
   }
@@ -221,6 +331,12 @@ export class WalkSession {
 
   adults(): Villager[] {
     return this.sim.state.villagers.filter((v) => isAdult(v, this.p));
+  }
+
+  /** Ce que fait un villageois cette saison à l'écran : pêcher et déposer, passer au grenier en chef, ou jouer. */
+  roleOf(v: Villager): Role {
+    if (!isAdult(v, this.p)) return 'child';
+    return this.sim.state.chief?.id === v.id ? 'chief' : 'adult';
   }
 
   /** Les voisins que le joueur observe (ceux qui forment sa croyance quand le voisinage du moteur est actif). */
@@ -239,6 +355,16 @@ export class WalkSession {
 
   homeOf(id: number): number {
     return this.byId(id)?.home ?? 0;
+  }
+
+  /** Poissons dans le grenier en ce moment, et niveau du lac (fraction de la capacité). */
+  get granaryFish(): number {
+    return this.sim.state.granary;
+  }
+
+  lakeLevel(): number {
+    const s = this.sim.state;
+    return s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
   }
 
   relation(v: Villager): Line | null {
@@ -283,29 +409,32 @@ export class WalkSession {
 
   // --- Gestes et décisions ---
 
-  canGive(): boolean {
-    return this.phase === 'chapter' && this.given === null && this.sacks > 0;
-  }
-
-  /** Porter n sacs au grenier : fixe la part versée, qui devient la ligne de conduite. */
-  give(n: number): void {
-    if (!this.canGive()) return;
-    const sacks = this.sacks;
-    const k = Math.max(0, Math.min(sacks, Math.round(n)));
-    this.given = k;
-    this.setConduct({ share: k / sacks });
-  }
-
   canFish(): boolean {
-    return this.phase === 'chapter' && this.casts === null && this.playerAdult;
+    return this.phase === 'chapter' && this.casts === null && this.given === null && this.playerAdult && !this.playerIsChief;
   }
 
-  /** Lancer sa ligne n fois : fixe l'effort de pêche (n / maxCasts), qui devient la ligne de conduite. */
+  /**
+   * Lancer sa ligne n fois en plus de ce que mange son foyer : fixe la modération (1 − n ÷ maxCasts), qui devient
+   * la ligne de conduite. Le moteur pêche le besoin du foyer d'abord, quoi qu'il arrive.
+   */
   fish(n: number): void {
     if (!this.canFish()) return;
     const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));
     this.casts = k;
     this.setConduct({ restraint: 1 - k / LIFE_PACING.maxCasts });
+  }
+
+  canGive(): boolean {
+    return this.phase === 'chapter' && this.given === null && this.playerAdult && !this.playerIsChief && this.surplusFish > 0;
+  }
+
+  /** Porter n poissons au grenier : fixe la part du surplus (n ÷ surplus), qui devient la ligne de conduite. */
+  give(n: number): void {
+    if (!this.canGive()) return;
+    const max = this.surplusFish;
+    const k = Math.max(0, Math.min(max, Math.round(n)));
+    this.given = k;
+    this.setConduct({ share: k / max });
   }
 
   setConduct(change: Partial<PlayerConduct>): void {
@@ -314,8 +443,9 @@ export class WalkSession {
     this.sim.act({ kind: 'conduct', conduct: { ...current, ...change } });
   }
 
-  setRules(granary: boolean, pond: boolean): void {
-    this.sim.act({ kind: 'rules', granary, pond });
+  /** Le joueur chef : les sanctions autorisées et le dû. */
+  setRules(granary: boolean, lake: boolean, due: number): void {
+    this.sim.act({ kind: 'rules', granary, lake, due });
   }
 
   // --- Ce que disent les villageois ---
@@ -330,11 +460,6 @@ export class WalkSession {
     const p = this.p;
     const f = this.forecast.get(v.id);
 
-    if (v.id === this.parentId && !this.metParent && this.player && !this.playerAdult) {
-      this.metParent = true;
-      lines.push({ key: 'life.talk.parentIntro1' }, { key: 'life.talk.parentIntro2' });
-    }
-
     if (!isAdult(v, p)) {
       const parent = this.byId(v.parentId);
       lines.push(parent ? { key: 'life.talk.child', vars: { name, parent: villagerName(parent.id) } } : { key: 'life.talk.orphan', vars: { name } });
@@ -342,45 +467,54 @@ export class WalkSession {
       return { id, name, relation: this.relation(v), lines, actions };
     }
 
-    if (f && f.harvest > 0) {
-      const h = Math.round(f.harvest);
-      const g = Math.round(f.contributed);
-      lines.push({ key: hasGiven(v.id, t) ? 'life.talk.gave' : 'life.talk.willGive', vars: { harvest: h, given: g } });
+    const isChief = this.sim.state.chief?.id === v.id;
+    if (isChief) {
+      lines.push({ key: 'life.talk.chief', vars: { due: pct(this.due) } });
+      lines.push({ key: rulesKey(p.sanctionsEnabled, p.lakeSanctionsEnabled, 'life.talk.chiefRules') });
+    } else if (f?.actor && hasFished(v.id, t)) {
+      const vars = { caught: Math.round(f.caught), need: f.need, surplus: Math.round(f.surplus), given: Math.round(f.deposited) };
+      if (f.surplus < 0.5) lines.push({ key: 'life.talk.noSurplus', vars });
+      else lines.push({ key: hasGiven(this.map, v.home, t) ? 'life.talk.gave' : 'life.talk.willGive', vars });
+    } else if (f?.actor) {
+      lines.push({ key: 'life.talk.goingFishing' });
     }
-    if (v.last.harvest > 0) lines.push({ key: 'life.talk.caughtLast', vars: { caught: r1(v.last.caught) } });
+    if (v.last.relief > 0) lines.push({ key: 'life.talk.relief', vars: { relief: r1(v.last.relief) } });
     lines.push({ key: 'life.talk.wealth', vars: { wealth: Math.round(v.wealth) } });
     if (v.hungerSeasons > 0) lines.push({ key: 'life.talk.hungry', vars: { n: v.hungerSeasons } });
-    const fines = v.last.sanctionsReceived + v.last.pondSanctionsReceived;
+    const fines = v.last.sanctionsReceived + v.last.lakeSanctionsReceived;
     if (fines > 0) lines.push({ key: 'life.talk.fined', vars: { lost: fines * p.sanctionFine } });
-    if (this.sim.state.chief?.id === v.id) lines.push({ key: rulesKey(p.sanctionsEnabled, p.pondSanctionsEnabled, 'life.talk.chief') });
 
     // Le voisinage : qui voit qui, dit par les villageois.
     const k = p.observedNeighbors;
     if (k > 0 && this.player) {
-      const theySee = this.sim.neighbors(v.id, k).filter((n) => n.id !== v.id);
-      const seesPlayer = theySee.some((n) => n.id === this.playerId);
-      const me = this.player;
-      if (seesPlayer && isAdult(me, p) && me.last.harvest > 0) {
-        lines.push({ key: 'life.talk.seesYou', vars: { given: Math.round(me.last.contributed), harvest: Math.round(me.last.harvest) } });
+      const seesPlayer = this.sim.neighbors(v.id, k).some((n) => n.id === this.playerId);
+      const me = this.player.last;
+      if (seesPlayer && me.actor && me.surplus > 0) {
+        lines.push({ key: 'life.talk.seesYou', vars: { given: r1(me.deposited), surplus: r1(me.surplus) } });
+      } else if (seesPlayer && me.actor) {
+        lines.push({ key: 'life.talk.seesYouNoSurplus', vars: { caught: r1(me.caught) } });
       } else if (seesPlayer) {
-        lines.push({ key: 'life.talk.seesYouYoung' });
+        lines.push({ key: 'life.talk.seesYouIdle' });
       }
       if (this.observed().some((n) => n.id === v.id)) lines.push({ key: 'life.talk.youSee', vars: { name } });
     }
 
-    // Sanctionner, au cas par cas, face au villageois (fiche 0022) : seulement si le village l'autorise.
-    if (this.phase === 'chapter' && this.playerAdult && f && !this.wantsToSanction.has(v.id)) {
-      const others = [...this.forecast.entries()].filter(([oid, o]) => oid !== this.playerId && o.harvest > 0);
-      const avgShare = mean(others.map(([, o]) => o.share));
-      if (p.sanctionsEnabled && f.share < avgShare - p.sanctionGap) {
+    // Sanctionner, au cas par cas, face au villageois (fiche 0022) : seulement si le village l'autorise, et aux
+    // conditions du moteur (au grenier, un surplus porté nettement sous le dû ; au lac, une modération nettement
+    // sous la moyenne). Le joueur chef peut sanctionner comme tout adulte.
+    if (this.phase === 'chapter' && this.playerAdult && f?.actor && !this.wantsToSanction.has(v.id)) {
+      const others = [...this.forecast.entries()].filter(([oid, o]) => oid !== this.playerId && o.actor);
+      const avgRestraint = mean(others.map(([, o]) => o.restraint));
+      const offer = (domain: 'granary' | 'lake') =>
         actions.push({
-          label: { key: 'life.talk.sanction', vars: { name } },
-          help: { key: 'life.talk.sanctionHelp', vars: { cost: p.sanctionCost, fine: p.sanctionFine } },
+          label: { key: domain === 'granary' ? 'life.talk.sanctionGranary' : 'life.talk.sanctionLake', vars: { name } },
+          help: { key: domain === 'granary' ? 'life.talk.sanctionGranaryHelp' : 'life.talk.sanctionLakeHelp', vars: { name, cost: p.sanctionCost, fine: p.sanctionFine, due: pct(this.due) } },
           run: () => {
-            if (this.sim.act({ kind: 'sanction', targetId: v.id, domain: 'granary' })) this.wantsToSanction.add(v.id);
+            if (this.sim.act({ kind: 'sanction', targetId: v.id, domain })) this.wantsToSanction.add(v.id);
           },
         });
-      }
+      if (p.sanctionsEnabled && f.surplus > 0 && f.share < this.due - p.sanctionGap) offer('granary');
+      if (p.lakeSanctionsEnabled && f.restraint < avgRestraint - p.sanctionGap) offer('lake');
     }
 
     return { id, name, relation: this.relation(v), lines, actions };
@@ -388,25 +522,40 @@ export class WalkSession {
 
   // --- Les étapes d'une vie ---
 
-  private houseCount(): number {
-    return this.sim.state.villagers.reduce((m, v) => Math.max(m, v.home), 0) + 1;
+  private buildMap(): VillageMap {
+    const homes = this.sim.state.villagers.map((v) => v.home);
+    return buildVillageMap(Math.min(0, ...homes), Math.max(this.settings.size - 1, ...homes), this.settings.size);
   }
 
-  private pondLevel(): number {
-    const s = this.sim.state;
-    return s.pondCapacity > 0 ? s.pondStock / s.pondCapacity : 0;
-  }
-
-  /** Rejoue la partie sur une copie et calcule la saison qui commence, pour savoir d'avance ce que chacun récolte. */
+  /**
+   * Rejoue la partie sur une copie et calcule la saison qui commence, pour savoir d'avance ce que chacun pêche et
+   * dépose. La prise du joueur pour chaque nombre de lancers se déduit de la sienne : la prise est proportionnelle
+   * à l'effort (le bruit de la prise et la saison sont les mêmes quel que soit l'effort).
+   */
   private computeForecast(): void {
     this.forecast.clear();
-    if (!this.player) return;
-    const copy = replay(this.config, this.sim.state.journal, this.sim.state.season);
-    const adults = new Set(this.adults().map((v) => v.id));
+    this.perUnit = 0;
+    this.needEffort = 1;
+    const me = this.player;
+    if (!me) return;
+    const s = this.sim.state;
+    const copy = replay(this.config, s.journal, s.season);
+    for (const j of s.journal) if (j.season === s.season) copy.act(j.action);
+    const adults = new Map(this.adults().map((v) => [v.id, this.sim.need(v)]));
+    const density = this.lakeLevel();
     copy.step();
     for (const v of copy.state.villagers) {
-      if (!adults.has(v.id)) continue;
-      this.forecast.set(v.id, { harvest: v.last.harvest, share: v.last.share, contributed: v.last.contributed, effort: v.last.effort });
+      const need = adults.get(v.id);
+      if (need === undefined) continue;
+      const l = v.last;
+      this.forecast.set(v.id, { actor: l.actor, caught: l.caught, need, surplus: l.surplus, share: l.share, deposited: l.deposited, restraint: l.restraint });
+      if (v.id !== this.playerId || !l.actor) continue;
+      const m = copy.state.history.at(-1);
+      const p = this.p;
+      const factor = (m?.winter ? 1 - p.winterSeverity : 1) * (m?.leanYear ? 1 - p.leanYearSeverity : 1);
+      const perEffort = p.maxCatch * density * factor;
+      this.needEffort = perEffort > 0 ? Math.min(1, need / perEffort) : 1;
+      this.perUnit = l.effort > 0 ? l.caught / l.effort : 0;
     }
   }
 
@@ -437,11 +586,16 @@ export class WalkSession {
     const before = new Map(sim.state.villagers.map((v) => [v.id, { age: v.ageSeasons, life: v.lifespanYears }]));
     const me = this.player;
     const wealthBefore = me?.wealth ?? 0;
-    const houses = this.houseCount();
-    this.pondBefore = this.pondLevel();
-    sim.step();
-    this.pondNow = this.pondLevel();
-    if (this.houseCount() !== houses) this.map = buildVillageMap(this.houseCount());
+    const need = this.need;
+    const homes = sim.state.villagers.map((v) => v.home);
+    this.lakeBefore = this.lakeLevel();
+    this.granaryBefore = sim.state.granary;
+    this.lastSeason = sim.step();
+    this.lakeNow = this.lakeLevel();
+    this.granaryNow = sim.state.granary;
+    const now = sim.state.villagers.map((v) => v.home);
+    if (Math.min(...now) < Math.min(...homes) || Math.max(...now) > Math.max(...homes)) this.map = this.buildMap();
+    for (const v of sim.state.villagers) if (v.last.actor && v.last.surplus > 0) this.lastShare.set(v.id, v.last.share);
 
     const lines = this.familyNews(before);
     const v = this.player;
@@ -454,41 +608,56 @@ export class WalkSession {
       return;
     }
     lines.push(...this.villageNews(before));
-    this.summary = this.summarize(v, lines);
+    this.summary = this.summarize(v, need, lines);
     if (this.phase === 'between') this.decade.push(...lines);
     this.graveMoments(v);
   }
 
-  private summarize(v: Villager, news: Line[]): SeasonSummary {
+  private summarize(v: Villager, need: number, news: Line[]): SeasonSummary {
     const l = v.last;
-    const adult = l.harvest > 0;
-    const fines = l.sanctionsReceived + l.pondSanctionsReceived;
+    const m = this.lastSeason;
+    const fines = l.sanctionsReceived + l.lakeSanctionsReceived;
     const lines: Line[] = [];
     const season = SEASONS[(this.sim.state.season - 1) % this.p.seasonsPerYear] ?? 'life.season.0';
-    if (adult) {
-      lines.push({
-        key: 'life.summary.adult',
-        vars: { harvest: r1(l.harvest), given: r1(l.contributed), received: r1(l.received), caught: r1(l.caught) },
-      });
+    const chief = !l.actor && isAdult(v, this.p) && (this.sim.state.chief?.id === v.id || l.chiefTake > 0);
+    const dueFish = this.sim.state.due * l.surplus;
+    if (m?.winter) lines.push({ key: 'life.summary.winter' });
+    if (m?.leanYear) lines.push({ key: 'life.summary.leanYear' });
+    if (l.actor) {
+      lines.push(
+        l.surplus > 0
+          ? { key: 'life.summary.fished', vars: { caught: r1(l.caught), need, surplus: r1(l.surplus), given: r1(l.deposited), due: r1(dueFish) } }
+          : { key: 'life.summary.fishedNoSurplus', vars: { caught: r1(l.caught), need } },
+      );
+      if (l.relief > 0) lines.push({ key: 'life.summary.relief', vars: { relief: r1(l.relief) } });
+    } else if (chief) {
+      lines.push(l.chiefTake > 0 ? { key: 'life.summary.chief', vars: { take: r1(l.chiefTake), need } } : { key: 'life.summary.chiefEmpty', vars: { need } });
     } else {
       const parent = this.byId(this.parentId);
       lines.push(parent ? { key: 'life.summary.child', vars: { parent: villagerName(parent.id) } } : { key: 'life.summary.alone' });
     }
+    if (l.hungry) lines.push({ key: 'life.summary.granaryShort' });
     if (fines > 0) lines.push({ key: 'life.summary.fined', vars: { n: fines, lost: fines * this.p.sanctionFine } });
     if (l.sanctionsGiven > 0) lines.push({ key: 'life.summary.sanctioned', vars: { n: l.sanctionsGiven, cost: l.sanctionsGiven * this.p.sanctionCost } });
     for (const o of this.sim.state.playerSanctions) {
       if (!o.applied) lines.push({ key: 'life.summary.sanctionRefused', vars: { name: villagerName(o.targetId) } });
     }
     if (v.hungerSeasons > 0) lines.push({ key: 'life.summary.hungry', vars: { n: v.hungerSeasons, max: this.p.starvationSeasons } });
+    lines.push({ key: 'life.summary.state', vars: { wealth: r1(v.wealth), granary: Math.round(this.sim.state.granary), lake: pct(this.lakeLevel()) } });
     lines.push(...news);
     return {
       season: this.sim.state.season,
       ageYears: this.ageYears,
-      adult,
-      harvest: l.harvest,
-      contributed: l.contributed,
-      received: l.received,
+      actor: l.actor,
+      chief,
       caught: l.caught,
+      need,
+      surplus: l.surplus,
+      deposited: l.deposited,
+      dueFish,
+      relief: l.relief,
+      chiefTake: l.chiefTake,
+      hungry: l.hungry,
       fines,
       wealth: v.wealth,
       lines: [{ key: season }, ...lines],
@@ -520,21 +689,24 @@ export class WalkSession {
     return out;
   }
 
-  /** Sécheresses, nouveaux venus, chefs. */
+  /** Mauvaises années, nouveaux venus, chefs. */
   private villageNews(before: Map<number, unknown>): Line[] {
     const out: Line[] = [];
     const s = this.sim.state;
     const history = s.history;
     const age = this.ageYears;
-    if (history.at(-1)?.drought && !history.at(-2)?.drought) out.push({ key: 'life.news.drought', vars: { you: age } });
+    if (history.at(-1)?.leanYear && !history.at(-2)?.leanYear) out.push({ key: 'life.news.leanYear', vars: { you: age } });
     if (history.at(-1)?.arrivals) {
       const names = s.villagers.filter((v) => !before.has(v.id) && v.parentId === null).map((v) => villagerName(v.id));
       if (names.length > 0) out.push({ key: 'life.news.arrivals', vars: { n: names.length, names: names.join(', '), you: age } });
     }
     const e = s.chiefEvent;
     if (e && e.chiefId !== this.playerId) {
-      out.push({ key: `life.news.chief.${e.path}` as TextKey, vars: { name: villagerName(e.chiefId), k: this.p.chiefCandidates, you: age } });
-      if (e.rules) out.push({ key: rulesKey(e.rules.granary, e.rules.pond, 'life.rules') });
+      out.push({ key: `life.news.chief.${e.path}` as TextKey, vars: { name: villagerName(e.chiefId), k: this.p.chiefCandidates, you: age, years: this.p.chiefTermYears } });
+      if (e.rules) {
+        out.push({ key: 'life.rules.due', vars: { due: pct(e.rules.due) } });
+        out.push({ key: rulesKey(e.rules.granary, e.rules.lake, 'life.rules') });
+      }
     }
     return out;
   }
@@ -558,13 +730,13 @@ export class WalkSession {
       { id: 'keep', label: { key: 'life.card.keep' } },
     ];
 
-    if ((l.sanctionsReceived > 0 || l.pondSanctionsReceived > 0) && this.cooled('sanctioned')) {
-      const adults = this.adults();
-      const pond = l.sanctionsReceived === 0;
-      const lines: Line[] = pond
-        ? [{ key: 'life.card.sanctionedPond', vars: { effort: r1(l.effort), avg: r1(mean(adults.map((a) => a.last.effort))) } }]
-        : [{ key: 'life.card.sanctionedGranary', vars: { given: r1(l.contributed), harvest: r1(l.harvest), avg: Math.round(mean(adults.map((a) => a.last.share)) * 10) } }];
-      lines.push({ key: 'life.card.sanctionedCost', vars: { lost: (l.sanctionsReceived + l.pondSanctionsReceived) * p.sanctionFine, cost: p.sanctionCost } });
+    if ((l.sanctionsReceived > 0 || l.lakeSanctionsReceived > 0) && this.cooled('sanctioned')) {
+      const lake = l.sanctionsReceived === 0;
+      const actors = this.sim.state.villagers.filter((a) => a.last.actor);
+      const lines: Line[] = lake
+        ? [{ key: 'life.card.sanctionedLake', vars: { mine: pct(l.restraint), avg: pct(mean(actors.map((a) => a.last.restraint))) } }]
+        : [{ key: 'life.card.sanctionedGranary', vars: { share: pct(l.share), due: pct(this.due) } }];
+      lines.push({ key: 'life.card.sanctionedCost', vars: { lost: (l.sanctionsReceived + l.lakeSanctionsReceived) * p.sanctionFine, cost: p.sanctionCost } });
       this.push({ id: 'sanctioned', title: { key: 'life.card.sanctionedTitle' }, speaker: l.punishedBy[0], lines, choices: changeOrKeep });
     }
 
@@ -572,15 +744,16 @@ export class WalkSession {
       this.push({
         id: 'hunger',
         title: { key: 'life.card.hungerTitle' },
-        lines: [{ key: 'life.card.hunger', vars: { n: v.hungerSeasons, max: p.starvationSeasons, need: p.consumption } }],
-        choices: changeOrKeep,
+        lines: [{ key: 'life.card.hunger', vars: { n: v.hungerSeasons, max: p.starvationSeasons, need: this.sim.need(v), granary: Math.round(this.sim.state.granary) } }],
+        choices: this.playerIsChief ? [{ id: 'keep', label: { key: 'life.card.keep' } }] : changeOrKeep,
       });
     }
 
+    // Plus de condition de réserve pour avoir un enfant (fiche 0031) : on demande une fois par chapitre en âge fertile.
     const age = v.ageSeasons / p.seasonsPerYear;
     const fertile = age >= p.fertileAgeMin && age <= p.fertileAgeMax;
     const askAgain = this.childAnswer === null || (this.childAnswer === 'later' && this.childAskedChapter !== this.chapter);
-    if (fertile && v.wealth >= p.birthWealthThreshold && askAgain) {
+    if (fertile && askAgain) {
       this.childAskedChapter = this.chapter;
       const answer = (a: 'yes' | 'later' | 'never') => () => {
         this.childAnswer = a;
@@ -589,7 +762,10 @@ export class WalkSession {
       this.push({
         id: 'child',
         title: { key: 'life.card.childTitle' },
-        lines: [{ key: 'life.card.child', vars: { wealth: Math.round(v.wealth), endowment: p.birthEndowment, upkeep: p.childConsumption, adult: p.adultAge } }],
+        lines: [
+          { key: 'life.card.child', vars: { upkeep: p.childConsumption, adult: p.adultAge } },
+          { key: 'life.card.childOdds', vars: { odds: Math.round(1 / Math.max(p.birthProbability, 1e-9)), max: p.fertileAgeMax } },
+        ],
         choices: [
           { id: 'yes', label: { key: 'life.card.childYes' }, run: answer('yes') },
           { id: 'later', label: { key: 'life.card.childLater' }, run: answer('later') },
@@ -598,18 +774,33 @@ export class WalkSession {
       });
     }
 
+    // Le village choisit le joueur : deux cartes à la suite, le dû puis les sanctions.
     const e = this.sim.state.chiefEvent;
     if (e && e.chiefId === this.playerId) {
-      const set = (g: boolean, pd: boolean) => () => this.setRules(g, pd);
       this.push({
         id: 'chief',
         title: { key: 'life.card.chiefTitle' },
-        lines: [{ key: `life.card.chief.${e.path}` as TextKey, vars: { k: p.chiefCandidates, years: p.chiefTermYears } }, { key: 'life.card.chiefRules' }],
+        lines: [
+          { key: `life.card.chief.${e.path}` as TextKey, vars: { k: p.chiefCandidates, years: p.chiefTermYears } },
+          { key: 'life.card.chiefLife', vars: { granary: Math.round(this.sim.state.granary) } },
+          { key: 'life.card.chiefDue', vars: { due: pct(this.due), max: pct(p.dueRateMax) } },
+        ],
+        choices: dueChoices(p.dueRateMax).map((due) => ({
+          id: `due-${Math.round(due * 10)}`,
+          label: due > 0 ? { key: 'life.card.dueValue', vars: { due: pct(due) } } : { key: 'life.card.dueNone' },
+          run: () => this.setRules(this.p.sanctionsEnabled, this.p.lakeSanctionsEnabled, due),
+        })),
+      });
+      const set = (g: boolean, lake: boolean) => () => this.setRules(g, lake, this.sim.state.due);
+      this.push({
+        id: 'chiefRules',
+        title: { key: 'life.card.chiefRulesTitle' },
+        lines: [{ key: 'life.card.chiefRules', vars: { cost: p.sanctionCost, fine: p.sanctionFine } }],
         choices: [
-          { id: 'none', label: { key: 'life.rules.none' }, run: set(false, false) },
-          { id: 'granary', label: { key: 'life.rules.granary' }, run: set(true, false) },
-          { id: 'pond', label: { key: 'life.rules.pond' }, run: set(false, true) },
-          { id: 'both', label: { key: 'life.rules.both' }, run: set(true, true) },
+          { id: 'none', label: { key: 'life.rules.choice.none' }, run: set(false, false) },
+          { id: 'granary', label: { key: 'life.rules.choice.granary' }, run: set(true, false) },
+          { id: 'lake', label: { key: 'life.rules.choice.lake' }, run: set(false, true) },
+          { id: 'both', label: { key: 'life.rules.choice.both' }, run: set(true, true) },
         ],
       });
     }
@@ -617,12 +808,14 @@ export class WalkSession {
 
   private openingCard(): Card {
     const parent = this.byId(this.parentId);
+    const p = this.p;
     return {
       id: 'opening',
       title: { key: 'life.open.title', vars: { age: this.ageYears } },
       lines: [
         { key: 'life.open.home', vars: { parent: parent ? villagerName(parent.id) : '—', n: this.sim.state.villagers.length } },
-        { key: 'life.open.adult', vars: { age: this.p.adultAge } },
+        p.playerStartAge < p.adultAge ? { key: 'life.open.later', vars: { age: p.adultAge } } : { key: 'life.open.now' },
+        { key: 'life.open.granary', vars: { due: pct(this.due) } },
         { key: 'life.open.goal' },
       ],
       choices: [{ id: 'go', label: { key: 'life.open.go' } }],
@@ -631,7 +824,7 @@ export class WalkSession {
 
   private endChapter(): void {
     const next = LIFE_PACING.chapterAges[this.chapter + 1];
-    this.previousShares = new Map(this.observedAround().map((v) => [v.id, v.last.share]));
+    this.previousShares = new Map(this.observedAround().flatMap((v) => (this.lastShare.has(v.id) ? [[v.id, this.lastShare.get(v.id)!]] : [])));
     this.previousAge = this.ageYears;
     this.decade = [];
     this.phase = 'between';
@@ -650,7 +843,7 @@ export class WalkSession {
   conductLines(): Line[] {
     const c = this.conduct;
     if (!c) return [];
-    const share: Line = c.share === 'neighbors' ? { key: 'life.conduct.shareNeighbors' } : { key: 'life.conduct.shareValue', vars: { sacks: Math.round(c.share * 10) } };
+    const share: Line = c.share === 'neighbors' ? { key: 'life.conduct.shareNeighbors' } : { key: 'life.conduct.shareValue', vars: { pct: pct(c.share) } };
     const fish: Line =
       c.restraint === 'neighbors'
         ? { key: 'life.conduct.fishNeighbors' }
@@ -690,16 +883,20 @@ export class WalkSession {
     const lines: Line[] = [];
     if (this.decade.length > 0) lines.push(...this.decade.slice(-8));
     else lines.push({ key: 'life.chapter.quiet' });
-    lines.push({ key: 'life.chapter.state', vars: { wealth: Math.round(v.wealth), n: this.sim.state.villagers.length, pond: Math.round(this.pondLevel() * 100) } });
+    lines.push({
+      key: 'life.chapter.state',
+      vars: { wealth: Math.round(v.wealth), n: this.sim.state.villagers.length, lake: pct(this.lakeLevel()), granary: Math.round(this.sim.state.granary), due: pct(this.due) },
+    });
     // Ce qui a changé autour de toi : les voisins se comparent à ce qu'ils faisaient au chapitre précédent.
     for (const n of this.observedAround()) {
+      const share = this.lastShare.get(n.id);
+      if (share === undefined) continue;
       const before = this.previousShares.get(n.id);
-      const now = Math.round(n.last.share * 10);
-      if (before === undefined) lines.push({ key: 'life.chapter.newNeighbor', vars: { name: villagerName(n.id), now } });
-      else lines.push({ key: 'life.chapter.neighbor', vars: { name: villagerName(n.id), now, before: Math.round(before * 10), age: this.previousAge } });
+      if (before === undefined) lines.push({ key: 'life.chapter.newNeighbor', vars: { name: villagerName(n.id), now: pct(share) } });
+      else lines.push({ key: 'life.chapter.neighbor', vars: { name: villagerName(n.id), now: pct(share), before: pct(before), age: this.previousAge } });
     }
-    const grown = this.sim.state.villagers.filter((c) => c.parentId === this.playerId && isAdult(c, this.p));
-    for (const c of grown) lines.push({ key: 'life.chapter.grownChild', vars: { name: villagerName(c.id), now: Math.round(c.last.share * 10) } });
+    const grown = this.sim.state.villagers.filter((c) => c.parentId === this.playerId && isAdult(c, this.p) && this.lastShare.has(c.id));
+    for (const c of grown) lines.push({ key: 'life.chapter.grownChild', vars: { name: villagerName(c.id), now: pct(this.lastShare.get(c.id)!) } });
     this.decade = [];
     this.cards.push({ id: 'chapter', title: { key: 'life.open.title', vars: { age: this.ageYears } }, lines, choices: [{ id: 'go', label: { key: 'life.open.go' } }] });
     this.computeForecast();
@@ -720,34 +917,32 @@ export class WalkSession {
   /** Après la mort : ce que deviennent la lignée et le village, décennie par décennie. */
   private epilogue(): void {
     const sim = this.sim;
-    const adultsNow = () => sim.state.villagers.filter((v) => isAdult(v, this.p));
-    const startShare = Math.round(mean(adultsNow().map((v) => v.last.share)) * 10);
+    const spy = this.p.seasonsPerYear;
+    const show = (x: number | null) => (x === null ? '—' : `${pct(x)} %`);
+    const start = show(shareOver(sim.state.history.slice(-spy)));
     const lines: Line[] = [];
     for (let d = 1; d <= LIFE_PACING.epilogueDecades && !sim.state.extinct; d++) {
-      sim.runYears(10);
+      const decade = sim.runYears(10);
       const lineage = sim.state.villagers.filter((v) => v.isPlayer);
-      const lineageAdults = lineage.filter((v) => isAdult(v, this.p));
-      const share = Math.round(mean(adultsNow().map((v) => v.last.share)) * 10);
-      const pond = Math.round(this.pondLevel() * 100);
-      if (lineage.length === 0) lines.push({ key: 'life.epilogue.noLineage', vars: { years: d * 10, n: sim.state.villagers.length, share, start: startShare, pond } });
-      else
-        lines.push({
-          key: 'life.epilogue.lineage',
-          vars: {
-            years: d * 10,
-            n: sim.state.villagers.length,
-            heirs: lineage.length,
-            heirShare: lineageAdults.length > 0 ? Math.round(mean(lineageAdults.map((v) => v.last.share)) * 10) : '—',
-            share,
-            start: startShare,
-            pond,
-          },
-        });
+      const vars = {
+        years: d * 10,
+        n: sim.state.villagers.length,
+        heirs: lineage.length,
+        share: show(shareOver(decade.slice(-spy))),
+        start,
+        due: pct(sim.state.due),
+        lake: pct(this.lakeLevel()),
+        granary: Math.round(sim.state.granary),
+      };
+      lines.push({ key: lineage.length > 0 ? 'life.epilogue.lineage' : 'life.epilogue.noLineage', vars });
+      const starved = decade.reduce((a, m) => a + m.starved, 0);
+      if (starved > 0) lines.push({ key: 'life.epilogue.starved', vars: { n: starved } });
     }
     if (sim.state.extinct) lines.push({ key: 'life.epilogue.extinct' });
     lines.push({ key: 'life.epilogue.question' });
-    this.pondBefore = this.pondNow = this.pondLevel();
-    this.map = buildVillageMap(this.houseCount());
+    this.lakeBefore = this.lakeNow = this.lakeLevel();
+    this.granaryBefore = this.granaryNow = sim.state.granary;
+    this.map = this.buildMap();
     this.phase = 'over';
     this.cards.push({
       id: 'epilogue',
@@ -761,8 +956,8 @@ export class WalkSession {
   }
 }
 
-/** La clé qui dit quelles sanctions sont autorisées, avec un préfixe : `${prefix}.none`, `.granary`, `.pond`, `.both`. */
-function rulesKey(granary: boolean, pond: boolean, prefix: string): TextKey {
-  const k = granary && pond ? 'both' : granary ? 'granary' : pond ? 'pond' : 'none';
+/** La clé qui dit quelles sanctions sont autorisées, avec un préfixe : `${prefix}.none`, `.granary`, `.lake`, `.both`. */
+function rulesKey(granary: boolean, lake: boolean, prefix: string): TextKey {
+  const k = granary && lake ? 'both' : granary ? 'granary' : lake ? 'lake' : 'none';
   return `${prefix}.${k}` as TextKey;
 }

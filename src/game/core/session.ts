@@ -16,8 +16,10 @@ export interface SeasonRecord {
   born: number[];
   /** Morts pendant la saison (ils ne sont déjà plus dans l'état du moteur). */
   died: number[];
-  /** Part de la récolte du village versée au grenier : total versé / total récolté. */
-  granaryFill: number;
+  /** Poissons au grenier avant la saison, pour l'animation ; `metrics.granary` donne ce qu'il garde après. */
+  granaryBefore: number;
+  /** Niveau du lac avant la saison (fraction de la capacité) ; `metrics.lake` donne le niveau après. */
+  lakeBefore: number;
 }
 
 export interface RecentSeason extends LastActions {
@@ -107,20 +109,18 @@ export class GameSession {
 
   private advance(): SeasonRecord {
     const before = new Set(this.sim.state.villagers.map((v) => v.id));
+    const s = this.sim.state;
+    const granaryBefore = s.granary;
+    const lakeBefore = s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
     const metrics = this.sim.step();
     const villagers = this.sim.state.villagers;
     const now = new Set(villagers.map((v) => v.id));
     const born = villagers.filter((v) => !before.has(v.id)).map((v) => v.id);
     const died = [...before].filter((id) => !now.has(id));
 
-    // Les morts sont déjà retirés de l'état : le total versé ne compte que les vivants.
-    // C'est une mesure d'affichage, le moteur garde la sienne (meanShare).
-    let harvest = 0;
-    let given = 0;
+    // La fiche d'un villageois garde ses saisons d'adulte : celles où il a pêché, et celles où il était chef.
     for (const v of villagers) {
-      harvest += v.last.harvest;
-      given += v.last.contributed;
-      if (v.last.harvest > 0) {
+      if (v.last.actor || v.last.chiefTake > 0) {
         const list = this.recent.get(v.id) ?? [];
         list.push({ season: metrics.season, ...v.last });
         if (list.length > RECENT_SEASONS) list.shift();
@@ -129,7 +129,7 @@ export class GameSession {
     }
     for (const id of died) this.recent.delete(id);
 
-    this.current = { metrics, born, died, granaryFill: harvest > 0 ? given / harvest : 0 };
+    this.current = { metrics, born, died, granaryBefore, lakeBefore };
     return this.current;
   }
 }

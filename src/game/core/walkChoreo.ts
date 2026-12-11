@@ -1,13 +1,16 @@
 /**
- * La journée d'un villageois quand le joueur se promène (fiche 0030) : où il se trouve à chaque instant de la saison.
+ * La journée d'un villageois (fiche 0031) : où il se trouve à chaque instant de la saison.
  *
- * Même cycle que la chorégraphie de l'observateur (champ, grenier, étang, retour), mais les villageois suivent le
- * chemin qui fait le tour du village et passent par les trouées de l'anneau. La position ne dépend que de
- * l'identifiant, de la maison et de l'instant : aucun tirage dans le hasard du moteur.
+ * Un adulte sort de chez lui, pêche depuis sa cabane, prend sa barque jusqu'à l'îlot du grenier, à son tour dans
+ * l'ordre de la rive, puis rentre. Le chef ne pêche pas : il passe au grenier au moment des repas. Les enfants jouent
+ * devant chez eux. La position ne dépend que du plan, de la maison, de l'identifiant et de l'instant : aucun tirage dans
+ * le hasard du moteur. Sur l'eau, la scène montre une barque (ou la glace en hiver) : voir `onWater`.
  */
 import { PHASES } from './choreography';
-import { doorPoint, exitPoint, polar, roadArc, type Point, type VillageMap } from './villageMap';
+import { cabinPoint, doorPoint, onWater, shoreRank, type Point, type VillageMap } from './villageMap';
 import { hash01 } from './visualHash';
+
+export type Role = 'adult' | 'chief' | 'child';
 
 interface Leg {
   t0: number;
@@ -15,27 +18,9 @@ interface Leg {
   path: Point[];
 }
 
+/** Chacun part un peu plus tôt ou plus tard que les autres. */
 function lag(id: number): number {
-  return (hash01(id, 9) - 0.5) * 0.05;
-}
-
-export function walkFieldSpot(map: VillageMap, id: number): Point {
-  const f = map.field;
-  return { x: f.x + 24 + hash01(id, 1) * (f.width - 48), y: f.y + 24 + hash01(id, 2) * (f.height - 48) };
-}
-
-/** Devant le grenier, en demi-cercle autour de la porte. */
-export function walkGranarySpot(map: VillageMap, id: number): Point {
-  const angle = Math.PI * (-0.08 + 1.16 * hash01(id, 3));
-  const r = 62 + 30 * hash01(id, 4);
-  return { x: map.center.x + r * Math.cos(angle), y: map.center.y + 8 + r * Math.sin(angle) * 0.75 };
-}
-
-export function walkPondSpot(map: VillageMap, id: number): Point {
-  // Sur la rive, plutôt du côté du village.
-  const angle = Math.PI * (0.45 + 1.1 * hash01(id, 5));
-  const k = 1.07 + 0.06 * hash01(id, 6);
-  return { x: map.pond.x + map.pond.rx * k * Math.cos(angle), y: map.pond.y + map.pond.ry * k * Math.sin(angle) };
+  return (hash01(id, 9) - 0.5) * 0.02;
 }
 
 /** Devant sa porte, un peu décalé pour que la famille ne s'empile pas. */
@@ -44,38 +29,57 @@ export function walkHomeSpot(map: VillageMap, home: number, id: number): Point {
   return { x: d.x + (hash01(id, 7) - 0.5) * 22, y: d.y + (hash01(id, 8) - 0.5) * 12 };
 }
 
-function angleOf(map: VillageMap, p: Point): number {
-  return Math.atan2(p.y - map.center.y, p.x - map.center.x);
+/** Sur la cabane de sa maison, d'où l'on pêche. Plusieurs adultes d'une même maison s'y serrent. */
+export function walkCabinSpot(map: VillageMap, home: number, id: number): Point {
+  const c = cabinPoint(map, home);
+  return { x: c.x + (hash01(id, 1) - 0.5) * 14, y: c.y + (hash01(id, 2) - 0.5) * 8 };
 }
 
-/** Les trajets ne dépendent que du plan, de la maison et de l'identifiant : on les calcule une fois. */
+/** Au bord de l'îlot, du côté de sa maison, devant le grenier. */
+export function walkGranarySpot(map: VillageMap, home: number, id: number): Point {
+  const c = cabinPoint(map, home);
+  const i = map.islet;
+  const a = Math.atan2(c.y - i.y, c.x - i.x) + (hash01(id, 3) - 0.5) * 0.5;
+  const k = 0.72 + 0.14 * hash01(id, 4);
+  return { x: i.x + i.rx * k * Math.cos(a), y: i.y + i.ry * k * Math.sin(a) };
+}
+
+/**
+ * Quand ce villageois arrive au grenier : dans l'ordre de la rive, d'un bout à l'autre, sans décalage individuel
+ * (les adultes d'une même maison arrivent ensemble). On voit ce que versent ceux qui passent juste avant et juste
+ * après soi : ses voisins. C'est une mise en scène ; la règle reste « on voit ses voisins ».
+ */
+export function granaryArrival(map: VillageMap, home: number): number {
+  return PHASES.granaryFirst + PHASES.granarySpread * shoreRank(map, home) + PHASES.crossing;
+}
+
 const cache = new WeakMap<VillageMap, Map<string, Leg[]>>();
 
-function legs(map: VillageMap, home: number, id: number): Leg[] {
+function legs(map: VillageMap, home: number, id: number, role: Role): Leg[] {
   let byMap = cache.get(map);
   if (!byMap) cache.set(map, (byMap = new Map()));
-  const key = `${home}:${id}`;
+  const key = `${home}:${id}:${role}`;
   let out = byMap.get(key);
-  if (!out) byMap.set(key, (out = computeLegs(map, home, id)));
+  if (!out) byMap.set(key, (out = computeLegs(map, home, id, role)));
   return out;
 }
 
-function computeLegs(map: VillageMap, home: number, id: number): Leg[] {
+function computeLegs(map: VillageMap, home: number, id: number, role: Role): Leg[] {
   const l = lag(id);
   const h = walkHomeSpot(map, home, id);
-  const f = walkFieldSpot(map, id);
-  const g = walkGranarySpot(map, id);
-  const p = walkPondSpot(map, id);
-  const homeAngle = angleOf(map, h);
-  const fieldRoad = polar(map, map.exits.field, map.roadRadius);
-  const pondRoad = polar(map, map.exits.pond, map.roadRadius);
-  const fieldExit = exitPoint(map, 'field');
-  const pondExit = exitPoint(map, 'pond');
+  const c = walkCabinSpot(map, home, id);
+  const g = walkGranarySpot(map, home, id);
+  if (role === 'chief') {
+    return [
+      { t0: PHASES.chiefGranary - PHASES.crossing - 0.04 + l, t1: PHASES.chiefGranary + l, path: [h, c, g] },
+      { t0: PHASES.chiefLeave + l, t1: PHASES.homeArrive - 0.02 + l, path: [g, c, h] },
+    ];
+  }
+  const arrive = granaryArrival(map, home);
   return [
-    { t0: 0.04 + l, t1: PHASES.fieldArrive + l, path: [h, ...roadArc(map, homeAngle, map.exits.field), fieldExit, f] },
-    { t0: PHASES.fieldLeave + l, t1: PHASES.granaryArrive + l, path: [f, fieldExit, fieldRoad, g] },
-    { t0: PHASES.granaryLeave + l, t1: PHASES.pondArrive + l, path: [g, pondRoad, pondExit, p] },
-    { t0: PHASES.pondLeave + l, t1: PHASES.homeArrive + l, path: [p, pondExit, ...roadArc(map, map.exits.pond, homeAngle), h] },
+    { t0: PHASES.cabinLeave + l, t1: PHASES.fishStart + l, path: [h, c] },
+    { t0: arrive - PHASES.crossing, t1: arrive, path: [c, g] },
+    { t0: arrive + PHASES.atGranary, t1: Math.min(PHASES.homeArrive, arrive + PHASES.atGranary + 0.1), path: [g, c, h] },
   ];
 }
 
@@ -104,44 +108,55 @@ function along(path: Point[], u: number): Point {
 }
 
 export interface Pose extends Point {
-  /** Vrai s'il marche à cet instant (pour l'animation). */
+  /** Vrai s'il se déplace à cet instant (pour l'animation). */
   moving: boolean;
-  /** Vrai s'il travaille au champ (il se penche sur ses plants). */
-  working?: boolean;
+  /** Vrai s'il pêche depuis sa cabane. */
+  fishing: boolean;
+  /** Vrai sur l'eau : en barque, ou sur la glace en hiver (une image seulement). */
+  afloat: boolean;
 }
 
 /**
- * Où se trouve un villageois à l'instant t (0 à 1) de la saison. Les adultes font le tour des lieux ;
- * les enfants jouent devant chez eux, puis rentrent à la nuit.
+ * Où se trouve un villageois à l'instant t (0 à 1) de la saison. `home` : l'emplacement de sa maison.
+ * `role` : un adulte pêche et dépose, le chef passe seulement au grenier, un enfant joue devant chez lui.
  */
-export function walkPose(map: VillageMap, home: number, id: number, adult: boolean, t: number): Pose {
+export function walkPose(map: VillageMap, home: number, id: number, role: Role, t: number): Pose {
   const h = walkHomeSpot(map, home, id);
-  if (!adult) {
-    if (t > PHASES.homeArrive) return { ...h, moving: false };
+  if (role === 'child') {
+    if (t > PHASES.homeArrive) return { ...h, moving: false, fishing: false, afloat: false };
     const phase = 2 * Math.PI * (t * 3 + hash01(id, 10));
-    return { x: h.x + 16 * Math.cos(phase), y: h.y - 14 - 8 * Math.sin(phase), moving: true };
+    return { x: h.x + 16 * Math.cos(phase), y: h.y - 14 - 8 * Math.sin(phase), moving: true, fishing: false, afloat: false };
   }
-  const all = legs(map, home, id);
+  const all = legs(map, home, id, role);
   let last: Point = h;
+  let fishing = false;
   for (const [i, leg] of all.entries()) {
-    if (t < leg.t0) return { ...last, moving: false, working: i === 1 };
-    if (t <= leg.t1) return { ...along(leg.path, smooth((t - leg.t0) / (leg.t1 - leg.t0))), moving: true };
+    if (t < leg.t0) {
+      // Entre l'arrivée à la cabane et le départ en barque, l'adulte pêche.
+      fishing = role === 'adult' && i === 1 && t >= PHASES.fishStart && t <= PHASES.fishEnd + 0.04;
+      return { ...last, moving: false, fishing, afloat: onWater(map, last) };
+    }
+    if (t <= leg.t1) {
+      const p = along(leg.path, smooth((t - leg.t0) / (leg.t1 - leg.t0)));
+      return { ...p, moving: true, fishing: false, afloat: onWater(map, p) };
+    }
     last = leg.path[leg.path.length - 1]!;
   }
-  return { ...last, moving: false };
+  return { ...last, moving: false, fishing: false, afloat: onWater(map, last) };
 }
 
-/** Vrai quand le villageois a déjà déposé sa part au grenier cette saison. */
-export function hasGiven(id: number, t: number): boolean {
-  return t >= PHASES.granaryArrive + lag(id);
+/** Vrai quand le villageois a fini de pêcher cette saison. */
+export function hasFished(id: number, t: number): boolean {
+  return t >= PHASES.fishEnd + lag(id);
 }
 
-/** Vrai pendant qu'il se tient devant le grenier. */
-export function atGranary(id: number, t: number): boolean {
-  return t >= PHASES.granaryArrive + lag(id) && t < PHASES.granaryLeave + lag(id);
+/** Vrai quand les adultes de cette maison ont déjà déposé leur part au grenier cette saison. */
+export function hasGiven(map: VillageMap, home: number, t: number): boolean {
+  return t >= granaryArrival(map, home);
 }
 
-/** Vrai pendant qu'il pêche. */
-export function atPond(id: number, t: number): boolean {
-  return t >= PHASES.pondArrive + lag(id) && t < PHASES.pondLeave + lag(id);
+/** Vrai pendant que les adultes de cette maison se tiennent au grenier pour déposer. */
+export function atGranary(map: VillageMap, home: number, t: number): boolean {
+  const a = granaryArrival(map, home);
+  return t >= a && t < a + PHASES.atGranary;
 }

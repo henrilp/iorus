@@ -143,7 +143,7 @@ Chaque résultat montré au joueur doit tenir quand on fait varier les paramètr
 
 ### Le joueur
 
-- **Deux gestes.** Chez lui, il lance sa ligne de 0 à 5 fois : son effort est lancers ÷ 5, comme aujourd'hui. Au grenier, il voit sa prise, ce que mange son foyer et ce qui reste, puis choisit combien de poissons il porte ; le dû est affiché à côté (« tu as pêché 11, ton foyer en mange 8, il en reste 3 ; le dû : 1 »).
+- **Deux gestes.** Chez lui, il lance sa ligne de 0 à 5 fois : son effort est lancers ÷ 5, comme aujourd'hui. *Précisé le 2026-12-11 (étape 5, plus bas) : il pêche d'abord ce que mange son foyer, et lance de 0 à 5 fois en plus ; sa modération est 1 − lancers ÷ 5.* Au grenier, il voit sa prise, ce que mange son foyer et ce qui reste, puis choisit combien de poissons il porte ; le dû est affiché à côté (« tu as pêché 11, ton foyer en mange 8, il en reste 3 ; le dû : 1 »).
 - **La prise se voit à chaque lancer**, au lieu de n'être connue qu'à la fin de la saison. Il faut pour cela que le nombre et l'ordre des tirages du moteur ne dépendent pas de ce que décide le joueur : la saison prévue sur une copie (0030) reste alors exacte, et la prise d'un lancer se lit dans la prévision.
 - **La ligne de conduite** ([0022](0022-le-joueur-conduit-son-villageois.md)) ne change pas de forme : une part versée, une modération, des enfants ou non. S'il est chef, il fixe aussi le dû.
 - **Le secours n'est pas un geste** : le moteur l'applique, et le bilan de la saison le dit.
@@ -280,11 +280,25 @@ Le moteur (`src/sim/`) suit maintenant cette fiche. Avant le commit, il a été 
 - **Les cibles 3 et 5, mesurées sur toute la partie** (village mélangé, 150 ans) : le grenier ne couvre pas le secours dans 0 à 5 % des hivers ; la moitié environ des hivers d'adultes sans enfant qui n'ont rien versé de l'année demandent du secours. Ce second chiffre mêle ceux qui gardent tout et ceux qui n'avaient pas de surplus : ce n'est pas la cible 3 telle que la fiche la décrit.
 - **`sanctionFine` n'est plus sourcé** (« à sourcer ») : le rapport de 1 à 3 vient d'un bien public à multiplicateur, et la fiche demande qu'aucun paramètre ne reste sourcé sans que la source dise quelque chose d'un stock.
 
+### Étape 5 : décisions d'Henri
+
+1. **Les lancers viennent en plus du besoin.** Le moteur pêche d'abord ce que mange le foyer ; la modération ne porte que sur l'effort au-delà. Lire les lancers comme l'effort entier (0 lancer, aucune prise) demanderait une règle à part pour le joueur, qui pourrait pêcher sous son besoin. Lire `1 − lancers ÷ 5` comme modération sans le montrer donnerait une image fausse : on rapporterait 8 poissons sans avoir lancé sa ligne. Retenu : à sa cabane, le villageois du joueur pêche d'abord, à l'écran, ce que mange son foyer ; le joueur choisit ensuite de 0 à 5 lancers en plus, et sa modération vaut 1 − lancers ÷ 5. Le moteur ne change pas.
+2. **L'étape 5 se fait en deux sessions.** Le cœur du jeu (`src/game/core/`, sans Phaser, testé) et les textes sont faits d'abord ; les scènes, l'interface et les graphismes ensuite, dans une session à part.
+
+Choix faits avec le cœur, à éprouver en jouant :
+
+- **Un seul plan pour les deux modes.** Le village de l'observateur et la vie à pied utilisent le même plan (`villageMap.ts`) et la même journée (`walkChoreo.ts`) ; l'ancien plan de l'observateur (`layout.ts`, le champ, l'étang à l'est) est supprimé.
+- **La prise se lit lancer après lancer.** Elle est proportionnelle à l'effort ; la saison prévue sur une copie donne la prise du joueur pour sa ligne de conduite, et donc pour chaque nombre de lancers. Exception rare, dite dans le code : quand le lac est presque vide, le moteur réduit la prise de tous pour ne pas pêcher plus qu'il n'y a de poissons, et la prévision des autres dépend alors de la prise du joueur.
+- **Au grenier, le joueur porte des poissons entiers** sur son surplus arrondi ; sa part vaut poissons portés ÷ poissons de surplus. Le moteur compte au dixième.
+- **L'ordre de la rive au grenier** : chaque maison arrive à son tour, sans décalage individuel, d'un bout de l'arc à l'autre.
+- **Une saison à pied dure 60 secondes**, au lieu de 75 : il ne reste qu'un trajet. Provisoire, à remesurer en jouant.
+- **Un enfant possible** est proposé une fois par chapitre en âge fertile, sans condition de réserve.
+
 ### Ce qui reste ouvert
 
 - La question de [0029](0029-configuration-du-jeu.md), avec les mesures de l'étape 3 ci-dessus.
 - La fragilité de F5 : le fait tient avec les valeurs par défaut, sans marge.
 - Le seuil des sanctions au grenier (0,1), proposé.
 - Préciser [0001](0001-fable-sans-etiquette-politique.md) et AGENTS.md sur « pas de morale », par une fiche.
-- Les étapes 4 à 6 de l'ordre de construction.
+- Les étapes 5 (scènes et interface) et 6 de l'ordre de construction. L'étape 4 est faite (le labo et la vie en texte).
 

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isAdult, Simulation, type SimConfig } from '../../sim';
-import { positionAt } from './choreography';
+import { Simulation, type SimConfig } from '../../sim';
 import { SEASON_MS, SKIP_YEARS } from './display';
-import { HOUSE_SLOTS, Houses } from './layout';
 import { GameSession } from './session';
 
 const CONFIG: SimConfig = {
@@ -83,7 +81,7 @@ describe('le temps du jeu', () => {
 
   it('la partie s’arrête quand le village s’éteint', () => {
     // Personne ne mange à sa faim : le village meurt vite.
-    const session = new GameSession({ ...CONFIG, params: { baseHarvest: 1 } }, null);
+    const session = new GameSession({ ...CONFIG, params: { maxCatch: 1 } }, null);
     session.skipYears(50);
     expect(session.sim.state.extinct).toBe(true);
     expect(session.ended).toBe('extinct');
@@ -99,39 +97,27 @@ describe('le temps du jeu', () => {
   });
 });
 
-describe('le plan du village', () => {
-  it('il y a assez d’emplacements de maisons pour bien plus que la population maximale observée', () => {
-    expect(HOUSE_SLOTS.length).toBeGreaterThan(300);
+describe('ce que l’observateur voit d’une saison', () => {
+  it('le grenier et le lac avant la saison, pour l’animation', () => {
+    const session = new GameSession(CONFIG, null);
+    const [first] = session.skipYears(1);
+    expect(first?.granaryBefore).toBe(0);
+    expect(first?.lakeBefore).toBe(1);
+    const records = session.skipYears(1);
+    const last = records.at(-1)!;
+    const previous = records.at(-2)!;
+    expect(last.granaryBefore).toBeCloseTo(previous.metrics.granary, 10);
+    expect(last.lakeBefore).toBeCloseTo(previous.metrics.lake, 10);
   });
 
-  it('chaque maison a au plus un occupant, et les maisons des morts restent vides', () => {
-    const sim = new Simulation(CONFIG);
-    const houses = new Houses();
-    const adult = (v: Parameters<typeof isAdult>[0]) => isAdult(v, sim.state.params);
-    let sawEmpty = false;
-    for (let s = 0; s < 400; s++) {
-      sim.step();
-      houses.update(sim.state.villagers, adult);
-      const owners = houses.owners.filter((o) => o !== null);
-      expect(new Set(owners).size).toBe(owners.length);
-      const alive = new Set(sim.state.villagers.map((v) => v.id));
-      for (const o of owners) expect(alive.has(o!)).toBe(true);
-      for (const v of sim.state.villagers) if (adult(v)) expect(owners).toContain(v.id);
-      if (houses.owners.includes(null)) sawEmpty = true;
-    }
-    expect(sawEmpty).toBe(true);
-  });
-
-  it('un enfant reste à la maison toute la saison', () => {
-    const home = { x: 100, y: 100 };
-    const start = positionAt(home, 3, false, 0, true);
-    expect(positionAt(home, 3, false, 0.5, true)).toEqual(start);
-  });
-
-  it('un adulte part de chez lui et y revient', () => {
-    const home = { x: 100, y: 100 };
-    expect(positionAt(home, 3, true, 0, true)).toEqual(positionAt(home, 3, true, 1, true));
-    expect(positionAt(home, 3, true, 0.25, true)).not.toEqual(positionAt(home, 3, true, 0, true));
+  it('la fiche d’un villageois garde ses saisons de pêche', () => {
+    const session = new GameSession(CONFIG, null);
+    session.skipYears(2);
+    const someone = session.sim.state.villagers.find((v) => v.last.actor)!;
+    const recent = session.recentSeasons(someone.id);
+    expect(recent.length).toBeGreaterThan(0);
+    expect(recent.length).toBeLessThanOrEqual(4);
+    expect(recent.at(-1)?.caught).toBeCloseTo(someone.last.caught, 10);
   });
 });
 
