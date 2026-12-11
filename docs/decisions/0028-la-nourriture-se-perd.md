@@ -1,6 +1,6 @@
 # 0028. La nourriture se perd : 2 % de la réserve chaque saison
 
-- Statut : Acceptée
+- Statut : Remplacée par [0031](0031-village-de-pecheurs.md)
 - Date : 2026-11-22
 - Remplace en partie : [0015](0015-modele-v1-fige.md) (qui reportait la nourriture qui se perd)
 

@@ -1,6 +1,6 @@
 # 0025. Des nouveaux venus, en option : tirés comme les villageois de départ, sans choix d'accueil
 
-- Statut : Acceptée
+- Statut : Acceptée ; en partie remplacée par [0031](0031-village-de-pecheurs.md) (les maisons des nouveaux venus aux deux bouts de la rive)
 - Date : 2026-11-22
 
 ## Contexte

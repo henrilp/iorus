@@ -1,6 +1,6 @@
 # 0023. Le voisinage, en option : chacun peut n'observer que ses voisins sur l'anneau des maisons
 
-- Statut : Acceptée
+- Statut : Acceptée ; en partie remplacée par [0031](0031-village-de-pecheurs.md) (les maisons sur une rive, plus sur un anneau)
 - Date : 2026-11-22
 
 ## Contexte

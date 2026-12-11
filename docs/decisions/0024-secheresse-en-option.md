@@ -1,6 +1,6 @@
 # 0024. La sécheresse, en option : une année où les champs donnent moitié moins, tirée de la graine
 
-- Statut : Acceptée
+- Statut : Acceptée ; en partie remplacée par [0031](0031-village-de-pecheurs.md) (la mauvaise année remplace la sécheresse)
 - Date : 2026-11-22
 
 ## Contexte

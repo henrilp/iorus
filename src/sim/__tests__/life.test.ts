@@ -1,7 +1,9 @@
 /**
- * Le joueur vit sa vie : son villageois suit ses choix (fiche 0022), et le voisinage en option (fiche 0023).
+ * Le joueur vit sa vie : son villageois suit ses choix (fiche 0022), et les options du jeu : le voisinage le long de
+ * la rive (fiches 0023 et 0031), les mauvaises années, les nouveaux venus et le chef.
  */
 import { describe, expect, test } from 'vitest';
+import { fishingEffort } from '../behavior';
 import { Simulation, isAdult, replay } from '../engine';
 import { DEFAULT_PARAMS } from '../params';
 import type { PlayerConduct, SimConfig } from '../types';
@@ -12,7 +14,7 @@ const config: SimConfig = {
   size: 30,
   composition: { mode: 'mix', mean: { disposition: 0.5, influence: 0.7 }, spread: { disposition: 0.2, influence: 0.15 } },
   life: { conduct },
-  params: { sanctionsEnabled: true, pondSanctionsEnabled: true },
+  params: { sanctionsEnabled: true, lakeSanctionsEnabled: true },
 };
 const spy = DEFAULT_PARAMS.seasonsPerYear;
 
@@ -22,14 +24,14 @@ function untilAdult(sim: Simulation): void {
 }
 
 describe('une vie jouée', () => {
-  test('le joueur commence à 15 ans, enfant d’un villageois de départ, en plus du village', () => {
+  test('le joueur commence à 15 ans, sans réserve, enfant d’un villageois de départ, en plus du village', () => {
     const sim = new Simulation(config);
     const s = sim.state;
     expect(s.villagers).toHaveLength(31);
     const player = sim.controlled!;
     expect(player.isPlayer).toBe(true);
     expect(player.ageSeasons).toBe(DEFAULT_PARAMS.playerStartAge * spy);
-    expect(player.wealth).toBe(DEFAULT_PARAMS.birthEndowment);
+    expect(player.wealth).toBe(0);
     const parent = s.villagers.find((v) => v.id === player.parentId)!;
     expect(parent).toBeDefined();
     expect(parent.isPlayer).toBe(false);
@@ -43,7 +45,20 @@ describe('une vie jouée', () => {
     sim.step();
     const player = sim.controlled!;
     expect(player.last.share).toBe(0.3);
-    expect(player.last.effort).toBeCloseTo(0.6, 12);
+    expect(player.last.restraint).toBe(0.4);
+    // Le besoin du foyer d'abord, puis 1 − modération sur le reste.
+    expect(player.last.effort).toBeGreaterThanOrEqual(0.6);
+    expect(player.last.effort).toBeLessThanOrEqual(1);
+  });
+
+  test('ce qu’il décide ne change ni le nombre ni l’ordre des tirages', () => {
+    const a = new Simulation(config);
+    const b = new Simulation({ ...config, life: { conduct: { share: 1, restraint: 1, children: true } } });
+    a.step();
+    b.step();
+    const others = (sim: Simulation) =>
+      sim.state.villagers.filter((v) => v.last.actor && v.id !== sim.state.controlledId).map((v) => [v.last.restraint, v.last.share]);
+    expect(others(b)).toEqual(others(a));
   });
 
   test('« comme mes voisins » suit sa croyance', () => {
@@ -74,7 +89,7 @@ describe('une vie jouée', () => {
     }
   });
 
-  test('s’il accepte, la règle commune lui donne des enfants quand sa réserve le permet', () => {
+  test('s’il accepte, la règle commune lui donne des enfants, quelle que soit sa réserve', () => {
     // Sans sanctions : un joueur qui garde tout et ne cède jamais à la peur serait ruiné par les amendes.
     const rich = { ...config, params: {}, life: { conduct: { share: 0, restraint: 0, children: true } } };
     const sim = new Simulation(rich);
@@ -87,7 +102,7 @@ describe('une vie jouée', () => {
     expect(children).toBeGreaterThan(0);
   });
 
-  test('sa sanction a lieu si la cible est assez sous la moyenne, et seulement alors', () => {
+  test('sa sanction au grenier a lieu si la cible a versé assez moins que le dû, et seulement alors', () => {
     const sim = new Simulation({ ...config, params: { ...config.params, sanctionsEnabled: true } });
     untilAdult(sim);
     sim.step();
@@ -114,10 +129,10 @@ describe('une vie jouée', () => {
   });
 
   test('pas de sanction si le domaine n’est pas autorisé', () => {
-    const sim = new Simulation({ ...config, params: { pondSanctionsEnabled: false } });
+    const sim = new Simulation({ ...config, params: { lakeSanctionsEnabled: false } });
     untilAdult(sim);
     const other = sim.state.villagers.find((v) => v.id !== sim.state.controlledId && isAdult(v, sim.state.params))!;
-    expect(sim.act({ kind: 'sanction', targetId: other.id, domain: 'pond' })).toBe(false);
+    expect(sim.act({ kind: 'sanction', targetId: other.id, domain: 'lake' })).toBe(false);
     expect(sim.state.journal).toHaveLength(0);
   });
 
@@ -154,15 +169,16 @@ describe('une vie jouée', () => {
 });
 
 describe('voisinage', () => {
-  test('les voisins sont les plus proches sur l’anneau des maisons, alternativement après et avant', () => {
+  test('les voisins sont les plus proches le long de la rive, alternativement après et avant', () => {
     const sim = new Simulation({ ...config, life: undefined });
     const adults = sim.state.villagers.filter((v) => isAdult(v, sim.state.params));
-    const ring = [...adults].sort((a, b) => a.home - b.home || a.id - b.id);
-    const v = ring[5]!;
-    expect(sim.neighbors(v.id, 2).map((n) => n.id)).toEqual([ring[6]!.id, ring[4]!.id]);
-    expect(sim.neighbors(v.id, 3).map((n) => n.id)).toEqual([ring[6]!.id, ring[4]!.id, ring[7]!.id]);
-    // L'anneau se referme.
-    expect(sim.neighbors(ring[0]!.id, 2).map((n) => n.id)).toEqual([ring[1]!.id, ring.at(-1)!.id]);
+    const shore = [...adults].sort((a, b) => a.home - b.home || a.id - b.id);
+    const v = shore[5]!;
+    expect(sim.neighbors(v.id, 2).map((n) => n.id)).toEqual([shore[6]!.id, shore[4]!.id]);
+    expect(sim.neighbors(v.id, 3).map((n) => n.id)).toEqual([shore[6]!.id, shore[4]!.id, shore[7]!.id]);
+    // Les deux bouts de la rive ne sont pas voisins : au bout, tous les voisins sont du même côté.
+    expect(sim.neighbors(shore[0]!.id, 2).map((n) => n.id)).toEqual([shore[1]!.id, shore[2]!.id]);
+    expect(sim.neighbors(shore.at(-1)!.id, 2).map((n) => n.id)).toEqual([shore.at(-2)!.id, shore.at(-3)!.id]);
   });
 
   test('un enfant s’installe à côté de son parent', () => {
@@ -184,23 +200,26 @@ describe('voisinage', () => {
   });
 });
 
-describe('sécheresse', () => {
+describe('l’hiver et les mauvaises années', () => {
   const base: SimConfig = { ...config, life: undefined, params: {} };
+  const adultsOf = (sim: Simulation) => sim.state.villagers.filter((v) => v.last.actor);
+  /** Prise par unité d'effort de chaque pêcheur, ramenée au lac plein. */
+  const perEffort = (sim: Simulation, density: number) => adultsOf(sim).map((v) => v.last.caught / v.last.effort / density);
 
-  test('désactivée par défaut : ses autres réglages ne changent rien', () => {
+  test('les mauvaises années, désactivées par défaut : leurs autres réglages ne changent rien', () => {
     const a = new Simulation(base).run(200);
-    const b = new Simulation({ ...base, params: { droughtSeverity: 0.9, droughtSeasons: 12 } }).run(200);
+    const b = new Simulation({ ...base, params: { leanYearSeverity: 0.9, leanYearSeasons: 12 } }).run(200);
     expect(b).toEqual(a);
-    expect(a.some((m) => m.drought)).toBe(false);
+    expect(a.some((m) => m.leanYear)).toBe(false);
   });
 
-  test('elle commence au début d’une année, dure le nombre de saisons prévu, et réduit la récolte', () => {
-    const sim = new Simulation({ ...base, params: { droughtProbability: 0.3, droughtSeasons: 3, droughtSeverity: 0.5 } });
+  test('une mauvaise année commence au début d’une année et dure le nombre de saisons prévu', () => {
+    const sim = new Simulation({ ...base, params: { leanYearProbability: 0.3, leanYearSeasons: 3 } });
     const history = sim.run(400);
     const runs: { start: number; length: number }[] = [];
     history.forEach((m, i) => {
-      if (!m.drought) return;
-      if (i === 0 || !history[i - 1]!.drought) runs.push({ start: m.season, length: 0 });
+      if (!m.leanYear) return;
+      if (i === 0 || !history[i - 1]!.leanYear) runs.push({ start: m.season, length: 0 });
       runs.at(-1)!.length += 1;
     });
     expect(runs.length).toBeGreaterThan(5);
@@ -210,13 +229,31 @@ describe('sécheresse', () => {
     }
   });
 
-  test('pendant une sécheresse, les champs donnent moitié moins', () => {
-    const params = { droughtProbability: 1, droughtSeasons: 2, droughtSeverity: 0.5, harvestNoise: 0 };
+  test('l’hiver et la mauvaise année réduisent la prise, et se cumulent', () => {
+    const params = { leanYearProbability: 1, leanYearSeasons: 4, leanYearSeverity: 0.5, winterSeverity: 0.5, catchNoise: 0 };
     const sim = new Simulation({ ...base, size: 10, params });
+    for (let season = 1; season <= spy; season++) {
+      const density = sim.state.lakeStock / sim.state.lakeCapacity;
+      sim.step();
+      const m = sim.state.history.at(-1)!;
+      expect(m.leanYear).toBe(true);
+      expect(m.winter).toBe(season === spy);
+      const factor = season === spy ? 0.25 : 0.5;
+      for (const c of perEffort(sim, density)) expect(c).toBeCloseTo(DEFAULT_PARAMS.maxCatch * factor, 9);
+    }
+  });
+
+  test('sans aléa, chacun pêche d’abord le besoin de son foyer', () => {
+    const sim = new Simulation({ ...base, size: 10, params: { catchNoise: 0 } });
+    const density = sim.state.lakeStock / sim.state.lakeCapacity;
+    const deps = sim.dependents();
+    const needs = new Map(sim.state.villagers.map((v) => [v.id, sim.need(v, deps)]));
     sim.step();
-    expect(sim.state.history[0]!.drought).toBe(true);
-    const harvests = sim.state.villagers.filter((v) => isAdult(v, sim.state.params)).map((v) => v.last.harvest);
-    for (const h of harvests) expect(h).toBeCloseTo(DEFAULT_PARAMS.baseHarvest * 0.5, 12);
+    for (const v of adultsOf(sim)) {
+      const need = (needs.get(v.id) ?? 0) / (DEFAULT_PARAMS.maxCatch * density);
+      expect(v.last.effort).toBeCloseTo(fishingEffort(v.last.restraint, need), 12);
+      expect(v.last.caught).toBeGreaterThanOrEqual(needs.get(v.id)! - 1e-9);
+    }
   });
 });
 
@@ -230,23 +267,30 @@ describe('nouveaux venus', () => {
     expect(a.every((m) => m.arrivals === 0)).toBe(true);
   });
 
-  test('ils arrivent en fin d’année, tirés comme les villageois de départ, au bout de l’anneau', () => {
+  test('ils arrivent en fin d’année, tirés comme les villageois de départ, aux deux bouts de la rive', () => {
     const traits = { disposition: 0.3, influence: 0.6 };
     const sim = new Simulation({ ...base, composition: { mode: 'uniform', ...traits }, params: { arrivalProbability: 1, arrivalSize: 4 } });
     const before = new Set(sim.state.villagers.map((v) => v.id));
+    const homes = sim.state.villagers.map((v) => v.home);
+    const [minHome, maxHome] = [Math.min(...homes), Math.max(...homes)];
     const history = sim.run(spy);
     expect(history.slice(0, -1).every((m) => m.arrivals === 0)).toBe(true);
     expect(history.at(-1)!.arrivals).toBe(4);
-    const newcomers = sim.state.villagers.filter((v) => !before.has(v.id) && v.parentId === null);
-    expect(newcomers).toHaveLength(4);
-    const maxHome = Math.max(...sim.state.villagers.filter((v) => before.has(v.id)).map((v) => v.home));
-    for (const v of newcomers) {
+    const first = sim.state.villagers.filter((v) => !before.has(v.id) && v.parentId === null);
+    expect(first).toHaveLength(4);
+    for (const v of first) {
       expect(v.disposition).toBe(traits.disposition);
       expect(v.influence).toBe(traits.influence);
       expect(v.wealth).toBe(DEFAULT_PARAMS.startingWealth);
       expect(v.home).toBeGreaterThan(maxHome);
       expect(isAdult(v, sim.state.params)).toBe(true);
     }
+    // Le groupe suivant s'installe à l'autre bout.
+    const seen = new Set(sim.state.villagers.map((v) => v.id));
+    sim.run(spy);
+    const second = sim.state.villagers.filter((v) => !seen.has(v.id) && v.parentId === null);
+    expect(second).toHaveLength(4);
+    for (const v of second) expect(v.home).toBeLessThan(minHome);
   });
 });
 
@@ -262,6 +306,7 @@ describe('chef', () => {
   test('un chef est choisi en fin d’année par l’un des trois chemins, pour la durée de son mandat', () => {
     const sim = new Simulation({ ...base, params: { chiefEnabled: true, chiefTermYears: 2 } });
     const paths = new Set<string>();
+    const dues = new Set<number>();
     const chiefs: number[] = [];
     for (let i = 0; i < 80 * spy; i++) {
       sim.step();
@@ -276,26 +321,72 @@ describe('chef', () => {
         const ages = adults.map((v) => v.ageSeasons).sort((a, b) => b - a);
         expect(chief.ageSeasons).toBeGreaterThanOrEqual(ages[k - 1]! - 1);
       }
-      // Un chef non joueur fixe les règles.
+      // Un chef non joueur fixe les règles, et le dû par dixièmes, sans dépasser le maximum. (Sa disposition a pu
+      // bouger depuis, par l'imitation de la même fin d'année.)
       expect(e.rules).not.toBeNull();
       expect(sim.state.params.sanctionsEnabled).toBe(e.rules!.granary);
-      expect(sim.state.params.pondSanctionsEnabled).toBe(e.rules!.pond);
+      expect(sim.state.params.lakeSanctionsEnabled).toBe(e.rules!.lake);
+      expect(e.rules!.due * 10).toBeCloseTo(Math.round(e.rules!.due * 10), 9);
+      expect(e.rules!.due).toBeGreaterThanOrEqual(0);
+      expect(e.rules!.due).toBeLessThanOrEqual(DEFAULT_PARAMS.dueRateMax);
+      expect(sim.state.due).toBe(e.rules!.due);
+      dues.add(e.rules!.due);
       paths.add(e.path);
       chiefs.push(sim.state.season);
     }
     expect(paths).toEqual(new Set(['eldest', 'highestIncome', 'mostGenerous']));
+    // Des chefs de dispositions différentes fixent des dûs différents.
+    expect(dues.size).toBeGreaterThan(1);
     // Pas de nouveau chef avant la fin du mandat (sauf mort du chef).
     expect(chiefs.length).toBeGreaterThan(20);
   });
 
-  test('le joueur chef décide des règles, et seulement s’il est chef', () => {
+  test('le chef ne pêche ni ne verse ; le grenier nourrit son foyer avant le secours des autres', () => {
+    const sim = new Simulation({ ...base, params: { chiefEnabled: true } });
+    sim.runYears(1);
+    const chiefId = sim.state.chief!.id;
+    let seasons = 0;
+    for (let i = 0; i < 20 * spy && sim.state.chief?.id === chiefId; i++) {
+      const granary = sim.state.granary;
+      const need = sim.need(sim.state.villagers.find((v) => v.id === chiefId)!);
+      sim.step();
+      const chief = sim.state.villagers.find((v) => v.id === chiefId);
+      if (!chief || sim.state.chief?.id !== chiefId) break;
+      expect(chief.last.actor).toBe(false);
+      expect(chief.last.caught).toBe(0);
+      expect(chief.last.deposited).toBe(0);
+      const m = sim.state.history.at(-1)!;
+      // Le chef est servi en premier, sur ce qu'il y avait plus ce qui a été versé cette saison.
+      expect(chief.last.chiefTake).toBeCloseTo(Math.min(granary + m.deposited, need), 9);
+      seasons += 1;
+    }
+    expect(seasons).toBeGreaterThan(0);
+  });
+
+  test('sans chef, le dû est celui du réglage ; à la mort du chef, il y revient', () => {
+    const sim = new Simulation({ ...base, params: { chiefEnabled: true, dueRate: 0.2 } });
+    expect(sim.state.due).toBe(0.2);
+    sim.runYears(1);
+    const chiefId = sim.state.chief!.id;
+    // On fait mourir le chef de vieillesse à la saison suivante.
+    const chief = sim.state.villagers.find((v) => v.id === chiefId)!;
+    chief.lifespanYears = chief.ageSeasons / spy;
+    sim.step();
+    expect(sim.state.chief).toBeNull();
+    expect(sim.state.due).toBe(0.2);
+  });
+
+  test('le joueur chef décide des règles et du dû, borné, et seulement s’il est chef', () => {
     const sim = new Simulation({ ...config, params: { chiefEnabled: true } });
-    expect(sim.act({ kind: 'rules', granary: true, pond: true })).toBe(false);
+    expect(sim.act({ kind: 'rules', granary: true, lake: true, due: 0.4 })).toBe(false);
     // On force le joueur à la place de chef pour vérifier qu'il décide lui-même.
     untilAdult(sim);
     sim.state.chief = { id: sim.state.controlledId!, path: 'highestIncome', until: sim.state.season + 40 };
-    expect(sim.act({ kind: 'rules', granary: true, pond: false })).toBe(true);
+    expect(sim.act({ kind: 'rules', granary: true, lake: false, due: 0.4 })).toBe(true);
     expect(sim.state.params.sanctionsEnabled).toBe(true);
-    expect(sim.state.params.pondSanctionsEnabled).toBe(false);
+    expect(sim.state.params.lakeSanctionsEnabled).toBe(false);
+    expect(sim.state.due).toBe(0.4);
+    expect(sim.act({ kind: 'rules', granary: false, lake: false, due: 0.9 })).toBe(true);
+    expect(sim.state.due).toBe(DEFAULT_PARAMS.dueRateMax);
   });
 });

@@ -20,16 +20,17 @@ export const DEFAULT_FACTORS = [0.5, 0.75, 1.5, 2];
  */
 export const EXCLUDED: Partial<Record<keyof SimParams, string>> = {
   seasonsPerYear: 'change le sens de tous les paramètres « par saison » ; le faire varier seul ne teste rien de cohérent',
-  pondDepletedThreshold: 'sert seulement à l’indicateur « étang épuisé », sans effet sur la simulation',
-  observedNeighbors: 'vaut 0 (tout le village) par défaut, et une variation proportionnelle de 0 reste 0 ; à balayer à part si le voisinage devient la règle (fiche 0023)',
+  lakeDepletedThreshold: 'sans effet sur la simulation : il sert à l’indicateur « lac épuisé » et à mesurer l’effondrement du lac seul',
+  observedNeighbors: 'vaut 0 (tout le village) par défaut, et une variation proportionnelle de 0 reste 0 ; voir la partie sur le voisinage (fiches 0023 et 0029)',
   playerStartAge: 'sans effet sur les vérifications, qui se jouent sans joueur',
-  droughtProbability: 'vaut 0 (jamais) par défaut, et une variation proportionnelle de 0 reste 0 (fiche 0024)',
-  droughtSeasons: 'sans effet tant que les sécheresses sont désactivées',
-  droughtSeverity: 'sans effet tant que les sécheresses sont désactivées',
+  leanYearProbability: 'vaut 0 (jamais) par défaut, et une variation proportionnelle de 0 reste 0 (fiches 0024 et 0031)',
+  leanYearSeasons: 'sans effet tant que les mauvaises années sont désactivées',
+  leanYearSeverity: 'sans effet tant que les mauvaises années sont désactivées',
   arrivalProbability: 'vaut 0 (jamais) par défaut, et une variation proportionnelle de 0 reste 0 (fiche 0025)',
   arrivalSize: 'sans effet tant que les arrivées sont désactivées',
   chiefTermYears: 'sans effet tant que le village n’a pas de chef (fiche 0026)',
   chiefCandidates: 'sans effet tant que le village n’a pas de chef (fiche 0027)',
+  dueRateMax: 'sans effet tant que le village n’a pas de chef : seul un chef fixe le dû (fiche 0031)',
 };
 
 export interface CheckOutcome {
@@ -71,13 +72,14 @@ export function evaluate(params: Partial<SimParams>, seeds: number[]): CheckOutc
 /** Les paramètres exclus parce qu'une option est désactivée : ils redeviennent balayables quand la base active l'option. */
 export const ACTIVE_WITH: Partial<Record<keyof SimParams, keyof SimParams>> = {
   observedNeighbors: 'observedNeighbors',
-  droughtProbability: 'droughtProbability',
-  droughtSeasons: 'droughtProbability',
-  droughtSeverity: 'droughtProbability',
+  leanYearProbability: 'leanYearProbability',
+  leanYearSeasons: 'leanYearProbability',
+  leanYearSeverity: 'leanYearProbability',
   arrivalProbability: 'arrivalProbability',
   arrivalSize: 'arrivalProbability',
   chiefTermYears: 'chiefEnabled',
   chiefCandidates: 'chiefEnabled',
+  dueRateMax: 'chiefEnabled',
 };
 
 /** Les exclusions qui valent pour une base donnée. */

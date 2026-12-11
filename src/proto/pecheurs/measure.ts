@@ -7,12 +7,10 @@
  */
 import { mean } from '../../sim/metrics';
 import type { Composition } from '../../sim/types';
-import { EGOISTS, FREE_RIDERS, GENEROUS } from '../../checks/stylizedFacts';
+import { EGOISTS, FREE_RIDERS, GENEROUS, MIXED, SIZE } from '../../checks/compositions';
 import { FISHER_DEFAULTS, type FisherMetrics, type FisherParams, FisherVillage } from './model';
 
-export const SIZE = 30;
-export const MIXED: Composition = { mode: 'mix', mean: { disposition: 0.5, influence: 0.7 }, spread: { disposition: 0.2, influence: 0.15 } };
-export { EGOISTS, FREE_RIDERS, GENEROUS };
+export { EGOISTS, FREE_RIDERS, GENEROUS, MIXED, SIZE };
 
 // --- Le lac seul ---
 

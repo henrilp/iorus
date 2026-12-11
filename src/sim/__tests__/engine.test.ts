@@ -23,13 +23,14 @@ describe('moteur', () => {
     expect(a).not.toEqual(b);
   });
 
-  test('invariants : réserves positives, étang borné, dispositions et influençabilités dans [0, 1]', () => {
+  test('invariants : réserves et grenier positifs, lac borné, dispositions et influençabilités dans [0, 1]', () => {
     const sim = new Simulation(config);
     for (let i = 0; i < 400 && !sim.state.extinct; i++) {
       sim.step();
       const s = sim.state;
-      expect(s.pondStock).toBeGreaterThanOrEqual(0);
-      expect(s.pondStock).toBeLessThanOrEqual(s.pondCapacity);
+      expect(s.lakeStock).toBeGreaterThanOrEqual(0);
+      expect(s.lakeStock).toBeLessThanOrEqual(s.lakeCapacity);
+      expect(s.granary).toBeGreaterThanOrEqual(0);
       for (const v of s.villagers) {
         expect(v.wealth).toBeGreaterThanOrEqual(0);
         for (const trait of [v.disposition, v.influence]) {

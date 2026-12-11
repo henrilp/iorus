@@ -1,6 +1,6 @@
 # 0016. La taille de l'étang est un réglage du joueur : grand ou petit
 
-- Statut : Acceptée
+- Statut : Acceptée ; en partie remplacée par [0031](0031-village-de-pecheurs.md) (les tailles proposées : un lac de 150, 200 ou 300)
 - Date : 2026-11-22
 
 ## Contexte

@@ -1,6 +1,6 @@
 # 0021. Des sanctions graduées : la peine grandit avec la faute, pas avec la taille du village
 
-- Statut : Acceptée
+- Statut : Acceptée ; en partie remplacée par [0031](0031-village-de-pecheurs.md) (au grenier, la norme est le dû, plus la moyenne)
 - Date : 2026-11-22
 - Remplace en partie : [0007](0007-sanctions-limitees-au-grenier.md) et [0011](0011-sanctions-de-la-surpeche.md) (le nombre d'amendes qu'un fautif peut recevoir)
 

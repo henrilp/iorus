@@ -7,15 +7,26 @@
  *   --params a,b      ne balayer que ces paramètres
  *   --factors 0.5,2   facteurs appliqués aux valeurs par défaut (défaut : 0.5,0.75,1.5,2)
  *   --seeds 10        nombre de graines (défaut : 5, comme les tests)
- *   --only sweep|game|pond ne produire qu'une partie du rapport
- *                    (sweep : valeurs par défaut du moteur ; game : configuration du jeu, fiche 0029)
+ *   --only sweep|game|lake ne produire qu'une partie du rapport
+ *                    (sweep : valeurs par défaut du moteur ; game : configuration du jeu et voisinage, fiche 0029 ;
+ *                    lake : le lac seul et les indicateurs du village mélangé, fiche 0031)
  */
 import { type Condition, holds, SEEDS } from '../checks/helpers';
 import { GAME_CHECK_PARAMS, GAME_PARAMS } from '../sim/gameConfig';
 import type { SimParams } from '../sim/params';
 import { PARAM_SPECS } from '../sim/paramSpec';
 import { STATUS_LABELS } from '../sim/paramSpec';
-import { pondGrid, POND_GROWTHS, POND_RATIOS, POND_SCENARIOS } from './pond';
+import {
+  LAKE_CAPACITIES,
+  LAKE_RATIOS,
+  LAKE_WINTERS,
+  lakeCell,
+  NEIGHBOR_COUNTS,
+  VILLAGE_BIRTHS,
+  VILLAGE_LAKES,
+  VILLAGE_YEARS,
+  villageIndicators,
+} from './lake';
 import { ALL_CHECKS, DEFAULT_FACTORS, evaluate, exclusions, sweep, sweepableParams, type Variation } from './sweep';
 
 const num = (x: number, digits = 2) => x.toFixed(digits).replace('.', ',').replace('-', '−');
@@ -32,8 +43,14 @@ function parseArgs(args: string[]) {
     params: get('params')?.split(',') as (keyof SimParams)[] | undefined,
     factors: get('factors')?.split(',').map(Number) ?? DEFAULT_FACTORS,
     seeds: Array.from({ length: seedCount }, (_, i) => i + 1),
-    only: get('only') as 'sweep' | 'game' | 'pond' | undefined,
+    only: get('only') as 'sweep' | 'game' | 'lake' | undefined,
   };
+}
+
+/** F1, F2… pour les faits, H1, H2… pour les hypothèses, dans l'ordre de `ALL_CHECKS`. */
+function checkCodes(): string[] {
+  const facts = ALL_CHECKS.filter((c) => c.kind === 'fait').length;
+  return ALL_CHECKS.map(({ kind }, i) => (kind === 'fait' ? `F${i + 1}` : `H${i + 1 - facts}`));
 }
 
 function describeCondition(c: Condition): string {
@@ -49,7 +66,7 @@ function sweepReport(
   intro: string[] = [],
 ): string[] {
   const lines: string[] = [];
-  const codes = ALL_CHECKS.map(({ kind }, i) => (kind === 'fait' ? `F${i + 1}` : `H${i + 1 - ALL_CHECKS.filter((c) => c.kind === 'fait').length}`));
+  const codes = checkCodes();
   const baseline = evaluate(base, seeds);
   const baseLabel = Object.keys(base).length === 0 ? 'Avec les valeurs par défaut' : 'Avec la configuration';
 
@@ -99,27 +116,90 @@ function sweepReport(
   return lines;
 }
 
-function pondReport(seeds: number[]): string[] {
-  const lines: string[] = ['## L’étang peut-il s’éteindre ?', ''];
+function lakeReport(seeds: number[], progress: (message: string) => void): string[] {
+  const lines: string[] = ['## Le lac seul', ''];
   lines.push(
-    'Seuil d’extinction, en adultes qui ne se modèrent pas du tout : ρ × taille de départ, avec ρ = croissance × capacité par villageois ÷ pêche maximale (valeur par défaut : ρ = 3,75). La grille fait varier ρ par la pêche maximale, pour trois croissances de l’étang. Village de 30, 100 ans ; mesures sur les 20 dernières années.',
+    `Calcul sans le moteur (src/checks/lake.ts) : ${30} pêcheurs au même effort, sans aléa ni enfants, 300 ans, moyenne des 20 dernières années ; les autres paramètres gardent leur valeur par défaut. Les prises sont par saison, hiver compris. Ce sont les conditions des hypothèses « le lac nourrit », « dilemme du lac » et « la surpêche appauvrit » :`,
     '',
-    'Chaque case : étang moyen (fraction de la capacité), nombre de graines où il est épuisé, adultes moyens.',
+    '- nourrit : prise au meilleur effort − (repas + un enfant), > 0 ;',
+    '- dilemme : prise au plein effort ÷ prise au meilleur effort, < 0,9 ;',
+    '- plein effort : prise au plein effort de tous − repas, > 0 ;',
+    '- effondrement : pêcheurs à plein effort qui vident le lac, en multiple du village de départ, > 1,2.',
+    '',
+    '| Hiver | Capacité / villageois | Pêche max | Rapport | Meilleur effort | Nourrit | Dilemme | Plein effort | Effondrement |',
+    '|---|---|---|---|---|---|---|---|---|',
+  );
+  const mark = (ok: boolean, text: string) => (ok ? text : `**${text}**`);
+  for (const winterSeverity of LAKE_WINTERS) {
+    for (const capacity of LAKE_CAPACITIES) {
+      for (const ratio of LAKE_RATIOS) {
+        const c = lakeCell({ winterSeverity, lakeCapacityPerVillager: capacity, maxCatch: Math.round(capacity * ratio) });
+        const all = c.feeds > 0 && c.dilemma < 0.9 && c.fullFeeds > 0 && c.collapse > 1.2;
+        lines.push(
+          `| ${num(winterSeverity)} | ${capacity} | ${c.maxCatch}${all ? ' ★' : ''} | ${num(c.maxCatch / capacity)} | ${num(c.bestEffort)} | ${mark(c.feeds > 0, num(c.feeds, 1))} | ${mark(c.dilemma < 0.9, num(c.dilemma))} | ${mark(c.fullFeeds > 0, num(c.fullFeeds, 1))} | ${mark(c.collapse > 1.2, num(c.collapse))} |`,
+        );
+      }
+    }
+  }
+  lines.push('', '★ : les quatre conditions tiennent. En gras : la condition casse.', '');
+  lines.push(
+    'À pêche maximale égale (40), la taille du lac change aussi le moment où le dilemme apparaît :',
+    '',
+    '| Capacité / villageois | Meilleur effort | Nourrit | Dilemme | Plein effort | Effondrement |',
+    '|---|---|---|---|---|---|',
+  );
+  for (const capacity of VILLAGE_LAKES) {
+    const c = lakeCell({ lakeCapacityPerVillager: capacity });
+    lines.push(`| ${capacity} | ${num(c.bestEffort)} | ${num(c.feeds, 1)} | ${num(c.dilemma)} | ${num(c.fullFeeds, 1)} | ${num(c.collapse)} |`);
+  }
+  lines.push('');
+
+  lines.push('## Le village mélangé : indicateurs, sans seuil', '');
+  lines.push(
+    `Village mélangé de ${30} (disposition 0,5 ± 0,2), ${VILLAGE_YEARS} ans, ${seeds.length} graines. Le jeu est un bac à sable : famines, chutes et villages disparus sont permis ; ils sont montrés ici, sans seuil (fiche 0031). Croissance : plus haute population ÷ départ (moyenne). Chute : plus forte baisse depuis le plus haut (pire graine). Grenier vide : part des hivers où le grenier n’a pas couvert tout le secours. Sans verser : part des hivers d’adultes sans enfant qui n’ont rien versé de l’année où il leur a fallu du secours ou où ils ont eu faim.`,
     '',
   );
-  for (const scenario of POND_SCENARIOS) {
-    const cells = pondGrid(scenario.composition, seeds);
-    lines.push(`### ${scenario.label}`, '');
-    lines.push(`| ρ (seuil en adultes) | ${POND_GROWTHS.map((g) => `croissance ${num(g)}`).join(' | ')} |`, `|---|${POND_GROWTHS.map(() => '---').join('|')}|`);
-    for (const ratio of POND_RATIOS) {
-      const row = POND_GROWTHS.map((growth) => {
-        const c = cells.find((x) => x.ratio === ratio && x.growth === growth)!;
-        return `${num(c.pond)} · ${c.depleted}/${c.seeds} épuisé · ${Math.round(c.adults)} ad. (pêche max ${num(c.maxCatch, 1)})`;
-      });
-      lines.push(`| ${num(ratio)} (${Math.round(ratio * 30)}) | ${row.join(' | ')} |`);
+  for (const [label, base] of [
+    ['Valeurs par défaut', {}],
+    ['Configuration du jeu (chef compris)', GAME_PARAMS],
+  ] as const) {
+    lines.push(`### ${label}`, '');
+    lines.push(
+      '| Lac | Natalité | Croissance | Disparus | Morts de faim / partie | Chute | Lac moyen | Grenier vide | Sans verser |',
+      '|---|---|---|---|---|---|---|---|---|',
+    );
+    for (const lakeCapacityPerVillager of VILLAGE_LAKES) {
+      for (const birthProbability of VILLAGE_BIRTHS) {
+        progress(`\rvillage mélangé, ${label.toLowerCase()} : lac ${lakeCapacityPerVillager}, natalité ${birthProbability}   `);
+        const r = villageIndicators({ ...base, lakeCapacityPerVillager, birthProbability }, seeds);
+        lines.push(
+          `| ${lakeCapacityPerVillager} | ${num(birthProbability)} | ${num(r.growth)} | ${r.extinct}/${r.seeds} | ${num(r.starved, 1)} | ${num(r.worstDrop)} | ${num(r.lake)} | ${num(r.winterUncovered)} | ${num(r.freeRiderWinter)} |`,
+        );
+      }
     }
     lines.push('');
   }
+  progress('\n');
+  return lines;
+}
+
+function neighborReport(seeds: number[], progress: (message: string) => void): string[] {
+  const lines: string[] = ['## Le voisinage dans la configuration du jeu', ''];
+  lines.push(
+    'La question ouverte de la fiche 0029 : combien de voisins chacun observe. Toutes les vérifications, avec la configuration du jeu (sans le chef, comme plus haut), pour plusieurs nombres de voisins observés ; 0 : tout le village. Chaque case : la marge (négative et en gras quand la vérification casse).',
+    '',
+  );
+  const codes = checkCodes();
+  lines.push(`| Voisins | ${codes.join(' | ')} |`, `|---|${codes.map(() => '---').join('|')}|`);
+  for (const observedNeighbors of NEIGHBOR_COUNTS) {
+    progress(`\rvoisinage : ${observedNeighbors}   `);
+    const outcomes = evaluate({ ...GAME_CHECK_PARAMS, observedNeighbors }, seeds);
+    lines.push(`| ${observedNeighbors} | ${outcomes.map((o) => (o.ok ? num(o.margin) : `**${num(o.margin)}**`)).join(' | ')} |`);
+  }
+  progress('\n');
+  lines.push('', 'Codes :', '');
+  ALL_CHECKS.forEach(({ check, kind }, i) => lines.push(`- ${codes[i]} (${kind}) : ${check.title}.`));
+  lines.push('');
   return lines;
 }
 
@@ -158,10 +238,10 @@ export function main(argv: string[], progress: (message: string) => void = () =>
       '',
     ];
     lines.push(...sweepReport(variations, opts.factors, opts.seeds, base, 'Avec la configuration du jeu', intro));
+    lines.push(...neighborReport(opts.seeds, progress));
   }
-  if (opts.only === undefined || opts.only === 'pond') {
-    progress('grille de l’étang…\n');
-    lines.push(...pondReport(opts.seeds));
+  if (opts.only === undefined || opts.only === 'lake') {
+    lines.push(...lakeReport(opts.seeds, progress));
   }
   progress(`terminé en ${Math.round((Date.now() - started) / 1000)} s\n`);
   return lines.join('\n');

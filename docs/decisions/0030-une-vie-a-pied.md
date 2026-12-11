@@ -1,6 +1,6 @@
 # 0030. Une vie à pied : les maisons sur l'anneau du moteur, la saison prévue sur une copie, des gestes qui fixent la ligne de conduite
 
-- Statut : Proposée
+- Statut : Proposée ; en partie remplacée par [0031](0031-village-de-pecheurs.md) (le plan et les gestes)
 - Date : 2026-11-22
 
 ## Contexte

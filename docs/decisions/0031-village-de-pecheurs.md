@@ -1,6 +1,6 @@
 # 0031. Un village de pêcheurs au bord d'un lac : une seule nourriture, un grenier qui stocke, un dû fixé par le chef
 
-- Statut : Proposée
+- Statut : Acceptée
 - Date : 2026-12-10
 
 ## Contexte
@@ -244,7 +244,7 @@ Les chiffres de cette partie viennent de `pnpm pecheurs --seeds 10` (recherche e
 5. **Place des faits stylisés.** Aucun seuil n'est assoupli.
    - **Restent dans `stylizedFacts.ts`** les faits sur le lac, qui ont une source.
      - F4, la tragédie des communs (Hardin, Gordon), tient.
-     - F5, les sanctions de la surpêche (Ostrom, Walker et Gardner), casse : 0,04 pour un seuil de 0,05. La piste : avec le besoin d'abord, chacun pêche au moins son besoin, et les sanctions n'agissent que sur ce qui dépasse. À l'étape 3, on mesurera des sanctions au lac qui visent la pêche au-delà du besoin. Ce serait une règle nouvelle, qu'Henri décidera au vu de la mesure. Le moteur ne sera pas commité avec F5 cassé sans qu'il l'ait décidé.
+     - F5, les sanctions de la surpêche (Ostrom, Walker et Gardner), casse : 0,04 pour un seuil de 0,05. La piste : avec le besoin d'abord, chacun pêche au moins son besoin, et les sanctions n'agissent que sur ce qui dépasse. À l'étape 3, on mesurera des sanctions au lac qui visent la pêche au-delà du besoin. Ce serait une règle nouvelle, qu'Henri décidera au vu de la mesure. Le moteur ne sera pas commité avec F5 cassé sans qu'il l'ait décidé. *Tranché à l'étape 3 (plus bas) : la cause est démographique, F5 se mesure sur les années 5 à 20.*
    - **Passent dans `calibrationHypotheses.ts`** :
      - F2 et F3 (Fehr et Gächter). Ces faits viennent de jeux de bien public à multiplicateur, alors que le grenier est ici une assurance. F3 est reformulé en « avec sanctions, presque personne ne verse moins que le dû », puisque l'écart de part versée est plafonné par le dû (0,09 pour un seuil de 0,1) ;
      - F1, le village généreux, qui n'a pas de source.
@@ -252,11 +252,39 @@ Les chiffres de cette partie viennent de `pnpm pecheurs --seeds 10` (recherche e
    - **F6 et F7 (l'invasion)** n'ont pas de source. F6 tient et passe dans les hypothèses. F7 casse dans tous les réglages (−0,08 pour un seuil de 0,2) et quitte les vérifications. C'est un résultat mesuré, à garder dans la fiche du moteur : la disposition peut descendre jusqu'au dû sans être punie, si bien que les sanctions ne contiennent plus l'invasion. C'est l'argument pour l'officier de justice.
 6. **La configuration du jeu et la question ouverte de [0029](0029-configuration-du-jeu.md)** (combien de voisins on observe) sont mesurées à l'étape 3, quand l'outil de robustesse fait tourner la configuration du jeu sur le nouveau moteur. Les trois voies de 0029 sont alors présentées à nouveau à Henri.
 
-La fiche reste « Proposée » jusqu'au commit du moteur (étape 3), où son statut et ceux des fiches qu'elle remplace changent.
+La fiche reste « Proposée » jusqu'au commit du moteur (étape 3), où son statut et ceux des fiches qu'elle remplace changent. *Fait au commit de l'étape 3.*
+
+### Étape 3 : décisions d'Henri
+
+1. **Les étapes 3 à 5 se font sur une branche, `pecheurs`.** Le nouveau moteur casse le labo, la vie en texte et le jeu, qui parlent encore de champ, de sacs et d'étang, et qui ne seront adaptés qu'aux étapes 4 et 5. Chaque étape y fait un commit, validé par Henri. `main`, déployée sur GitHub Pages à chaque push, ne change pas avant la fusion, quand le jeu tourne sur le nouveau modèle.
+2. **F5 (les sanctions de la surpêche) se mesure sur les années 5 à 20, au lieu de 40 à 60.** Le seuil (0,05) ne change pas. La mesure (prototype, 10 graines, profiteurs à 15 %) montre pourquoi le scénario ancien ne convient plus :
+
+   | Natalité | Années 5-20 | Années 10-30 | Années 20-40 | Années 40-60 |
+   |---|---|---|---|---|
+   | 0,04 | 0,068 | 0,052 | 0,016 | −0,056 |
+   | 0,05 | 0,066 | 0,051 | 0,008 | 0,043 |
+   | 0,06 | 0,063 | 0,065 | 0,056 | 0,038 |
+
+   Au début, les sanctions préservent bien le lac. Ensuite, un lac mieux tenu nourrit plus d'enfants (à 0,04 : 34 habitants au lieu de 27 vers 40-60 ans), et l'écart sur le lac se perd dans la population. Les naissances sans condition font que la fenêtre ancienne mesure la démographie plus que les sanctions. Les années 5 à 20 couvrent surtout le temps où les enfants nés pendant la partie ne pêchent pas encore (ils commencent à 15 ans). Elles sont aussi plus proches des expériences d'Ostrom, Walker et Gardner, faites avec des groupes de taille fixe. La marge est mince (0,063 à 0,068 pour un seuil de 0,05), et l'outil de robustesse dira ce qu'elle vaut. Une autre règle de sanction au lac (viser la pêche au-delà du besoin) n'a pas été retenue : avec « le besoin d'abord », la modération porte déjà exactement sur ce qui dépasse le besoin, et la cause est démographique.
+
+### Étape 3 : le moteur
+
+Le moteur (`src/sim/`) suit maintenant cette fiche. Avant le commit, il a été comparé au prototype saison par saison sur 80 ans, 3 graines, deux villages et trois réglages (défaut ; sanctions ; chef, 2 voisins, mauvaises années et arrivées) : mêmes chiffres. Les chiffres ci-dessous viennent de `pnpm robustness` (5 graines).
+
+- **Les vérifications.** Restent des faits stylisés : la tragédie des communs (F4) et les sanctions de la surpêche (F5, années 5 à 20). Deviennent des hypothèses : le village généreux, le passager clandestin, les sanctions au grenier reformulées, l'invasion, le village d'égoïstes qui survit, et quatre cibles du calibrage : le lac nourrit un adulte et un enfant au meilleur effort (cible 1), le dilemme du lac (cible 2, < 0,9), la surpêche qui appauvrit avant de tuer (cible 4, plein effort qui nourrit encore au départ, effondrement au-delà de 1,2 fois le village), le village qui peut grandir (cible 6, > 1,5). Les cibles 1, 2 et 4 se calculent sur le lac seul, sans le moteur (`src/checks/lake.ts`). F7 quitte les vérifications ; son résultat est écrit plus haut.
+- **Les sanctions au grenier, reformulées.** Mesure : la part de ceux qui ont un surplus et en versent moins que le dû moins l'écart toléré, en année 10, avec 15 % de profiteurs. Elle vaut environ 0,16 sans sanctions (ce sont les profiteurs) et 0,04 avec. Seuil proposé : 0,1, qui sépare les deux cas. Un seuil de 0,2 aurait tenu sans sanctions.
+- **Avec les valeurs par défaut, tout tient, mais F5 tient de justesse** : 0,054 pour un seuil de 0,05 (0,066 sur 10 graines dans le prototype). Il casse sous 25 des 115 variations, dont la moitié ou le double de la taille du lac, de la pêche maximale et de la croissance du lac. F4 casse sous 38 variations, surtout celles du lac et de la démographie (espérance de vie, âge maximal au départ).
+- **Avec la configuration du jeu, F5 et le passager clandestin cassent**, comme dans l'ancien modèle : F5 à 0,039, le passager clandestin à −0,086 pour un seuil de −0,1. Les autres vérifications tiennent.
+- **Le voisinage ([0029](0029-configuration-du-jeu.md)), mesuré dans la configuration du jeu.** Avec 0 voisin (tout le village), F5 et le passager clandestin tiennent, mais l'invasion casse (−0,08 de marge). Avec 2 voisins, F5 et le passager clandestin cassent de peu (−0,01 chacun). Avec 4, 6 ou 10 voisins, F5 tient à peine et le passager clandestin casse toujours de peu. Aucun nombre de voisins ne fait tout tenir.
+- **La taille du lac, à pêche maximale égale (40)**, décide aussi du dilemme : petit lac (150), le plein effort vide le lac dès le départ ; lac moyen (200), dilemme dès le départ ; grand lac (300), pas de dilemme au départ, le lac ne s'effondre à plein effort qu'au-delà de 1,9 fois le village. Ce sont les trois tailles proposées au joueur, en remplacement de [0016](0016-taille-de-l-etang-au-choix.md).
+- **Les cibles 3 et 5, mesurées sur toute la partie** (village mélangé, 150 ans) : le grenier ne couvre pas le secours dans 0 à 5 % des hivers ; la moitié environ des hivers d'adultes sans enfant qui n'ont rien versé de l'année demandent du secours. Ce second chiffre mêle ceux qui gardent tout et ceux qui n'avaient pas de surplus : ce n'est pas la cible 3 telle que la fiche la décrit.
+- **`sanctionFine` n'est plus sourcé** (« à sourcer ») : le rapport de 1 à 3 vient d'un bien public à multiplicateur, et la fiche demande qu'aucun paramètre ne reste sourcé sans que la source dise quelque chose d'un stock.
 
 ### Ce qui reste ouvert
 
-- Les sanctions au lac au-delà du besoin, pour F5 (étape 3).
-- La configuration du jeu et la question de [0029](0029-configuration-du-jeu.md) (étape 3).
-- Les étapes 3 à 6 de l'ordre de construction.
+- La question de [0029](0029-configuration-du-jeu.md), avec les mesures de l'étape 3 ci-dessus.
+- La fragilité de F5 : le fait tient avec les valeurs par défaut, sans marge.
+- Le seuil des sanctions au grenier (0,1), proposé.
+- Préciser [0001](0001-fable-sans-etiquette-politique.md) et AGENTS.md sur « pas de morale », par une fiche.
+- Les étapes 4 à 6 de l'ordre de construction.
 
