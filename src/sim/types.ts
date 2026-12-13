@@ -35,6 +35,13 @@ export interface Villager {
   yearShareSeasons: number;
   parentId: number | null;
   /**
+   * Clé de ses tirages (fiche 0033) : elle vient de sa place au départ, de son rang parmi les enfants de son parent,
+   * ou de son arrivée, jamais de l'ordre de création. Elle reste la même quand un choix du joueur change la partie.
+   */
+  rngKey: number;
+  /** Nombre d'enfants qu'il a eus, pour donner sa clé au suivant. */
+  childrenBorn: number;
+  /**
    * Place de sa maison le long de la rive : un entier, négatif pour les maisons ajoutées au bout gauche.
    * Un enfant prend la place de son parent et s'installe donc juste à côté de lui. Les deux bouts de la rive
    * ne sont pas voisins (fiche 0031).

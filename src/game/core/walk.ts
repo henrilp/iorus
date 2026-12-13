@@ -4,7 +4,7 @@
  *
  * Pendant un chapitre, une saison se joue à la vitesse de la marche. Au début de chaque saison, on sait déjà ce que
  * chacun va pêcher et porter au grenier : on rejoue la partie sur une copie (`replay`) et on calcule la saison
- * d'avance. Le nombre et l'ordre des tirages du moteur ne dépendent pas de ce que décide le joueur ; la prévision est
+ * d'avance. Chaque tirage du moteur a sa clé et ne dépend pas de ce que décide le joueur (fiche 0033) ; la prévision est
  * donc exacte (testé), et la prise du joueur se lit lancer après lancer. Une seule exception, rare : quand le lac est
  * presque vide, le moteur réduit la prise de tous pour ne pas pêcher plus qu'il n'y a de poissons, et la prise des
  * autres dépend alors de celle du joueur. Le hasard du moteur n'est jamais touché. À la fin de la saison, le moteur
@@ -574,8 +574,10 @@ export class WalkSession {
     for (const j of s.journal) if (j.season === s.season) copy.act(j.action);
     const adults = new Map(this.adults().map((v) => [v.id, this.sim.need(v)]));
     const density = this.lakeLevel();
+    // Ceux qui meurent à la fin de la saison ont pêché et déposé : on lit la liste d'avant la saison.
+    const before = [...copy.state.villagers];
     copy.step();
-    for (const v of copy.state.villagers) {
+    for (const v of before) {
       const need = adults.get(v.id);
       if (need === undefined) continue;
       const l = v.last;

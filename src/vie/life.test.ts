@@ -61,7 +61,8 @@ describe('une vie en texte', () => {
   test('une mauvaise année arrête le temps et demande un choix', () => {
     const { moments, session } = playLife({ ...settings, params: { ...settings.params, leanYearProbability: 0.3 } }, 3);
     expect(moments).toContain('lean-year');
-    expect(session.log.some((e) => e.text.includes('Mauvaise année'))).toBe(true);
+    // Racontée au bilan de la saison pendant un chapitre, ou entre deux chapitres.
+    expect(session.log.some((e) => /[Mm]auvaise année/.test(e.text))).toBe(true);
   });
 
   test('le bilan de la saison dit la prise, ce que mange le foyer et le dû', () => {
@@ -83,8 +84,8 @@ describe('une vie en texte', () => {
 
   test('le joueur chef fixe le dû, par dixièmes jusqu’au maximum, et ne pêche pas', () => {
     expect(dueChoices(0.6)).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
-    // Cherche une graine où le joueur devient chef, en choisissant chaque fois le dû le plus haut.
-    for (let seed = 1; seed <= 60; seed++) {
+    // Cherche une graine où le joueur devient chef (environ une sur 25), en choisissant chaque fois le dû le plus haut.
+    for (let seed = 1; seed <= 200; seed++) {
       const session = new LifeSession({ ...settings, seed, params: { ...settings.params, chiefEnabled: true } });
       let chose = false;
       for (let guard = 0; guard < 5000 && session.phase !== 'over' && !chose; guard++) {

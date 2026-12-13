@@ -61,6 +61,37 @@ describe('une vie jouée', () => {
     expect(others(b)).toEqual(others(a));
   });
 
+  test('changer de conduite ne rebat pas le hasard du reste de la partie (fiche 0033)', () => {
+    const params = { ...config.params, leanYearProbability: 0.1, chiefEnabled: true };
+    const a = new Simulation({ ...config, params, life: { conduct: { share: 0, restraint: 0, children: true } } });
+    const b = new Simulation({ ...config, params, life: { conduct: { share: 1, restraint: 1, children: false } } });
+    const lifespans = (sim: Simulation, seen: Map<number, number>) => {
+      for (const v of sim.state.villagers) seen.set(v.rngKey, v.lifespanYears);
+    };
+    const seenA = new Map<number, number>();
+    const seenB = new Map<number, number>();
+    for (let i = 0; i < 60 * spy; i++) {
+      a.step();
+      b.step();
+      lifespans(a, seenA);
+      lifespans(b, seenB);
+    }
+    // Les deux villages ont divergé…
+    expect(a.state.villagers.length).not.toBe(b.state.villagers.length);
+    // … mais les mauvaises années tombent aux mêmes saisons…
+    expect(a.state.history.map((m) => m.leanYear)).toEqual(b.state.history.map((m) => m.leanYear));
+    expect(a.state.history.some((m) => m.leanYear)).toBe(true);
+    // … et qui existe dans les deux parties y a la même durée de vie.
+    let shared = 0;
+    for (const [key, life] of seenA) {
+      const other = seenB.get(key);
+      if (other === undefined) continue;
+      shared += 1;
+      expect(other).toBe(life);
+    }
+    expect(shared).toBeGreaterThan(config.size);
+  });
+
   test('« comme mes voisins » suit sa croyance', () => {
     const sim = new Simulation(config);
     untilAdult(sim);

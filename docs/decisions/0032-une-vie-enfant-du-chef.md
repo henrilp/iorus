@@ -93,8 +93,8 @@ Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche l
 
 - **A. Le joueur naît à 0 an, enfant du chef.** `playerStartAge` existe ; il faut que le parent soit tiré parmi les adultes de 18 à 25 ans et qu'il soit le chef au lancement.
 - **B. La succession héréditaire, en option** : passation à l'âge fixé ou à la mort du parent, intérim, désignation de l'héritier par le joueur. Seul le village de la vie jouée l'active ; les vérifications désactivent déjà le chef (`GAME_CHECK_PARAMS`), donc les faits stylisés ne bougent pas.
-- **C. Un aléa qui ne se rebat pas.** Aujourd'hui, tout l'aléa passe par un seul flux (`src/sim/rng.ts`) : le nombre de tirages dépend de qui est vivant et de qui peut être sanctionné. Changer un choix à 20 ans change donc tout le hasard qui suit, jusqu'aux mauvaises années (`src/sim/engine.ts`, tirées dans le même flux). Rejouer une graine ne compare alors rien de fiable, ce que 0020 notait déjà. Il faut que chaque tirage ne dépende que de la graine, de sa nature, de qui et de quand. C'est une décision d'architecture, avec sa fiche : elle change toutes les parties, donc les chiffres de chaque fait, sans en changer la loi. À faire avant tout prototype de comparaison.
-- **D. Le village de la vie jouée à une douzaine d'adultes, sans nouveaux venus.** La configuration du jeu ([0029](0029-configuration-du-jeu.md)) sert aujourd'hui aux deux modes et active les nouveaux venus : la vie jouée a besoin de ses propres réglages par-dessus, et l'outil de robustesse doit revérifier les deux.
+- **C. Un aléa qui ne se rebat pas.** Aujourd'hui, tout l'aléa passe par un seul flux (`src/sim/rng.ts`) : le nombre de tirages dépend de qui est vivant et de qui peut être sanctionné. Changer un choix à 20 ans change donc tout le hasard qui suit, jusqu'aux mauvaises années (`src/sim/engine.ts`, tirées dans le même flux). Rejouer une graine ne compare alors rien de fiable, ce que 0020 notait déjà. Il faut que chaque tirage ne dépende que de la graine, de sa nature, de qui et de quand. C'est une décision d'architecture, avec sa fiche : elle change toutes les parties, donc les chiffres de chaque fait, sans en changer la loi. À faire avant tout prototype de comparaison. *Fait le 2026-12-13 : fiche [0033](0033-alea-par-cle.md).*
+- **D. Le village de la vie jouée à une douzaine d'adultes, sans nouveaux venus, avec des enfants au départ.** La configuration du jeu ([0029](0029-configuration-du-jeu.md)) sert aujourd'hui aux deux modes et active les nouveaux venus : la vie jouée a besoin de ses propres réglages par-dessus, et l'outil de robustesse doit revérifier les deux.
 
 ### Ce qu'il faut mesurer avant de construire
 
@@ -121,7 +121,7 @@ Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche l
 ### Ordre de construction proposé
 
 1. Les mesures ci-dessus. *Faites le 2026-12-11, avec le moteur lui-même plutôt que le prototype de mesure (plus bas).*
-2. L'aléa par clé (C), avec sa fiche.
+2. L'aléa par clé (C), avec sa fiche. *Fait le 2026-12-13 ([0033](0033-alea-par-cle.md)).*
 3. La naissance du joueur et la succession héréditaire (A, B), le petit village (D).
 4. Un prototype en texte de la chefferie, adapté de `vie/` : une graine fixe, un point de reprise à la passation, la fin avec ses faits comparés. Si rejouer un quart d'heure de chefferie pour faire mieux n'intéresse pas en texte, le reste n'y changera rien.
 5. Ensuite seulement, le rythme continu dans le jeu à pied.
@@ -183,6 +183,6 @@ Les autres vérifications (H3, H4, H6 à H9) tiennent dans tous ces cas. Aucun s
 À trancher par Henri ; rien n'est changé dans le moteur ni dans les vérifications.
 
 1. **Les nouveaux venus** : des groupes proportionnés au village, ou aucun dans la vie jouée. Cela vaut aussi pour le village de 30. *Tranché le 2026-12-13 : aucun dans la vie jouée ; le bac à sable les garde (voir « Un petit village »).*
-2. **Les vérifications restent sur 30 adultes.** Le petit village de la vie jouée serait une configuration de jeu qui ne prouve pas les faits stylisés, et le jeu le dirait.
-3. **La partie « configuration du jeu » de l'outil de robustesse passe à au moins 20 graines** : sur 5, elle est trop optimiste.
-4. **Un village de départ avec des enfants**, pour que le joueur ait des gens de son âge.
+2. **Les vérifications restent sur 30 adultes.** Le petit village de la vie jouée serait une configuration de jeu qui ne prouve pas les faits stylisés, et le jeu le dirait. *Tranché le 2026-12-13 : oui ; `SIZE` reste à 30 dans `src/checks/compositions.ts`.*
+3. **La partie « configuration du jeu » de l'outil de robustesse passe à au moins 20 graines** : sur 5, elle est trop optimiste. *Tranché le 2026-12-13 : oui ; elle tourne sur au moins 20 graines, quel que soit `--seeds`.*
+4. **Un village de départ avec des enfants**, pour que le joueur ait des gens de son âge. *Tranché le 2026-12-13 : oui, pour la vie jouée ; à construire avec D, et à mesurer.*

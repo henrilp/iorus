@@ -6,7 +6,7 @@
  * Options :
  *   --params a,b      ne balayer que ces paramètres
  *   --factors 0.5,2   facteurs appliqués aux valeurs par défaut (défaut : 0.5,0.75,1.5,2)
- *   --seeds 10        nombre de graines (défaut : 5, comme les tests)
+ *   --seeds 10        nombre de graines (défaut : 5, comme les tests ; au moins GAME_MIN_SEEDS pour la configuration du jeu)
  *   --only sweep|game|lake ne produire qu'une partie du rapport
  *                    (sweep : valeurs par défaut du moteur ; game : configuration du jeu et voisinage, fiche 0029 ;
  *                    lake : le lac seul et les indicateurs du village mélangé, fiche 0031)
@@ -28,6 +28,12 @@ import {
   villageIndicators,
 } from './lake';
 import { ALL_CHECKS, DEFAULT_FACTORS, evaluate, exclusions, sweep, sweepableParams, type Variation } from './sweep';
+
+/**
+ * La configuration du jeu se vérifie sur au moins 20 graines : sur 5, F1 et H1 y semblaient tenir et cassaient
+ * sur 20 (fiche 0032, mesures du 2026-12-11).
+ */
+export const GAME_MIN_SEEDS = 20;
 
 const num = (x: number, digits = 2) => x.toFixed(digits).replace('.', ',').replace('-', '−');
 const factorLabel = (f: number) => `×${num(f, 2).replace(/,?0+$/, '')}`;
@@ -209,7 +215,7 @@ export function main(argv: string[], progress: (message: string) => void = () =>
   const started = Date.now();
   const lines: string[] = ['# Robustesse du modèle', ''];
   lines.push(
-    `Graines : ${opts.seeds.length}. Les vérifications sont exactement celles des tests (src/checks/), avec les mêmes seuils.`,
+    `Graines : ${opts.seeds.length}, et au moins ${GAME_MIN_SEEDS} pour la configuration du jeu. Les vérifications sont exactement celles des tests (src/checks/), avec les mêmes seuils.`,
     '',
   );
 
@@ -222,11 +228,13 @@ export function main(argv: string[], progress: (message: string) => void = () =>
   }
   if (opts.only === undefined || opts.only === 'game') {
     const base = GAME_CHECK_PARAMS;
+    const gameSeeds =
+      opts.seeds.length >= GAME_MIN_SEEDS ? opts.seeds : Array.from({ length: GAME_MIN_SEEDS }, (_, i) => i + 1);
     const params = opts.params ?? sweepableParams(base);
     const variations = sweep(
       params,
       opts.factors,
-      opts.seeds,
+      gameSeeds,
       (done, total) => progress(`\rconfiguration du jeu : ${done}/${total}${done === total ? '\n' : ''}`),
       base,
     );
@@ -237,8 +245,9 @@ export function main(argv: string[], progress: (message: string) => void = () =>
       'Les vérifications l’appliquent toutes, sauf le chef : les faits sur les sanctions comparent un village avec et sans sanctions fixées d’avance, qu’un chef changerait en cours de partie. Chaque vérification garde ses propres réglages (composition, sanctions), qui l’emportent.',
       '',
     ];
-    lines.push(...sweepReport(variations, opts.factors, opts.seeds, base, 'Avec la configuration du jeu', intro));
-    lines.push(...neighborReport(opts.seeds, progress));
+    intro.push(`Graines : ${gameSeeds.length}.`, '');
+    lines.push(...sweepReport(variations, opts.factors, gameSeeds, base, 'Avec la configuration du jeu', intro));
+    lines.push(...neighborReport(gameSeeds, progress));
   }
   if (opts.only === undefined || opts.only === 'lake') {
     lines.push(...lakeReport(opts.seeds, progress));

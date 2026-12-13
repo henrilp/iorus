@@ -1,7 +1,7 @@
 import { clamp01, fishingEffort, granaryShare, lakeRestraint, sanctionProbability } from './behavior';
 import { bins10, gini, mean } from './metrics';
 import { DEFAULT_PARAMS, type SimParams } from './params';
-import { Rng } from './rng';
+import { hashKey, Rng } from './rng';
 import type {
   ChiefPath,
   Composition,
@@ -16,6 +16,31 @@ import type {
   Traits,
   Villager,
 } from './types';
+
+/**
+ * Ce que tire chaque tirage du moteur, premier élément de sa clé (fiche 0033). Les nombres ne servent qu'à
+ * distinguer les tirages ; les changer change toutes les parties.
+ */
+const DRAW = {
+  setup: 1,
+  initial: 2,
+  child: 3,
+  arrival: 4,
+  arrivalVillager: 5,
+  lifespan: 6,
+  inherit: 7,
+  leanYear: 8,
+  restraint: 9,
+  catch: 10,
+  share: 11,
+  sanctionWilling: 12,
+  punisher: 13,
+  birth: 14,
+  imitation: 15,
+  chief: 16,
+} as const;
+
+const domainCode = (d: SanctionDomain) => (d === 'granary' ? 0 : 1);
 
 const emptyLast = (): LastActions => ({
   actor: false,
@@ -82,26 +107,28 @@ export class Simulation {
 
     // En mode observateur, le villageois du joueur remplace le premier villageois ; quand il vit sa vie, il naît à part.
     const observer = config.player !== undefined && config.life === undefined;
-    const traits = initialTraits(config.composition, config.size, this.rng);
+    // Le lancement ne dépend d'aucun choix du joueur : un seul flux suffit.
+    const setup = this.rng.at(DRAW.setup);
+    const traits = initialTraits(config.composition, config.size, setup);
     if (observer && config.player && traits.length > 0) traits[0] = { ...config.player };
     traits.forEach((tr, i) => {
       const isPlayer = observer && i === 0;
-      const v = this.createVillager(tr, null, i);
+      const v = this.createVillager(tr, null, i, hashKey(DRAW.initial, i));
       // Le villageois du joueur est un nouvel arrivant, jeune adulte.
-      const ageYears = isPlayer ? params.fertileAgeMin : this.rng.range(params.adultAge, params.initialMaxAge);
+      const ageYears = isPlayer ? params.fertileAgeMin : setup.range(params.adultAge, params.initialMaxAge);
       v.ageSeasons = Math.floor(ageYears * params.seasonsPerYear);
       v.wealth = params.startingWealth;
       v.isPlayer = isPlayer;
       this.state.villagers.push(v);
     });
-    if (config.life) this.startLife(config.life.conduct);
+    if (config.life) this.startLife(config.life.conduct, setup);
   }
 
   /**
    * Le joueur commence sa vie enfant d'un villageois de départ assez âgé pour l'avoir eu en âge fertile.
    * Il hérite de ses traits comme tout enfant ; ils seront remplacés par ce qu'il fera réellement.
    */
-  private startLife(conduct: PlayerConduct): void {
+  private startLife(conduct: PlayerConduct, setup: Rng): void {
     const s = this.state;
     const p = s.params;
     const age = (v: Villager) => v.ageSeasons / p.seasonsPerYear;
@@ -109,9 +136,10 @@ export class Simulation {
       (v) => age(v) >= p.fertileAgeMin + p.playerStartAge && age(v) <= p.fertileAgeMax + p.playerStartAge,
     );
     const oldest = s.villagers.reduce<Villager | undefined>((a, v) => (!a || v.ageSeasons > a.ageSeasons ? v : a), undefined);
-    const parent = candidates.length > 0 ? this.rng.pick(candidates) : oldest;
+    const parent = candidates.length > 0 ? setup.pick(candidates) : oldest;
     if (!parent) return;
-    const child = this.createVillager(this.inherit(parent), parent.id, parent.home);
+    const key = this.childKey(parent);
+    const child = this.createVillager(this.inherit(parent, key), parent.id, parent.home, key);
     child.ageSeasons = Math.floor(p.playerStartAge * p.seasonsPerYear);
     child.isPlayer = true;
     s.villagers.push(child);
@@ -216,7 +244,7 @@ export class Simulation {
 
     // 1. La saison : l'hiver est la dernière saison de l'année ; une mauvaise année peut commencer avec l'année.
     const inYear = (s.season - 1) % p.seasonsPerYear;
-    if (p.leanYearProbability > 0 && inYear === 0 && s.leanLeft === 0 && this.rng.chance(p.leanYearProbability)) {
+    if (p.leanYearProbability > 0 && inYear === 0 && s.leanLeft === 0 && this.rng.at(DRAW.leanYear, s.season).chance(p.leanYearProbability)) {
       s.leanLeft = p.leanYearSeasons;
     }
     const winter = inYear === p.seasonsPerYear - 1;
@@ -293,7 +321,7 @@ export class Simulation {
   /**
    * 2. La pêche, selon Schaefer : la prise est proportionnelle à l'effort et au stock. Chacun pêche d'abord le besoin
    * de son foyer, puis se modère sur le reste. Chaque pêcheur tire sa modération (sauf le joueur, qui la choisit)
-   * puis l'aléa de sa prise : le nombre et l'ordre des tirages ne dépendent pas de ce que décide le joueur.
+   * puis l'aléa de sa prise, chacun à sa clé : ce que décide le joueur ne change aucun tirage (fiche 0033).
    */
   private fish(actors: Villager[], factor: number, deps: Map<number, Villager[]>): void {
     const s = this.state;
@@ -302,8 +330,10 @@ export class Simulation {
     const perEffort = p.maxCatch * density * factor;
     const raw = actors.map((v) => {
       const conduct = this.conductOf(v);
-      const restraint = conduct ? chosen(conduct.restraint, v.beliefRestraint) : lakeRestraint(v, p, this.rng);
-      const noise = this.rng.normal(0, p.catchNoise);
+      const restraint = conduct
+        ? chosen(conduct.restraint, v.beliefRestraint)
+        : lakeRestraint(v, p, this.rng.at(DRAW.restraint, v.rngKey, s.season));
+      const noise = this.rng.at(DRAW.catch, v.rngKey, s.season).normal(0, p.catchNoise);
       const needEffort = perEffort > 0 ? this.need(v, deps) / perEffort : 1;
       v.last.actor = true;
       v.last.restraint = restraint;
@@ -326,7 +356,9 @@ export class Simulation {
     const p = s.params;
     for (const v of actors) {
       const conduct = this.conductOf(v);
-      const share = conduct ? chosen(conduct.share, v.beliefShare) : granaryShare(v, s.due, p, this.rng);
+      const share = conduct
+        ? chosen(conduct.share, v.beliefShare)
+        : granaryShare(v, s.due, p, this.rng.at(DRAW.share, v.rngKey, s.season));
       const surplus = Math.max(0, v.last.caught - this.need(v, deps));
       v.last.share = share;
       v.last.surplus = surplus;
@@ -390,17 +422,19 @@ export class Simulation {
         punisher.id !== s.controlledId &&
         punisher.wealth >= p.sanctionCost &&
         targets.some((t) => t.id !== punisher.id) &&
-        this.rng.chance(sanctionProbability(punisher, p)),
+        this.rng.at(DRAW.sanctionWilling, domainCode(domain), punisher.rngKey, s.season).chance(sanctionProbability(punisher, p)),
     );
     // Tour par tour, pour que les fautifs se partagent les sanctionneurs quand ils sont peu nombreux.
     let progress = true;
+    let round = 0;
     while (progress && willing.length > 0) {
       progress = false;
+      round += 1;
       for (const target of targets) {
         if ((remaining.get(target.id) ?? 0) <= 0) continue;
         const candidates = willing.filter((w) => w.id !== target.id);
         if (candidates.length === 0) continue;
-        const punisher = this.rng.pick(candidates);
+        const punisher = this.rng.at(DRAW.punisher, domainCode(domain), target.rngKey, s.season, round).pick(candidates);
         willing.splice(willing.indexOf(punisher), 1);
         punish(punisher, target);
         progress = true;
@@ -566,8 +600,9 @@ export class Simulation {
     });
     let births = 0;
     for (const parent of parents) {
-      if (!this.rng.chance(p.birthProbability)) continue;
-      const child = this.createVillager(this.inherit(parent), parent.id, parent.home);
+      if (!this.rng.at(DRAW.birth, parent.rngKey, s.season).chance(p.birthProbability)) continue;
+      const key = this.childKey(parent);
+      const child = this.createVillager(this.inherit(parent, key), parent.id, parent.home, key);
       child.isPlayer = parent.isPlayer;
       s.villagers.push(child);
       births += 1;
@@ -589,8 +624,9 @@ export class Simulation {
       for (const v of adults) {
         // Le joueur décide lui-même de sa conduite : il n'imite personne, mais on peut l'imiter.
         if (v.id === this.state.controlledId) continue;
-        if (!this.rng.chance(p.imitationProbability)) continue;
-        const model = this.rng.pick(adults);
+        const draw = this.rng.at(DRAW.imitation, v.rngKey, this.state.season);
+        if (!draw.chance(p.imitationProbability)) continue;
+        const model = draw.pick(adults);
         const m = before.get(model.id);
         const own = before.get(v.id)?.income;
         // Un adulte depuis moins d'une saison n'a pas encore de revenu à comparer.
@@ -626,10 +662,12 @@ export class Simulation {
       s.due = p.dueRate;
       return;
     }
+    // Tous les tirages d'un choix de chef viennent de la clé de sa saison.
+    const draw = this.rng.at(DRAW.chief, s.season);
     // Les premiers du chemin, du meilleur au moins bon ; le chef est tiré parmi eux.
     const best = (score: (v: Villager) => number, pool: Villager[]) => {
       const ranked = [...pool].sort((a, b) => score(b) - score(a) || a.id - b.id);
-      return this.rng.pick(ranked.slice(0, Math.max(1, p.chiefCandidates)));
+      return draw.pick(ranked.slice(0, Math.max(1, p.chiefCandidates)));
     };
     // Le revenu et la générosité se mesurent sur l'année : il faut avoir été adulte au moins une saison.
     const measured = adults.filter((v) => v.yearSeasons > 0);
@@ -639,14 +677,14 @@ export class Simulation {
       { path: 'highestIncome', pick: () => best((v) => (v.yearSeasons > 0 ? v.yearIncome / v.yearSeasons : 0), pool) },
       { path: 'mostGenerous', pick: () => best((v) => (v.yearShareSeasons > 0 ? v.yearShare / v.yearShareSeasons : 0), pool) },
     ];
-    const chosenPath = this.rng.pick(paths);
+    const chosenPath = draw.pick(paths);
     const chief = chosenPath.pick();
     s.chief = { id: chief.id, path: chosenPath.path, until: s.season + p.chiefTermYears * p.seasonsPerYear };
     let rules: { granary: boolean; lake: boolean; due: number } | null = null;
     if (chief.id !== s.controlledId) {
       rules = {
-        granary: this.rng.chance(chief.disposition),
-        lake: this.rng.chance(chief.disposition),
+        granary: draw.chance(chief.disposition),
+        lake: draw.chance(chief.disposition),
         due: Math.round(chief.disposition * p.dueRateMax * 10) / 10,
       };
       p.sanctionsEnabled = rules.granary;
@@ -665,11 +703,12 @@ export class Simulation {
   private arrive(): number {
     const s = this.state;
     const p = s.params;
-    if (p.arrivalProbability <= 0 || s.villagers.length === 0 || !this.rng.chance(p.arrivalProbability)) return 0;
+    if (p.arrivalProbability <= 0 || s.villagers.length === 0 || !this.rng.at(DRAW.arrival, s.season).chance(p.arrivalProbability)) return 0;
     for (let i = 0; i < p.arrivalSize; i++) {
       const home = this.arrivalsRight ? this.nextRight++ : this.nextLeft--;
-      const v = this.createVillager(drawTraits(this.composition, this.rng), null, home);
-      v.ageSeasons = Math.floor(this.rng.range(p.adultAge, p.initialMaxAge) * p.seasonsPerYear);
+      const draw = this.rng.at(DRAW.arrivalVillager, s.season, i);
+      const v = this.createVillager(drawTraits(this.composition, draw), null, home, hashKey(DRAW.arrivalVillager, s.season, i));
+      v.ageSeasons = Math.floor(draw.range(p.adultAge, p.initialMaxAge) * p.seasonsPerYear);
       v.wealth = p.startingWealth;
       s.villagers.push(v);
     }
@@ -683,16 +722,23 @@ export class Simulation {
     return isAdult(v, this.state.params);
   }
 
+  /** La clé du prochain enfant d'un parent : la sienne et le rang de l'enfant (fiche 0033). */
+  private childKey(parent: Villager): number {
+    parent.childrenBorn += 1;
+    return hashKey(DRAW.child, parent.rngKey, parent.childrenBorn);
+  }
+
   /** Traits d'un enfant : ceux de son parent, chacun avec une petite variation. */
-  private inherit(parent: Villager): Traits {
+  private inherit(parent: Villager, key: number): Traits {
     const p = this.state.params;
+    const draw = this.rng.at(DRAW.inherit, key);
     return {
-      disposition: clamp01(parent.disposition + this.rng.normal(0, p.inheritanceNoise)),
-      influence: clamp01(parent.influence + this.rng.normal(0, p.inheritanceNoise)),
+      disposition: clamp01(parent.disposition + draw.normal(0, p.inheritanceNoise)),
+      influence: clamp01(parent.influence + draw.normal(0, p.inheritanceNoise)),
     };
   }
 
-  private createVillager({ disposition, influence }: Traits, parentId: number | null, home: number): Villager {
+  private createVillager({ disposition, influence }: Traits, parentId: number | null, home: number, rngKey: number): Villager {
     const p = this.state.params;
     return {
       id: this.state.nextId++,
@@ -706,13 +752,15 @@ export class Simulation {
       wealth: 0,
       ageSeasons: 0,
       // Personne ne meurt de vieillesse avant l'âge adulte.
-      lifespanYears: Math.max(p.adultAge, this.rng.normal(p.lifeExpectancy, p.lifeExpectancySd)),
+      lifespanYears: Math.max(p.adultAge, this.rng.at(DRAW.lifespan, rngKey).normal(p.lifeExpectancy, p.lifeExpectancySd)),
       hungerSeasons: 0,
       yearIncome: 0,
       yearSeasons: 0,
       yearShare: 0,
       yearShareSeasons: 0,
       parentId,
+      rngKey,
+      childrenBorn: 0,
       home,
       isPlayer: false,
       last: emptyLast(),
