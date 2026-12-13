@@ -75,6 +75,7 @@ Forme : option 3. Chef : option 3. But : option 2. Village : une douzaine d'adul
 
 - **Une douzaine d'adultes au départ** dans la vie jouée. La capacité du lac reste proportionnelle au village de départ (200 par villageois, [0031](0031-village-de-pecheurs.md)) : le dilemme du lac ne change pas.
 - **Quelques personnes qui durent**, nommées et toujours reconnaissables : le parent, ceux de l'âge du joueur, ses enfants. Elles sont désignées par leurs liens (« ta sœur », « le fils de Paul »), et leurs répliques sont tirées du moteur.
+- **Pas de nouveaux venus dans la vie jouée.** *Ajouté le 2026-12-13, au vu des mesures (plus bas).* Le lac ne grandit pas quand ils arrivent : chaque groupe ajoute des bouches sans rien ajouter au lac, et les nouveaux venus deviennent la première cause de famine. Le jeu dirait alors que des gens venus d'ailleurs affament le village, ce que [0025](0025-nouveaux-venus-en-option.md) veut éviter. Ce serait un effet mécanique du modèle, pas un résultat qu'on veut montrer. Le bac à sable de l'observateur les garde, en option : le joueur y règle tout lui-même et en voit les conséquences.
 
 ### Aucun but annoncé
 
@@ -93,20 +94,20 @@ Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche l
 - **A. Le joueur naît à 0 an, enfant du chef.** `playerStartAge` existe ; il faut que le parent soit tiré parmi les adultes de 18 à 25 ans et qu'il soit le chef au lancement.
 - **B. La succession héréditaire, en option** : passation à l'âge fixé ou à la mort du parent, intérim, désignation de l'héritier par le joueur. Seul le village de la vie jouée l'active ; les vérifications désactivent déjà le chef (`GAME_CHECK_PARAMS`), donc les faits stylisés ne bougent pas.
 - **C. Un aléa qui ne se rebat pas.** Aujourd'hui, tout l'aléa passe par un seul flux (`src/sim/rng.ts`) : le nombre de tirages dépend de qui est vivant et de qui peut être sanctionné. Changer un choix à 20 ans change donc tout le hasard qui suit, jusqu'aux mauvaises années (`src/sim/engine.ts`, tirées dans le même flux). Rejouer une graine ne compare alors rien de fiable, ce que 0020 notait déjà. Il faut que chaque tirage ne dépende que de la graine, de sa nature, de qui et de quand. C'est une décision d'architecture, avec sa fiche : elle change toutes les parties, donc les chiffres de chaque fait, sans en changer la loi. À faire avant tout prototype de comparaison.
-- **D. Le village de la vie jouée à une douzaine d'adultes**, dans la configuration du jeu ([0029](0029-configuration-du-jeu.md)).
+- **D. Le village de la vie jouée à une douzaine d'adultes, sans nouveaux venus.** La configuration du jeu ([0029](0029-configuration-du-jeu.md)) sert aujourd'hui aux deux modes et active les nouveaux venus : la vie jouée a besoin de ses propres réglages par-dessus, et l'outil de robustesse doit revérifier les deux.
 
 ### Ce qu'il faut mesurer avant de construire
 
-- **Combien de petits villages tiennent toute une vie.** Avec une douzaine d'adultes, le hasard des naissances et des morts pèse plus. Une vie qui s'arrête à 25 ans parce que le village s'est éteint est un échec de rythme. À mesurer sur 20 à 50 graines.
-- **L'âge réel de la passation** selon l'âge du parent à la naissance, et la fréquence de l'intérim, avec la faim en plus de l'espérance de vie.
-- **Combien de joueurs ont des gens de leur âge** dans un village de douze adultes, avec une natalité de 0,05.
-- **Les faits stylisés et les hypothèses avec ce village**, par l'outil de robustesse. Aucun seuil ne s'assouplit sans le dire à Henri.
+- **Combien de petits villages tiennent toute une vie.** Avec une douzaine d'adultes, le hasard des naissances et des morts pèse plus. Une vie qui s'arrête à 25 ans parce que le village s'est éteint est un échec de rythme. À mesurer sur 20 à 50 graines. *Mesuré le 2026-12-11 (plus bas).*
+- **L'âge réel de la passation** selon l'âge du parent à la naissance, et la fréquence de l'intérim, avec la faim en plus de l'espérance de vie. *Mesuré le 2026-12-11.*
+- **Combien de joueurs ont des gens de leur âge** dans un village de douze adultes, avec une natalité de 0,05. *Mesuré le 2026-12-11.*
+- **Les faits stylisés et les hypothèses avec ce village**, par l'outil de robustesse. Aucun seuil ne s'assouplit sans le dire à Henri. *Mesuré le 2026-12-11.*
 
 ### Ce qui change dans le jeu
 
 - **0020 et 0030 seraient en partie remplacées** si cette fiche est acceptée. De 0020 : les cinq chapitres, le début à 15 ans, et le chef seulement par tirage. Restent : une vie puis l'histoire, aucun but, la ligne de conduite, le voisinage, la chronique. De 0030 : le rythme (une saison à pied, les chapitres) et le geste à chaque saison. Restent : le plan, la saison prévue sur une copie (pour les gestes des premières fois), les formes en pixels, l'accueil.
 - **La journée des villageois** (la chorégraphie de chaque saison, [0031](0031-village-de-pecheurs.md)) ne se joue en entier qu'aux saisons ralenties. Au rythme ordinaire, la carte montre l'état du village (le lac, le grenier, les claies de séchage) comme le fait l'observateur.
-- **MOMENTS.md est à réécrire** autour de l'enfance, de la jeunesse et de la chefferie, si la fiche est acceptée. Les moments de chapitre (4, 5, 6) disparaissent ; ce qui change autour du joueur se voit en continu.
+- **MOMENTS.md est à réécrire** autour de l'enfance, de la jeunesse et de la chefferie, si la fiche est acceptée. Les moments de chapitre (4, 5, 6) disparaissent ; ce qui change autour du joueur se voit en continu. Le moment 16 (des nouveaux venus) quitte la vie jouée.
 
 ### Ce qui reste fragile
 
@@ -119,8 +120,69 @@ Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche l
 
 ### Ordre de construction proposé
 
-1. Les mesures ci-dessus, hors moteur, avec le prototype de mesure (`pnpm pecheurs`).
+1. Les mesures ci-dessus. *Faites le 2026-12-11, avec le moteur lui-même plutôt que le prototype de mesure (plus bas).*
 2. L'aléa par clé (C), avec sa fiche.
 3. La naissance du joueur et la succession héréditaire (A, B), le petit village (D).
 4. Un prototype en texte de la chefferie, adapté de `vie/` : une graine fixe, un point de reprise à la passation, la fin avec ses faits comparés. Si rejouer un quart d'heure de chefferie pour faire mieux n'intéresse pas en texte, le reste n'y changera rien.
 5. Ensuite seulement, le rythme continu dans le jeu à pied.
+
+## Mesures du 2026-12-11
+
+Mesures exploratoires, hors dépôt, avec le moteur lui-même et la configuration du jeu ([0029](0029-configuration-du-jeu.md)) : deux voisins observés, mauvaises années, nouveaux venus par groupes de 5 (`arrivalSize`), un chef. Le moteur n'a pas encore la succession héréditaire : le joueur naît à 0 an (`playerStartAge` = 0), enfant d'un adulte de 18 à 45 ans tiré par le moteur, suit « comme mes voisins » au lac et au grenier, et accepte d'avoir des enfants. Le chef est celui des chemins du moteur, jamais le joueur. Chaque partie dure jusqu'à 50 ans après la mort du joueur. Village mélangé, 200 graines par cas. Une mort de faim est une mort avant l'âge tiré de la durée de vie.
+
+### Le petit village tient, mais il affame
+
+| Cas | Village éteint du vivant du joueur | Village encore là 50 ans après sa mort | Joueur mort de faim | Joueur mort avant 30 ans | Sa génération morte de faim |
+|---|---|---|---|---|---|
+| 12 adultes | 3 % | 60 % | 48 % | 20 % | 59 % |
+| 30 adultes | 1 % | 77 % | 20 % | 2 % | 32 % |
+| 12 adultes, 15 % de profiteurs | 3 % | 51 % | 43 % | 21 % | 59 % |
+| 12 adultes, natalité 0,04 | 2 % | 67 % | 38 % | 12 % | 52 % |
+| 12 adultes, sans chef (dû 0,3) | 1 % | 53 % | 51 % | 24 % | 72 % |
+| 12 adultes, sans nouveaux venus | 0 % | 71 % | 10 % | 0 % | 26 % |
+| 12 adultes, sans mauvaises années | 1 % | 55 % | 45 % | 17 % | 60 % |
+| 30 adultes, sans nouveaux venus | 0 % | 89 % | 3 % | 0 % | 8 % |
+
+« Sa génération » : ceux nés dans les dix premières années, hors joueur. Le joueur n'est pas défavorisé : il meurt de faim à peu près comme ceux de son âge.
+
+- **Les nouveaux venus sont la cause principale.** Ils arrivent par 5 quelle que soit la taille du village, alors que la capacité du lac est fixée par le village de départ : dans un village de 12, c'est 40 % de bouches en plus. Sans eux, la faim du joueur passe de 48 % à 10 %. Les mauvaises années ne changent presque rien.
+- **Sans nouveaux venus, le petit village reste plus dur que le grand** (10 % contre 3 % de joueurs morts de faim, 26 % contre 8 % pour sa génération), mais une vie s'y joue jusqu'au bout.
+
+### La passation
+
+| Âge du parent à la naissance | Parent mort avant les 15 ans du joueur | Avant ses 30 ans | Âge du joueur à la mort du parent (médiane) |
+|---|---|---|---|
+| 18 à 25 ans | 0 à 2 % | 19 à 37 % | 33 à 37 ans |
+| 26 à 45 ans | 12 à 19 % | 70 à 81 % | 21 à 24 ans |
+
+Les fourchettes couvrent les huit cas du tableau précédent et deux autres essayés (12 adultes sans chef, sans nouveaux venus ni mauvaises années ; de même avec 30 adultes) ; 54 à 65 graines sur 200 ont un parent de 18 à 25 ans. Avec la faim, le parent meurt avant les 30 ans du joueur plus souvent que le calcul sur l'espérance de vie seule ne le disait (jusqu'à une fois sur trois au lieu d'une fois sur sept). La proposition tient : avec un parent de 18 à 25 ans, l'intérim est rare, et le joueur devient chef à 30 ans dans deux tiers à quatre cinquièmes des vies.
+
+### Les gens de son âge
+
+À 15 ans, le joueur a en moyenne 1,3 personne de son âge, à 3 ans près, et aucune dans un quart des vies (12 adultes). Avec 30 adultes : 3,5, et aucune dans 3 % des vies. L'ami d'enfance que prévoit cette fiche manquera souvent ; un village de départ qui compte déjà des enfants y répondrait.
+
+### Les vérifications
+
+L'outil de robustesse, partie « configuration du jeu », avec la taille des villages de vérification (`SIZE`) passée de 30 à 12 dans une copie. Avec 5 graines, comme le rapport habituel : F1 (la tragédie des communs) casse nettement (−0,39), ainsi que H1, H2 et H5 ; F2 tient. Cinq graines, c'est peu pour un si petit village : la base seule a été reprise sur 20 graines.
+
+| Configuration du jeu, 20 graines | F1 | F2 | H1 | H2 | H5 |
+|---|---|---|---|---|---|
+| 30 adultes, nouveaux venus par 5 | **−0,08** | **−0,02** | **−0,10** | **−0,02** | 2,72 |
+| 30 adultes, sans nouveaux venus | 0,07 | **−0,03** | 0,03 | **−0,03** | 0,33 |
+| 12 adultes, nouveaux venus par 5 | **−0,30** | 0,02 | **−0,23** | **−0,01** | **−7,10** |
+| 12 adultes, nouveaux venus par 2 | **−0,09** | 0,01 | **−0,08** | **−0,02** | **−1,13** |
+| 12 adultes, sans nouveaux venus | **−0,12** | **−0,01** | **−0,02** | **−0,01** | **−0,09** |
+
+Les autres vérifications (H3, H4, H6 à H9) tiennent dans tous ces cas. Aucun seuil n'a été changé.
+
+- **Le problème existe déjà avec 30 adultes.** Sur 20 graines, F1 et H1 cassent avec la configuration actuelle du jeu, alors que le rapport sur 5 graines les donne comme tenant (F1 à 0,16). Les nouveaux venus les font casser : sans eux, les deux tiennent. Cela touche la question ouverte de [0029](0029-configuration-du-jeu.md), indépendamment du petit village.
+- **Le petit village casse F1 à lui seul.** Sans nouveaux venus, F1 vaut −0,12 avec 12 adultes. Le fait reste vrai du modèle, mais un si petit village ne permet plus de le voir : le hasard démographique le noie.
+
+### Ce qu'il faut décider
+
+À trancher par Henri ; rien n'est changé dans le moteur ni dans les vérifications.
+
+1. **Les nouveaux venus** : des groupes proportionnés au village, ou aucun dans la vie jouée. Cela vaut aussi pour le village de 30. *Tranché le 2026-12-13 : aucun dans la vie jouée ; le bac à sable les garde (voir « Un petit village »).*
+2. **Les vérifications restent sur 30 adultes.** Le petit village de la vie jouée serait une configuration de jeu qui ne prouve pas les faits stylisés, et le jeu le dirait.
+3. **La partie « configuration du jeu » de l'outil de robustesse passe à au moins 20 graines** : sur 5, elle est trop optimiste.
+4. **Un village de départ avec des enfants**, pour que le joueur ait des gens de son âge.
