@@ -98,6 +98,8 @@ export class Simulation {
       extinct: false,
       leanLeft: 0,
       chief: null,
+      lastChiefId: null,
+      heirId: null,
       chiefEvent: null,
       controlledId: null,
       conduct: null,
@@ -121,22 +123,46 @@ export class Simulation {
       v.isPlayer = isPlayer;
       this.state.villagers.push(v);
     });
+    // Des enfants au départ, s'il y en a (fiche 0032) : chacun a un parent parmi les adultes de départ en âge de l'avoir eu.
+    const startAdults = [...this.state.villagers];
+    let startChildren = 0;
+    for (let k = 0; k < params.initialChildren; k++) {
+      const ageYears = setup.range(0, params.adultAge);
+      const parents = startAdults.filter((v) => {
+        const gap = v.ageSeasons / params.seasonsPerYear - ageYears;
+        return gap >= params.fertileAgeMin && gap <= params.fertileAgeMax;
+      });
+      if (parents.length === 0) continue;
+      const parent = setup.pick(parents);
+      const key = this.childKey(parent);
+      const child = this.createVillager(this.inherit(parent, key), parent.id, parent.home, key);
+      child.ageSeasons = Math.floor(ageYears * params.seasonsPerYear);
+      this.state.villagers.push(child);
+      startChildren += 1;
+    }
+    // Le lac est fait pour tout le village de départ, enfants compris : ils pêcheront bientôt (fiche 0032).
+    if (startChildren > 0) {
+      this.state.lakeCapacity = params.lakeCapacityPerVillager * (config.size + startChildren);
+      this.state.lakeStock = this.state.lakeCapacity;
+    }
     if (config.life) this.startLife(config.life.conduct, setup);
   }
 
   /**
-   * Le joueur commence sa vie enfant d'un villageois de départ assez âgé pour l'avoir eu en âge fertile.
-   * Il hérite de ses traits comme tout enfant ; ils seront remplacés par ce qu'il fera réellement.
+   * Le joueur commence sa vie enfant d'un villageois de départ qui l'a eu entre l'âge fertile minimal et
+   * `playerParentAgeMax` (sinon le plus jeune en âge d'avoir un enfant, sinon le plus âgé). Il hérite de ses traits
+   * comme tout enfant ; ils seront remplacés par ce qu'il fera réellement. Avec la chefferie héréditaire, ce parent
+   * est le chef dès le départ, et le joueur son héritier désigné (fiche 0032).
    */
   private startLife(conduct: PlayerConduct, setup: Rng): void {
     const s = this.state;
     const p = s.params;
     const age = (v: Villager) => v.ageSeasons / p.seasonsPerYear;
-    const candidates = s.villagers.filter(
-      (v) => age(v) >= p.fertileAgeMin + p.playerStartAge && age(v) <= p.fertileAgeMax + p.playerStartAge,
-    );
+    const fertile = s.villagers.filter((v) => age(v) >= p.fertileAgeMin + p.playerStartAge);
+    const candidates = fertile.filter((v) => age(v) <= Math.min(p.fertileAgeMax, p.playerParentAgeMax) + p.playerStartAge);
+    const youngest = fertile.reduce<Villager | undefined>((a, v) => (!a || v.ageSeasons < a.ageSeasons ? v : a), undefined);
     const oldest = s.villagers.reduce<Villager | undefined>((a, v) => (!a || v.ageSeasons > a.ageSeasons ? v : a), undefined);
-    const parent = candidates.length > 0 ? setup.pick(candidates) : oldest;
+    const parent = candidates.length > 0 ? setup.pick(candidates) : (youngest ?? oldest);
     if (!parent) return;
     const key = this.childKey(parent);
     const child = this.createVillager(this.inherit(parent, key), parent.id, parent.home, key);
@@ -145,6 +171,11 @@ export class Simulation {
     s.villagers.push(child);
     s.controlledId = child.id;
     s.conduct = { ...conduct };
+    if (p.chiefEnabled && p.hereditaryChief) {
+      this.installChief(parent, 'heir', null, this.rng.at(DRAW.chief, s.season));
+      // Le joueur est l'héritier désigné de son parent, même s'il a des aînés : la place lui revient (fiche 0032).
+      s.heirId = child.id;
+    }
   }
 
   /**
@@ -163,6 +194,10 @@ export class Simulation {
       p.sanctionsEnabled = action.granary;
       p.lakeSanctionsEnabled = action.lake;
       s.due = Math.min(p.dueRateMax, Math.max(0, action.due));
+    } else if (action.kind === 'heir') {
+      const heir = s.villagers.find((v) => v.id === action.heirId);
+      if (s.chief?.id !== s.controlledId || !heir || heir.parentId !== s.controlledId) return false;
+      s.heirId = heir.id;
     } else {
       const allowed = action.domain === 'granary' ? p.sanctionsEnabled : p.lakeSanctionsEnabled;
       const target = s.villagers.find((v) => v.id === action.targetId);
@@ -577,6 +612,7 @@ export class Simulation {
     if (s.controlledId !== null && deadIds.has(s.controlledId)) s.controlledId = null;
     // Un chef mort laisse la place libre jusqu'à la fin de l'année ; le dû revient à sa valeur sans chef.
     if (s.chief && deadIds.has(s.chief.id)) {
+      s.lastChiefId = s.chief.id;
       s.chief = null;
       s.due = p.dueRate;
     }
@@ -655,15 +691,72 @@ export class Simulation {
     const s = this.state;
     const p = s.params;
     if (!p.chiefEnabled) return;
-    if (s.chief && s.chief.until > s.season) return;
-    const adults = s.villagers.filter((v) => this.isAdult(v));
-    if (adults.length === 0) {
+    // Tous les tirages d'un choix de chef viennent de la clé de sa saison.
+    const draw = this.rng.at(DRAW.chief, s.season);
+    if (p.hereditaryChief) {
+      if (this.passOn(draw)) return;
+    } else if (s.chief && s.chief.until > s.season) return;
+    const elected = this.elect(draw);
+    if (!elected) {
       s.chief = null;
       s.due = p.dueRate;
       return;
     }
-    // Tous les tirages d'un choix de chef viennent de la clé de sa saison.
-    const draw = this.rng.at(DRAW.chief, s.season);
+    this.installChief(elected.chief, elected.path, null, draw);
+  }
+
+  /**
+   * La chefferie héréditaire (fiche 0032), à la fin de l'année. Renvoie vrai si la place est réglée sans élection :
+   * le chef la garde, la passe à son héritier qui a l'âge de la passation, ou un chef d'intérim la rend à l'héritier
+   * devenu adulte ; à la mort du chef, son héritier adulte lui succède. Renvoie faux s'il faut élire un chef : un
+   * chef d'intérim quand l'héritier est encore enfant, sinon un chef qui fonde une nouvelle lignée.
+   */
+  private passOn(draw: Rng): boolean {
+    const s = this.state;
+    const p = s.params;
+    const current = this.chiefVillager;
+    if (current && s.chief) {
+      const awaited = s.chief.awaitedHeirId ?? null;
+      if (awaited !== null) {
+        const heir = s.villagers.find((v) => v.id === awaited);
+        // L'héritier attendu est mort : le chef d'intérim garde la place, et sa lignée la suivante.
+        if (!heir) s.chief = { ...s.chief, awaitedHeirId: null };
+        else if (this.isAdult(heir)) this.installChief(heir, 'heir', null, draw);
+        return true;
+      }
+      const heir = this.heirOf(current.id);
+      if (heir && heir.ageSeasons >= p.chiefHandoverAge * p.seasonsPerYear) this.installChief(heir, 'heir', null, draw);
+      return true;
+    }
+    if (s.lastChiefId === null) return false;
+    const heir = this.heirOf(s.lastChiefId);
+    if (!heir) return false;
+    if (this.isAdult(heir)) {
+      this.installChief(heir, 'heir', null, draw);
+      return true;
+    }
+    const interim = this.elect(draw);
+    if (interim) this.installChief(interim.chief, interim.path, heir.id, draw);
+    return true;
+  }
+
+  /** L'héritier d'un chef : celui de ses enfants vivants qui a été désigné (le joueur, ou par le joueur chef), sinon l'aîné. */
+  private heirOf(chiefId: number): Villager | undefined {
+    const s = this.state;
+    const children = s.villagers.filter((v) => v.parentId === chiefId);
+    const designated = s.heirId === null ? undefined : children.find((v) => v.id === s.heirId);
+    if (designated) return designated;
+    return children.reduce<Villager | undefined>(
+      (a, v) => (!a || v.ageSeasons > a.ageSeasons || (v.ageSeasons === a.ageSeasons && v.id < a.id) ? v : a),
+      undefined,
+    );
+  }
+
+  /** Les trois chemins : un chemin tiré au hasard, puis le chef parmi les premiers de ce chemin. */
+  private elect(draw: Rng): { chief: Villager; path: ChiefPath } | null {
+    const p = this.state.params;
+    const adults = this.state.villagers.filter((v) => this.isAdult(v));
+    if (adults.length === 0) return null;
     // Les premiers du chemin, du meilleur au moins bon ; le chef est tiré parmi eux.
     const best = (score: (v: Villager) => number, pool: Villager[]) => {
       const ranked = [...pool].sort((a, b) => score(b) - score(a) || a.id - b.id);
@@ -678,8 +771,21 @@ export class Simulation {
       { path: 'mostGenerous', pick: () => best((v) => (v.yearShareSeasons > 0 ? v.yearShare / v.yearShareSeasons : 0), pool) },
     ];
     const chosenPath = draw.pick(paths);
-    const chief = chosenPath.pick();
-    s.chief = { id: chief.id, path: chosenPath.path, until: s.season + p.chiefTermYears * p.seasonsPerYear };
+    return { chief: chosenPath.pick(), path: chosenPath.path };
+  }
+
+  /**
+   * Installe un chef. Un chef qui n'est pas le joueur décide aussitôt des règles. Avec la chefferie héréditaire,
+   * il n'a pas de mandat ; sinon, son mandat dure `chiefTermYears`.
+   */
+  private installChief(chief: Villager, path: ChiefPath, awaitedHeirId: number | null, draw: Rng): void {
+    const s = this.state;
+    const p = s.params;
+    const until = p.hereditaryChief ? Infinity : s.season + p.chiefTermYears * p.seasonsPerYear;
+    s.chief = { id: chief.id, path, until, awaitedHeirId };
+    s.lastChiefId = null;
+    // La désignation d'un héritier vaut pour le chef qui l'a faite.
+    if (path === 'heir') s.heirId = null;
     let rules: { granary: boolean; lake: boolean; due: number } | null = null;
     if (chief.id !== s.controlledId) {
       rules = {
@@ -691,8 +797,9 @@ export class Simulation {
       p.lakeSanctionsEnabled = rules.lake;
       s.due = rules.due;
     }
-    s.chiefEvent = { chiefId: chief.id, path: chosenPath.path, rules };
+    s.chiefEvent = { chiefId: chief.id, path, rules };
   }
+
 
   /**
    * À la fin de l'année, des nouveaux venus peuvent s'installer (fiche 0025). Ils sont tirés exactement comme

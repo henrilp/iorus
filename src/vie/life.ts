@@ -97,6 +97,8 @@ function chiefPathText(path: ChiefPath, k: number): string {
       return k > 1
         ? `${among} qui ont porté au grenier la plus grande part de leur surplus cette année`
         : 'la personne qui a porté au grenier la plus grande part de son surplus cette année';
+    case 'heir':
+      return 'à la suite de son parent, selon la coutume du village';
   }
 }
 
@@ -455,11 +457,28 @@ export class LifeSession {
     const who = this.byId(e.chiefId);
     const name = who ? this.relation(who) : villagerName(e.chiefId);
     const rules = e.rules ? `${dueText(e.rules.due)}, et ${rulesText(e.rules.granary, e.rules.lake)}` : '';
+    const how = e.path === 'heir' ? chiefPathText(e.path, 1) : `par tirage au sort ${chiefPathText(e.path, this.p.chiefCandidates)}`;
     const text =
-      `${name} devient chef, par tirage au sort ${chiefPathText(e.path, this.p.chiefCandidates)}, pour ${this.p.chiefTermYears} ans. ` +
+      `${name} devient chef, ${how}${this.chiefTermText('il')}. ` +
       `Pendant son mandat, ${who ? villagerName(who.id) : 'le chef'} ne pêche pas : le grenier nourrit son foyer. Désormais, ${rules}.`;
     if (this.phase === 'chapter') this.push({ id: 'chief', title: 'Un nouveau chef', lines: [text], choices: [] });
     else this.event(`Quand tu avais ${age} ans, ${text}`);
+  }
+
+  /**
+   * Ce que dure la place du chef en place, en fin de phrase : un mandat, l'intérim jusqu'à la majorité de l'héritier,
+   * ou la coutume qui la passe aux enfants (fiche 0032). Rien pour un chef qui vient de succéder à son parent.
+   */
+  private chiefTermText(subject: 'il' | 'tu'): string {
+    const s = this.sim.state;
+    const c = s.chief;
+    if (!c || c.path === 'heir') return '';
+    if (c.awaitedHeirId != null) return `, pour assurer l’intérim jusqu’à ce que ${villagerName(c.awaitedHeirId)} soit adulte`;
+    if (!Number.isFinite(c.until)) {
+      const whose = subject === 'tu' ? 'ta place passera à tes enfants' : 'sa place passera à ses enfants';
+      return `, et, selon la coutume du village, ${whose}`;
+    }
+    return `, pour ${Math.round((c.until - s.season) / this.p.seasonsPerYear)} ans`;
   }
 
   /** Le chef actuel et la fin de son mandat, pour l'affichage. */
@@ -467,7 +486,8 @@ export class LifeSession {
     const c = this.sim.state.chief;
     if (!c) return null;
     const v = this.player;
-    const untilAge = v ? Math.floor((v.ageSeasons + (c.until - this.sim.state.season)) / this.p.seasonsPerYear) : null;
+    const untilAge =
+      v && Number.isFinite(c.until) ? Math.floor((v.ageSeasons + (c.until - this.sim.state.season)) / this.p.seasonsPerYear) : null;
     return { name: villagerName(c.id), isPlayer: c.id === this.playerId, untilAge };
   }
 
@@ -757,7 +777,9 @@ export class LifeSession {
         id: 'chief-player',
         title: 'Le village te choisit comme chef',
         lines: [
-          `Le sort te désigne ${chiefPathText(chief.path, p.chiefCandidates)}. Le village te confie cette place pour ${p.chiefTermYears} ans.`,
+          chief.path === 'heir'
+            ? `Tu deviens chef à la suite de ton parent, selon la coutume du village. Ta place passera à l’aîné de tes enfants, ou à celui que tu désigneras, quand il aura ${p.chiefHandoverAge} ans.`
+            : `Le sort te désigne ${chiefPathText(chief.path, p.chiefCandidates)}. Tu deviens chef${this.chiefTermText('tu')}.`,
           `Pendant ton mandat, tu ne pêches pas et tu ne portes rien au grenier : le grenier nourrit ton foyer, avant de secourir les autres. S’il est vide, tu manges sur ta réserve. Il garde aujourd’hui ${fmt(Math.round(st.granary))} poissons.`,
           `Tu fixes le dû : la part de son surplus que chacun est censé porter au grenier, de 0 à ${pct(p.dueRateMax)}. Le dû n’oblige à rien : il sert de repère aux sanctions du grenier. Aujourd’hui, ${dueText(st.due)}.`,
         ],

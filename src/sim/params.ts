@@ -88,6 +88,10 @@ export interface SimParams {
   imitationRate: number;
   /** Âge du villageois du joueur quand il commence sa vie (fiche 0022). */
   playerStartAge: number;
+  /** Âge le plus haut de son parent à sa naissance, en plus de l'âge fertile maximal (fiche 0032). */
+  playerParentAgeMax: number;
+  /** Nombre d'enfants dans le village de départ, chacun avec un parent parmi les adultes de départ (fiche 0032). */
+  initialChildren: number;
   /** Probabilité, à la fin de chaque année, que des nouveaux venus s'installent ; 0 = jamais (fiche 0025). */
   arrivalProbability: number;
   /** Nombre de nouveaux venus à chaque arrivée. */
@@ -98,6 +102,10 @@ export interface SimParams {
   chiefTermYears: number;
   /** Nombre de premiers du chemin tiré parmi lesquels le chef est tiré au sort. */
   chiefCandidates: number;
+  /** La place de chef passe du parent à l'enfant, sans mandat (fiche 0032). */
+  hereditaryChief: boolean;
+  /** Âge de l'héritier auquel le chef lui passe la place, s'il vit encore. */
+  chiefHandoverAge: number;
 }
 
 export const DEFAULT_PARAMS: SimParams = {
@@ -145,9 +153,13 @@ export const DEFAULT_PARAMS: SimParams = {
   imitationProbability: 0.1,
   imitationRate: 0.3,
   playerStartAge: 15,
+  playerParentAgeMax: 45,
+  initialChildren: 0,
   arrivalProbability: 0,
   arrivalSize: 5,
   chiefEnabled: false,
   chiefTermYears: 10,
   chiefCandidates: 3,
+  hereditaryChief: false,
+  chiefHandoverAge: 30,
 };

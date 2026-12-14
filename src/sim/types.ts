@@ -116,17 +116,21 @@ export type PlayerAction =
   | { kind: 'conduct'; conduct: PlayerConduct }
   | { kind: 'sanction'; targetId: number; domain: SanctionDomain }
   /** Seulement s'il est chef : les sanctions autorisées au village et le dû (borné par `dueRateMax`). */
-  | { kind: 'rules'; granary: boolean; lake: boolean; due: number };
+  | { kind: 'rules'; granary: boolean; lake: boolean; due: number }
+  /** Seulement s'il est chef, avec la chefferie héréditaire : celui de ses enfants qui lui succédera. */
+  | { kind: 'heir'; heirId: number };
 
 /** Les chemins vers la place de chef (fiches 0026 et 0027). */
-export type ChiefPath = 'eldest' | 'highestIncome' | 'mostGenerous';
+export type ChiefPath = 'eldest' | 'highestIncome' | 'mostGenerous' | 'heir';
 
 export interface Chief {
   id: number;
   /** Le chemin tiré quand il a été choisi. */
   path: ChiefPath;
-  /** Saison à partir de laquelle son mandat est fini. */
+  /** Saison à partir de laquelle son mandat est fini (Infinity avec la chefferie héréditaire). */
   until: number;
+  /** Chef d'intérim : l'héritier encore enfant qui prendra la place à sa majorité. */
+  awaitedHeirId?: number | null;
 }
 
 /** Un changement de chef, ou de règles, survenu pendant la dernière saison. */
@@ -236,6 +240,10 @@ export interface SimState {
   extinct: boolean;
   /** Le chef du village, s'il y en a un. */
   chief: Chief | null;
+  /** Avec la chefferie héréditaire : le chef mort dont la place attend son héritier à la fin de l'année. */
+  lastChiefId: number | null;
+  /** L'héritier désigné du chef : le joueur au départ d'une vie, puis celui que le joueur chef choisit ; null : l'aîné. */
+  heirId: number | null;
   /** Le chef choisi pendant la dernière saison, s'il y en a eu un. */
   chiefEvent: ChiefEvent | null;
   /** Saisons de mauvaise année qui restent, celle en cours comprise ; 0 sinon. */

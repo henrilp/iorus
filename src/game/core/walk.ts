@@ -735,13 +735,28 @@ export class WalkSession {
     }
     const e = s.chiefEvent;
     if (e && e.chiefId !== this.playerId) {
-      out.push({ key: `life.news.chief.${e.path}` as TextKey, vars: { name: villagerName(e.chiefId), k: this.p.chiefCandidates, you: age, years: this.p.chiefTermYears } });
+      out.push({ key: `life.news.chief.${e.path}` as TextKey, vars: { name: villagerName(e.chiefId), k: this.p.chiefCandidates, you: age } });
+      const term = this.chiefTerm('life.news.chiefTerm');
+      if (term) out.push(term);
       if (e.rules) {
         out.push({ key: 'life.rules.due', vars: { due: pct(e.rules.due) } });
         out.push({ key: rulesKey(e.rules.granary, e.rules.lake, 'life.rules') });
       }
     }
     return out;
+  }
+
+  /**
+   * Ce que dure la place du chef en place : un mandat, l'intérim jusqu'à la majorité de l'héritier, ou la coutume
+   * qui la passe aux enfants (fiche 0032). Rien pour un chef qui vient de succéder à son parent.
+   */
+  private chiefTerm(prefix: 'life.news.chiefTerm' | 'life.card.chiefTerm'): Line | null {
+    const s = this.sim.state;
+    const c = s.chief;
+    if (!c || c.path === 'heir') return null;
+    if (c.awaitedHeirId != null) return { key: `${prefix}.interim`, vars: { heir: villagerName(c.awaitedHeirId) } };
+    if (!Number.isFinite(c.until)) return { key: `${prefix}.lineage`, vars: { age: this.p.chiefHandoverAge } };
+    return { key: `${prefix}.term`, vars: { years: Math.round((c.until - s.season) / this.p.seasonsPerYear) } };
   }
 
   private cooled(id: string): boolean {
@@ -814,7 +829,8 @@ export class WalkSession {
         id: 'chief',
         title: { key: 'life.card.chiefTitle' },
         lines: [
-          { key: `life.card.chief.${e.path}` as TextKey, vars: { k: p.chiefCandidates, years: p.chiefTermYears } },
+          { key: `life.card.chief.${e.path}` as TextKey, vars: { k: p.chiefCandidates } },
+          ...[this.chiefTerm('life.card.chiefTerm')].filter((l): l is Line => l !== null),
           { key: 'life.card.chiefLife', vars: { granary: Math.round(this.sim.state.granary) } },
           { key: 'life.card.chiefDue', vars: { due: pct(this.due), max: pct(p.dueRateMax) } },
         ],

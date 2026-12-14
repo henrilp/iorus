@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { fishingEffort } from '../behavior';
 import { Simulation, isAdult, replay } from '../engine';
 import { DEFAULT_PARAMS } from '../params';
+import { LIFE_PARAMS, LIFE_SIZE } from '../gameConfig';
 import type { PlayerConduct, SimConfig } from '../types';
 
 const conduct: PlayerConduct = { share: 0.3, restraint: 0.4, children: true };
@@ -419,5 +420,107 @@ describe('chef', () => {
     expect(sim.state.due).toBe(0.4);
     expect(sim.act({ kind: 'rules', granary: false, lake: false, due: 0.9 })).toBe(true);
     expect(sim.state.due).toBe(DEFAULT_PARAMS.dueRateMax);
+  });
+});
+
+describe('une vie née enfant du chef (fiche 0032)', () => {
+  const lifeConfig = (seed: number): SimConfig => ({
+    seed,
+    size: LIFE_SIZE,
+    composition: config.composition,
+    life: { conduct: { share: 'neighbors', restraint: 'neighbors', children: true } },
+    params: LIFE_PARAMS,
+  });
+  const ageOf = (sim: Simulation, v: { ageSeasons: number }) => v.ageSeasons / sim.state.params.seasonsPerYear;
+
+  test('des enfants au départ, chacun avec un parent de départ en âge de l’avoir eu', () => {
+    const sim = new Simulation(lifeConfig(3));
+    const p = sim.state.params;
+    const children = sim.state.villagers.filter((v) => v.parentId !== null && !v.isPlayer);
+    expect(children).toHaveLength(LIFE_PARAMS.initialChildren!);
+    expect(sim.state.villagers).toHaveLength(LIFE_SIZE + LIFE_PARAMS.initialChildren! + 1);
+    // Le lac est fait pour tout le village de départ, enfants compris.
+    expect(sim.state.lakeCapacity).toBe(p.lakeCapacityPerVillager * (LIFE_SIZE + LIFE_PARAMS.initialChildren!));
+    for (const c of children) {
+      expect(isAdult(c, p)).toBe(false);
+      expect(c.wealth).toBe(0);
+      const parent = sim.state.villagers.find((v) => v.id === c.parentId)!;
+      const gap = ageOf(sim, parent) - ageOf(sim, c);
+      expect(gap).toBeGreaterThanOrEqual(p.fertileAgeMin - 0.25);
+      expect(gap).toBeLessThanOrEqual(p.fertileAgeMax + 0.25);
+      expect(c.home).toBe(parent.home);
+    }
+  });
+
+  test('le joueur naît à 0 an, d’un parent de 18 à 25 ans, qui est le chef', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const sim = new Simulation(lifeConfig(seed));
+      const player = sim.controlled!;
+      expect(player.ageSeasons).toBe(0);
+      const parent = sim.state.villagers.find((v) => v.id === player.parentId)!;
+      expect(ageOf(sim, parent)).toBeGreaterThanOrEqual(18);
+      // Sinon, faute d'adulte de départ de 18 à 25 ans, le plus jeune en âge d'avoir un enfant.
+      const fertile = sim.state.villagers.filter((v) => ageOf(sim, v) >= 18);
+      const youngest = Math.min(...fertile.map((v) => v.ageSeasons));
+      if (ageOf(sim, parent) > 25 + 0.25) expect(parent.ageSeasons).toBe(youngest);
+      expect(sim.state.chief?.id).toBe(parent.id);
+      expect(sim.state.heirId).toBe(player.id);
+      expect(sim.state.chief?.until).toBe(Infinity);
+    }
+  });
+
+  test('le chef passe la place à son héritier quand il a l’âge de la passation', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const sim = new Simulation(lifeConfig(seed));
+      const parentId = sim.controlled!.parentId;
+      const handover = sim.state.params.chiefHandoverAge;
+      while (sim.controlled && ageOf(sim, sim.controlled) < handover + 1 && sim.state.villagers.some((v) => v.id === parentId)) {
+        sim.step();
+        // Le parent garde la place tant que le joueur n'a pas l'âge de la passation.
+        if (sim.controlled && ageOf(sim, sim.controlled) < handover && sim.state.villagers.some((v) => v.id === parentId)) {
+          expect(sim.state.chief?.id).toBe(parentId);
+        }
+      }
+      if (!sim.controlled || !sim.state.villagers.some((v) => v.id === parentId)) continue;
+      expect(sim.state.chief?.id).toBe(sim.state.controlledId);
+      expect(sim.state.chief?.path).toBe('heir');
+      return;
+    }
+    throw new Error('aucune graine où le parent vit jusqu’aux 30 ans du joueur');
+  });
+
+  test('un héritier encore enfant attend sa majorité pendant un intérim', () => {
+    const sim = new Simulation(lifeConfig(5));
+    const s = sim.state;
+    const p = s.params;
+    const playerId = s.controlledId!;
+    const parent = s.villagers.find((v) => v.id === sim.controlled!.parentId)!;
+    // Le parent meurt dans l'année : le joueur, encore enfant, est son héritier (l'aîné de ses enfants).
+    parent.lifespanYears = ageOf(sim, parent) + 0.5;
+    for (const v of s.villagers) if (v.parentId === parent.id && v.id !== playerId) v.parentId = null;
+    while (s.season < p.seasonsPerYear) sim.step();
+    expect(s.chief).not.toBeNull();
+    expect(s.chief!.id).not.toBe(playerId);
+    expect(s.chief!.awaitedHeirId).toBe(playerId);
+    while (sim.controlled && !isAdult(sim.controlled, p)) sim.step();
+    if (!sim.controlled) return;
+    // À la fin de l'année de sa majorité, l'héritier prend la place.
+    while (s.season % p.seasonsPerYear !== 0) sim.step();
+    expect(s.chief?.id).toBe(playerId);
+    expect(s.chief?.path).toBe('heir');
+  });
+
+  test('désigner un héritier n’est possible qu’au chef, parmi ses enfants', () => {
+    const sim = new Simulation(lifeConfig(2));
+    const someone = sim.state.villagers.find((v) => !v.isPlayer)!;
+    expect(sim.act({ kind: 'heir', heirId: someone.id })).toBe(false);
+  });
+
+  test('sans chefferie héréditaire, rien ne change : même partie qu’avant l’option', () => {
+    const a = new Simulation({ ...config, params: { ...config.params, chiefEnabled: true } });
+    const b = new Simulation({ ...config, params: { ...config.params, chiefEnabled: true, chiefHandoverAge: 20, playerParentAgeMax: 45 } });
+    a.runYears(40);
+    b.runYears(40);
+    expect(b.state.history).toEqual(a.state.history);
   });
 });

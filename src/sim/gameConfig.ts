@@ -23,3 +23,26 @@ export const GAME_PARAMS: Partial<SimParams> = {
  * en cours de partie rendrait la comparaison vide.
  */
 export const GAME_CHECK_PARAMS: Partial<SimParams> = { ...GAME_PARAMS, chiefEnabled: false };
+
+/**
+ * La vie jouée de la fiche 0032 : le joueur naît enfant du chef, dans un village d'une douzaine d'adultes, avec des
+ * enfants au départ et sans nouveaux venus. Pas encore branchée sur le jeu ni sur la vie en texte, qui gardent leurs
+ * chapitres à 15, 25, 35, 45 et 55 ans : elle sert aux mesures, et au prototype de la chefferie à venir.
+ */
+export const LIFE_SIZE = 12;
+
+export const LIFE_PARAMS: Partial<SimParams> = {
+  ...GAME_PARAMS,
+  /** Le lac ne grandit pas quand des gens arrivent : la vie jouée n'en a pas (fiche 0032). */
+  arrivalProbability: 0,
+  /** Le joueur naît… */
+  playerStartAge: 0,
+  /** … d'un parent qui l'a eu avant 25 ans, et qui est le chef du village. */
+  playerParentAgeMax: 25,
+  hereditaryChief: true,
+  /** Des enfants au départ, pour que le joueur ait des gens de son âge. */
+  initialChildren: 8,
+};
+
+/** Ce que les vérifications imposent pour éprouver la configuration de la vie jouée : tout, sauf le chef. */
+export const LIFE_CHECK_PARAMS: Partial<SimParams> = { ...LIFE_PARAMS, chiefEnabled: false };

@@ -23,6 +23,9 @@ export const EXCLUDED: Partial<Record<keyof SimParams, string>> = {
   lakeDepletedThreshold: 'sans effet sur la simulation : il sert à l’indicateur « lac épuisé » et à mesurer l’effondrement du lac seul',
   observedNeighbors: 'vaut 0 (tout le village) par défaut, et une variation proportionnelle de 0 reste 0 ; voir la partie sur le voisinage (fiches 0023 et 0029)',
   playerStartAge: 'sans effet sur les vérifications, qui se jouent sans joueur',
+  playerParentAgeMax: 'sans effet sur les vérifications, qui se jouent sans joueur',
+  initialChildren: 'vaut 0 par défaut, et une variation proportionnelle de 0 reste 0 (fiche 0032)',
+  chiefHandoverAge: 'sans effet tant que le village n’a pas de chef (fiche 0032)',
   leanYearProbability: 'vaut 0 (jamais) par défaut, et une variation proportionnelle de 0 reste 0 (fiches 0024 et 0031)',
   leanYearSeasons: 'sans effet tant que les mauvaises années sont désactivées',
   leanYearSeverity: 'sans effet tant que les mauvaises années sont désactivées',
@@ -80,6 +83,8 @@ export const ACTIVE_WITH: Partial<Record<keyof SimParams, keyof SimParams>> = {
   chiefTermYears: 'chiefEnabled',
   chiefCandidates: 'chiefEnabled',
   dueRateMax: 'chiefEnabled',
+  chiefHandoverAge: 'chiefEnabled',
+  initialChildren: 'initialChildren',
 };
 
 /** Les exclusions qui valent pour une base donnée. */

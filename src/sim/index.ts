@@ -1,6 +1,6 @@
 export { Simulation, isAdult, replay } from './engine';
 export { DEFAULT_PARAMS, type SimParams } from './params';
-export { GAME_PARAMS, GAME_CHECK_PARAMS } from './gameConfig';
+export { GAME_PARAMS, GAME_CHECK_PARAMS, LIFE_PARAMS, LIFE_CHECK_PARAMS, LIFE_SIZE } from './gameConfig';
 export { PARAM_SPECS, GROUPS, STATUS_LABELS, type ParamSpec, type ParamStatus, type ParamGroup, type Text } from './paramSpec';
 export { RULES, PHASES, type Rule, type RulePhase } from './rules';
 export { conditionalChoice } from './behavior';

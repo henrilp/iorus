@@ -91,10 +91,10 @@ Forme : option 3. Chef : option 3. But : option 2. Village : une douzaine d'adul
 
 Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche le modèle de tous, sa propre fiche et une nouvelle passe de `pnpm robustness`.
 
-- **A. Le joueur naît à 0 an, enfant du chef.** `playerStartAge` existe ; il faut que le parent soit tiré parmi les adultes de 18 à 25 ans et qu'il soit le chef au lancement.
-- **B. La succession héréditaire, en option** : passation à l'âge fixé ou à la mort du parent, intérim, désignation de l'héritier par le joueur. Seul le village de la vie jouée l'active ; les vérifications désactivent déjà le chef (`GAME_CHECK_PARAMS`), donc les faits stylisés ne bougent pas.
+- **A. Le joueur naît à 0 an, enfant du chef.** `playerStartAge` existe ; il faut que le parent soit tiré parmi les adultes de 18 à 25 ans et qu'il soit le chef au lancement. *Fait le 2026-12-14 (plus bas).*
+- **B. La succession héréditaire, en option** : passation à l'âge fixé ou à la mort du parent, intérim, désignation de l'héritier par le joueur. Seul le village de la vie jouée l'active ; les vérifications désactivent déjà le chef (`GAME_CHECK_PARAMS`), donc les faits stylisés ne bougent pas. *Fait le 2026-12-14.*
 - **C. Un aléa qui ne se rebat pas.** Aujourd'hui, tout l'aléa passe par un seul flux (`src/sim/rng.ts`) : le nombre de tirages dépend de qui est vivant et de qui peut être sanctionné. Changer un choix à 20 ans change donc tout le hasard qui suit, jusqu'aux mauvaises années (`src/sim/engine.ts`, tirées dans le même flux). Rejouer une graine ne compare alors rien de fiable, ce que 0020 notait déjà. Il faut que chaque tirage ne dépende que de la graine, de sa nature, de qui et de quand. C'est une décision d'architecture, avec sa fiche : elle change toutes les parties, donc les chiffres de chaque fait, sans en changer la loi. À faire avant tout prototype de comparaison. *Fait le 2026-12-13 : fiche [0033](0033-alea-par-cle.md).*
-- **D. Le village de la vie jouée à une douzaine d'adultes, sans nouveaux venus, avec des enfants au départ.** La configuration du jeu ([0029](0029-configuration-du-jeu.md)) sert aujourd'hui aux deux modes et active les nouveaux venus : la vie jouée a besoin de ses propres réglages par-dessus, et l'outil de robustesse doit revérifier les deux.
+- **D. Le village de la vie jouée à une douzaine d'adultes, sans nouveaux venus, avec des enfants au départ.** La configuration du jeu ([0029](0029-configuration-du-jeu.md)) sert aujourd'hui aux deux modes et active les nouveaux venus : la vie jouée a besoin de ses propres réglages par-dessus, et l'outil de robustesse doit revérifier les deux. *Fait le 2026-12-14 : `LIFE_PARAMS` et `LIFE_SIZE`.*
 
 ### Ce qu'il faut mesurer avant de construire
 
@@ -122,7 +122,7 @@ Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche l
 
 1. Les mesures ci-dessus. *Faites le 2026-12-11, avec le moteur lui-même plutôt que le prototype de mesure (plus bas).*
 2. L'aléa par clé (C), avec sa fiche. *Fait le 2026-12-13 ([0033](0033-alea-par-cle.md)).*
-3. La naissance du joueur et la succession héréditaire (A, B), le petit village (D).
+3. La naissance du joueur et la succession héréditaire (A, B), le petit village (D). *Faits le 2026-12-14 (plus bas).*
 4. Un prototype en texte de la chefferie, adapté de `vie/` : une graine fixe, un point de reprise à la passation, la fin avec ses faits comparés. Si rejouer un quart d'heure de chefferie pour faire mieux n'intéresse pas en texte, le reste n'y changera rien.
 5. Ensuite seulement, le rythme continu dans le jeu à pied.
 
@@ -186,3 +186,50 @@ Les autres vérifications (H3, H4, H6 à H9) tiennent dans tous ces cas. Aucun s
 2. **Les vérifications restent sur 30 adultes.** Le petit village de la vie jouée serait une configuration de jeu qui ne prouve pas les faits stylisés, et le jeu le dirait. *Tranché le 2026-12-13 : oui ; `SIZE` reste à 30 dans `src/checks/compositions.ts`.*
 3. **La partie « configuration du jeu » de l'outil de robustesse passe à au moins 20 graines** : sur 5, elle est trop optimiste. *Tranché le 2026-12-13 : oui ; elle tourne sur au moins 20 graines, quel que soit `--seeds`.*
 4. **Un village de départ avec des enfants**, pour que le joueur ait des gens de son âge. *Tranché le 2026-12-13 : oui, pour la vie jouée ; à construire avec D, et à mesurer.*
+
+## Étape A, B, D : le moteur (2026-12-14)
+
+### Ce qui est fait
+
+- **Quatre paramètres nouveaux**, au statut `hypothese`, décrits dans `paramSpec.ts` et dans les règles : `hereditaryChief` (non par défaut), `chiefHandoverAge` (30), `playerParentAgeMax` (45 par défaut, c'est-à-dire sans restriction) et `initialChildren` (0 par défaut). Avec leurs valeurs par défaut, le moteur donne exactement les mêmes parties qu'avant : le balayage et la configuration du jeu de l'outil de robustesse sont identiques, nombre pour nombre.
+- **A.** Le joueur naît à 0 an, d'un parent qui l'a eu entre 18 et 25 ans, chef dès le départ. Faute d'adulte de départ de 18 à 25 ans, le parent est le plus jeune en âge d'avoir un enfant.
+- **B.** La place de chef n'a pas de mandat. L'héritier est l'enfant désigné, sinon l'aîné ; il prend la place à la fin de l'année de ses 30 ans, ou à la mort du chef s'il est adulte. Un héritier encore enfant attend sa majorité pendant qu'un chef choisi par les trois chemins assure l'intérim ; si cet héritier meurt, le chef d'intérim garde la place. Sans héritier, les trois chemins élisent un chef qui fonde une lignée. Le joueur chef peut désigner l'un de ses enfants (`{ kind: 'heir' }`).
+- **D.** `LIFE_PARAMS` et `LIFE_SIZE` dans `src/sim/gameConfig.ts` : la configuration du jeu, plus 12 adultes, aucun nouveau venu, le joueur né enfant du chef, la chefferie héréditaire et 8 enfants au départ. Elle n'est pas encore branchée sur le jeu ni sur la vie en texte, qui gardent leurs chapitres à 15, 25, 35, 45 et 55 ans : elle sert aux mesures et au prototype de la chefferie.
+- **L'outil de robustesse** revérifie aussi la configuration de la vie jouée (`--only life`), sur au moins 20 graines, avec le village de 30 adultes des vérifications.
+- **Les textes du chef**, dans le jeu et la vie en texte, séparent le chemin (tiré au sort parmi…, ou à la suite de son parent) et ce que dure la place (un mandat, l'intérim, la coutume), pour rester justes quand la place n'a pas de mandat.
+
+### Trois choix faits en construisant, à valider
+
+1. **Le joueur est l'héritier désigné de son parent, même s'il a des aînés.** Les enfants de départ donnent souvent au parent un enfant plus âgé que le joueur. Avec la seule règle de l'aîné, ce frère ou cette sœur prenait la place, et le joueur ne gouvernait pas. Le jeu le dira : ton parent t'a désigné.
+2. **La capacité du lac compte les enfants de départ.** Sans cela, les 8 enfants deviennent adultes en une dizaine d'années, le village passe à une vingtaine d'adultes sur un lac fait pour 12, le lac s'effondre vers 20 ans, et le joueur meurt de faim dans 99 % des vies (médiane 19,5 ans). C'est le même mécanisme que les nouveaux venus : des bouches en plus sans rien ajouter au lac. Rien ne change sans enfants de départ.
+3. **8 enfants au départ.** Mesuré plus bas : c'est assez pour que le joueur ait presque toujours des gens de son âge, sans doubler les famines comme 12 enfants.
+
+### Mesures
+
+Hors dépôt, avec le moteur et `LIFE_PARAMS`, 200 graines, village mélangé. Le joueur suit « comme mes voisins » et accepte des enfants ; devenu chef, il garde les règles de son parent, aucune décision n'est simulée. Chaque partie dure jusqu'à 50 ans après sa mort.
+
+| Cas | Parent hors 18-25 ans | Intérim | Joueur chef | Âge à la passation (médiane) | Années de chef (médiane) | Mort avant 30 ans | Mort de faim | Âge de mort (médiane) | Village éteint de son vivant | Village encore là 50 ans après | Gens de son âge à 15 ans (moyenne ; aucun) | Morts de faim de son vivant (moyenne) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Vie jouée, 8 enfants | 9 % | 1 % | 100 % | 30 | 25 | 0 % | 17 % | 58,5 | 0 % | 75 % | 3,1 ; 3 % | 12,8 |
+| Sans enfants au départ | 9 % | 1 % | 100 % | 30 | 25 | 1 % | 10 % | 58,3 | 1 % | 77 % | 1,4 ; 22 % | 3,4 |
+| 12 enfants au départ | 9 % | 1 % | 100 % | 30 | 25,3 | 0 % | 20 % | 58,5 | 0 % | 78 % | 4,0 ; 0 % | 22,5 |
+| 8 enfants, natalité 0,04 | 9 % | 1 % | 100 % | 30 | 26 | 0 % | 7 % | 59,8 | 0 % | 91 % | 2,9 ; 5 % | 4,0 |
+
+- **La structure tient** : le joueur devient chef dans toutes les vies, à 30 ans en médiane, pour environ 25 ans. L'intérim reste rare.
+- **Des enfants au départ coûtent des famines.** Avec 8 enfants, 12,8 morts de faim du vivant du joueur en moyenne, contre 3,4 sans enfants ; le joueur meurt de faim dans 17 % des vies au lieu de 10 %. Le village de départ est plus nombreux, et il dépasse plus tôt ce que le lac nourrit. Avec une natalité de 0,04, les famines retombent à 4,0 : la natalité reste le réglage qui décide (voir « Ce qui reste fragile »).
+- **Dans 9 % des graines, aucun adulte de départ n'a 18 à 25 ans**, et le parent est plus âgé.
+
+### Robustesse
+
+`pnpm robustness --only life`, 20 graines, avec la capacité du lac qui compte les enfants de départ. Les vérifications gardent leur village de 30 adultes et désactivent le chef ; la configuration de la vie jouée y ajoute donc l'absence de nouveaux venus et 8 enfants au départ. Comparée à la configuration du jeu sur les mêmes 20 graines :
+
+| Vérification | Configuration du jeu | Configuration de la vie jouée |
+|---|---|---|
+| F1 | **−0,17** | 0,08 |
+| F2 | **−0,03** | **−0,04** |
+| H1 | **−0,06** | 0,02 |
+| H2 | **−0,02** | **−0,04** |
+| H4 | **−0,01** | 0,09 |
+| H5 | **−20,70** | 2,90 |
+
+H3 et H6 à H9 tiennent dans les deux. Sans nouveaux venus, F1, H1, H4 et H5 tiennent de nouveau ; F2 et H2 cassent toujours, comme dans la configuration du jeu, ce qui rejoint la question ouverte du voisinage ([0029](0029-configuration-du-jeu.md)). Sur 20 graines, la marge de H5 reste fragile (sur 100, elle cassait dans la configuration du jeu, voir [0033](0033-alea-par-cle.md)). Aucun seuil n'a été changé.

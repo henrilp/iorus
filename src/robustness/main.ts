@@ -7,12 +7,13 @@
  *   --params a,b      ne balayer que ces paramètres
  *   --factors 0.5,2   facteurs appliqués aux valeurs par défaut (défaut : 0.5,0.75,1.5,2)
  *   --seeds 10        nombre de graines (défaut : 5, comme les tests ; au moins GAME_MIN_SEEDS pour la configuration du jeu)
- *   --only sweep|game|lake ne produire qu'une partie du rapport
+ *   --only sweep|game|life|lake ne produire qu'une partie du rapport
  *                    (sweep : valeurs par défaut du moteur ; game : configuration du jeu et voisinage, fiche 0029 ;
+ *                    life : configuration de la vie jouée, fiche 0032 ;
  *                    lake : le lac seul et les indicateurs du village mélangé, fiche 0031)
  */
 import { type Condition, holds, SEEDS } from '../checks/helpers';
-import { GAME_CHECK_PARAMS, GAME_PARAMS } from '../sim/gameConfig';
+import { GAME_CHECK_PARAMS, GAME_PARAMS, LIFE_CHECK_PARAMS, LIFE_PARAMS, LIFE_SIZE } from '../sim/gameConfig';
 import type { SimParams } from '../sim/params';
 import { PARAM_SPECS } from '../sim/paramSpec';
 import { STATUS_LABELS } from '../sim/paramSpec';
@@ -30,7 +31,7 @@ import {
 import { ALL_CHECKS, DEFAULT_FACTORS, evaluate, exclusions, sweep, sweepableParams, type Variation } from './sweep';
 
 /**
- * La configuration du jeu se vérifie sur au moins 20 graines : sur 5, F1 et H1 y semblaient tenir et cassaient
+ * La configuration du jeu et celle de la vie jouée se vérifient sur au moins 20 graines : sur 5, F1 et H1 y semblaient tenir et cassaient
  * sur 20 (fiche 0032, mesures du 2026-12-11).
  */
 export const GAME_MIN_SEEDS = 20;
@@ -49,7 +50,7 @@ function parseArgs(args: string[]) {
     params: get('params')?.split(',') as (keyof SimParams)[] | undefined,
     factors: get('factors')?.split(',').map(Number) ?? DEFAULT_FACTORS,
     seeds: Array.from({ length: seedCount }, (_, i) => i + 1),
-    only: get('only') as 'sweep' | 'game' | 'lake' | undefined,
+    only: get('only') as 'sweep' | 'game' | 'life' | 'lake' | undefined,
   };
 }
 
@@ -215,7 +216,7 @@ export function main(argv: string[], progress: (message: string) => void = () =>
   const started = Date.now();
   const lines: string[] = ['# Robustesse du modèle', ''];
   lines.push(
-    `Graines : ${opts.seeds.length}, et au moins ${GAME_MIN_SEEDS} pour la configuration du jeu. Les vérifications sont exactement celles des tests (src/checks/), avec les mêmes seuils.`,
+    `Graines : ${opts.seeds.length}, et au moins ${GAME_MIN_SEEDS} pour la configuration du jeu et celle de la vie jouée. Les vérifications sont exactement celles des tests (src/checks/), avec les mêmes seuils.`,
     '',
   );
 
@@ -226,28 +227,45 @@ export function main(argv: string[], progress: (message: string) => void = () =>
     });
     lines.push(...sweepReport(variations, opts.factors, opts.seeds));
   }
-  if (opts.only === undefined || opts.only === 'game') {
-    const base = GAME_CHECK_PARAMS;
-    const gameSeeds =
-      opts.seeds.length >= GAME_MIN_SEEDS ? opts.seeds : Array.from({ length: GAME_MIN_SEEDS }, (_, i) => i + 1);
-    const params = opts.params ?? sweepableParams(base);
-    const variations = sweep(
-      params,
+  // La configuration du jeu et celle de la vie jouée se vérifient sur au moins GAME_MIN_SEEDS graines.
+  const configSeeds =
+    opts.seeds.length >= GAME_MIN_SEEDS ? opts.seeds : Array.from({ length: GAME_MIN_SEEDS }, (_, i) => i + 1);
+  const show = (k: keyof SimParams, v: unknown) =>
+    `${PARAM_SPECS[k].label.fr} = ${typeof v === 'boolean' ? (v ? 'oui' : 'non') : num(Number(v), 3).replace(/,?0+$/, '')}`;
+  const configSweep = (base: Partial<SimParams>, label: string) =>
+    sweep(
+      opts.params ?? sweepableParams(base),
       opts.factors,
-      gameSeeds,
-      (done, total) => progress(`\rconfiguration du jeu : ${done}/${total}${done === total ? '\n' : ''}`),
+      configSeeds,
+      (done, total) => progress(`\r${label} : ${done}/${total}${done === total ? '\n' : ''}`),
       base,
     );
-    const show = (k: keyof SimParams, v: unknown) => `${PARAM_SPECS[k].label.fr} = ${typeof v === 'boolean' ? (v ? 'oui' : 'non') : num(Number(v), 3).replace(/,?0+$/, '')}`;
+  if (opts.only === undefined || opts.only === 'game') {
+    const base = GAME_CHECK_PARAMS;
+    const variations = configSweep(base, 'configuration du jeu');
     const intro = [
       `La configuration du jeu (src/sim/gameConfig.ts, fiche 0029) : ${(Object.entries(GAME_PARAMS) as [keyof SimParams, unknown][]).map(([k, v]) => show(k, v)).join(' ; ')}.`,
       '',
       'Les vérifications l’appliquent toutes, sauf le chef : les faits sur les sanctions comparent un village avec et sans sanctions fixées d’avance, qu’un chef changerait en cours de partie. Chaque vérification garde ses propres réglages (composition, sanctions), qui l’emportent.',
       '',
+      `Graines : ${configSeeds.length}.`,
+      '',
     ];
-    intro.push(`Graines : ${gameSeeds.length}.`, '');
-    lines.push(...sweepReport(variations, opts.factors, gameSeeds, base, 'Avec la configuration du jeu', intro));
-    lines.push(...neighborReport(gameSeeds, progress));
+    lines.push(...sweepReport(variations, opts.factors, configSeeds, base, 'Avec la configuration du jeu', intro));
+    lines.push(...neighborReport(configSeeds, progress));
+  }
+  if (opts.only === undefined || opts.only === 'life') {
+    const base = LIFE_CHECK_PARAMS;
+    const variations = configSweep(base, 'configuration de la vie jouée');
+    const intro = [
+      `La configuration de la vie jouée (src/sim/gameConfig.ts, fiche 0032) : ${(Object.entries(LIFE_PARAMS) as [keyof SimParams, unknown][]).map(([k, v]) => show(k, v)).join(' ; ')}.`,
+      '',
+      `Comme pour la configuration du jeu, les vérifications l’appliquent toutes sauf le chef (la chefferie héréditaire n’a donc pas d’effet ici), et chacune garde ses propres réglages. Elles gardent aussi leur village de 30 adultes, et non les ${LIFE_SIZE} de la vie jouée : un si petit village ne permet pas de voir les faits, que le hasard démographique noie (fiche 0032).`,
+      '',
+      `Graines : ${configSeeds.length}.`,
+      '',
+    ];
+    lines.push(...sweepReport(variations, opts.factors, configSeeds, base, 'Avec la configuration de la vie jouée', intro));
   }
   if (opts.only === undefined || opts.only === 'lake') {
     lines.push(...lakeReport(opts.seeds, progress));

@@ -388,7 +388,9 @@ export class LifeUI {
     const p = s.p;
     const chief = s.sim.state.chief;
     const out: Node[] = [el('h3', {}, tr('life.rulesPanel.title'))];
-    if (s.playerIsChief && chief) {
+    if (s.playerIsChief && chief && !Number.isFinite(chief.until)) {
+      out.push(el('p', {}, tr('life.rulesPanel.youLineage', { age: p.chiefHandoverAge })));
+    } else if (s.playerIsChief && chief) {
       const until = Math.floor((s.player!.ageSeasons + chief.until - s.sim.state.season) / p.seasonsPerYear);
       out.push(el('p', {}, tr('life.rulesPanel.you', { age: until })));
     } else if (chief) out.push(el('p', {}, tr('life.rulesPanel.chief', { name: villagerName(chief.id) })));

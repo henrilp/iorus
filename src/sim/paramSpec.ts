@@ -455,6 +455,36 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
       en: 'Three: with only the first, a player who gives a lot became chief twice as often as others, because a fixed share beats almost every villager. With the top three and income rather than reserve, the player who gives a lot and the one who gives almost nothing become chief about as often (decision 0027).',
     },
   },
+  hereditaryChief: {
+    group: 'sanctions',
+    label: { fr: 'Chefferie héréditaire', en: 'Hereditary chiefdom' },
+    help: {
+      fr: 'Si le village a un chef, la place passe du parent à l’enfant, sans mandat. L’héritier est l’aîné des enfants vivants du chef, ou celui que le joueur chef a désigné. Le chef lui passe la place quand il atteint l’âge de la passation ; si le chef meurt avant, l’héritier adulte lui succède aussitôt, et un héritier encore enfant attend sa majorité pendant qu’un chef choisi par les trois chemins assure l’intérim. Sans héritier, un chef est choisi par les trois chemins et fonde une nouvelle lignée. Quand le joueur vit une vie, son parent est le chef dès le départ, et le joueur est son héritier désigné, même s’il a des aînés.',
+      en: 'If the village has a chief, the place passes from parent to child, with no term. The heir is the chief’s eldest living child, or the one the player, as chief, has designated. The chief hands over when the heir reaches the handover age; if the chief dies earlier, an adult heir succeeds at once, and a heir who is still a child waits for adulthood while a chief chosen through the three paths acts in the interim. Without an heir, a chief is chosen through the three paths and founds a new line. When the player lives a life, their parent is the chief from the start, and the player is the designated heir, even with older siblings.',
+    },
+    status: 'hypothese',
+    note: {
+      fr: 'Désactivé par défaut. La vie jouée l’active pour que le joueur, enfant du chef, gouverne à coup sûr : c’est un choix de jeu, présenté comme la coutume de ce village, pas comme une évidence (fiches 0001 et 0032).',
+      en: 'Off by default. The played life turns it on so that the player, the chief’s child, is sure to govern: a game choice, presented as this village’s custom, not as self-evident (decisions 0001 and 0032).',
+    },
+  },
+  chiefHandoverAge: {
+    group: 'sanctions',
+    label: { fr: 'Âge de la passation', en: 'Handover age' },
+    help: {
+      fr: 'Avec la chefferie héréditaire, le chef passe la place à son héritier quand celui-ci atteint cet âge.',
+      en: 'With a hereditary chiefdom, the chief hands the place over to the heir when the heir reaches this age.',
+    },
+    unit: YEARS,
+    min: 15,
+    max: 100,
+    step: 1,
+    status: 'hypothese',
+    note: {
+      fr: 'Trente ans : une jeunesse d’une quinzaine d’années sous les règles du parent, puis une chefferie d’environ vingt-cinq ans, dans une vie d’une soixantaine d’années (fiche 0032).',
+      en: 'Thirty: a youth of about fifteen years under the parent’s rules, then about twenty-five years as chief, in a life of about sixty (decision 0032).',
+    },
+  },
   lakeSanctionsEnabled: {
     group: 'sanctions',
     label: { fr: 'Sanctions contre la surpêche', en: 'Sanctions against overfishing' },
@@ -732,6 +762,39 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
     note: {
       fr: 'Cinq : assez pour qu’on les remarque dans un village de 30 à 90 habitants, sans le changer d’un coup (fiche 0025).',
       en: 'Five: enough to be noticed in a village of 30 to 90, without changing it at once (decision 0025).',
+    },
+  },
+  playerParentAgeMax: {
+    group: 'generations',
+    label: { fr: 'Âge maximal du parent du joueur', en: 'Maximum age of the player’s parent' },
+    help: {
+      fr: 'Quand le joueur vit une vie, son parent est tiré parmi les villageois de départ qui avaient entre l’âge fertile minimal et cet âge à sa naissance (jamais plus que l’âge fertile maximal). S’il n’y en a aucun, c’est le plus jeune en âge d’avoir un enfant. Sans effet en mode observateur.',
+      en: 'When the player lives a life, their parent is drawn among the starting villagers who were between the minimum fertile age and this age at their birth (never above the maximum fertile age). If there is none, it is the youngest of fertile age. No effect in observer mode.',
+    },
+    unit: YEARS,
+    min: 18,
+    max: 60,
+    step: 1,
+    status: 'hypothese',
+    note: {
+      fr: 'Par défaut, l’âge fertile maximal : aucune restriction. La vie jouée le fixe à 25 ans, pour que le parent, chef du village, vive le plus souvent jusqu’aux 15 ans du joueur : il meurt avant dans 0 à 2 % des vies, contre 12 à 19 % pour un parent de 26 à 45 ans (fiche 0032, mesures du 2026-12-11).',
+      en: 'By default, the maximum fertile age: no restriction. The played life sets it to 25, so that the parent, the village chief, usually lives until the player is 15: they die earlier in 0 to 2% of lives, against 12 to 19% for a parent aged 26 to 45 (decision 0032, measurements of 2026-12-11).',
+    },
+  },
+  initialChildren: {
+    group: 'generations',
+    label: { fr: 'Enfants au départ', en: 'Children at the start' },
+    help: {
+      fr: 'Nombre d’enfants dans le village de départ, en plus des villageois adultes. Chacun a un âge tiré entre 0 et l’âge adulte, et un parent parmi les adultes de départ en âge de l’avoir eu. Il naît sans rien et mange sur la réserve de son parent. La capacité du lac compte aussi ces enfants, qui pêcheront bientôt.',
+      en: 'Number of children in the starting village, in addition to the adult villagers. Each has an age drawn between 0 and adulthood, and a parent among the starting adults old enough to have had them. They start with nothing and eat from their parent’s reserve. The lake’s capacity also counts these children, who will soon fish.',
+    },
+    min: 0,
+    max: 100,
+    step: 1,
+    status: 'hypothese',
+    note: {
+      fr: 'Aucun par défaut, comme avant. La vie jouée en met pour que le joueur ait des gens de son âge : dans un village de 12 adultes sans enfants, il n’en a aucun à 3 ans près dans un quart des vies (fiche 0032).',
+      en: 'None by default, as before. The played life adds some so that the player has people their age: in a village of 12 adults without children, they have none within 3 years in a quarter of lives (decision 0032).',
     },
   },
   playerStartAge: {
