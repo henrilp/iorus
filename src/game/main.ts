@@ -108,6 +108,8 @@ function startLife(choice: LifeChoice, from?: { trace: LifeTrace; upTo: number }
   walkScene = new WalkScene({
     session,
     busy: () => ui.busy(),
+    speed: () => ui.speed(),
+    pace: () => ui.pace(),
     onContext: (ctx) => ui.setContext(ctx),
     onInteract: () => ui.interact(),
     onSeason: () => ui.seasonEnded(),

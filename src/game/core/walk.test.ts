@@ -14,7 +14,7 @@ import {
   onWater,
   placeAt,
 } from './villageMap';
-import { LIFE_PACING, WalkSession, dueChoices, type LifeSettings } from './walk';
+import { LIFE_PACING, WalkSession, choreographyShown, dueChoices, type LifeSettings } from './walk';
 import { granaryArrival, walkPose } from './walkChoreo';
 import { CRATE_MAX, LAKE_FISH, RACK_MAX, granaryCrates, households, lakeFish, rackFish, villageNeed } from './mapState';
 
@@ -462,3 +462,17 @@ describe('le temps continu sur 40 vies (fiche 0032, étape 5)', () => {
     expect(lives.filter((l) => l.heirCards > 0).every((l) => l.heirSet)).toBe(true);
   });
 });
+
+describe('la vitesse du temps (fiche 0032, étape 5b)', () => {
+  it('la journée des villageois se joue tant qu’une saison dure au moins trois secondes à l’écran', () => {
+    const child = LIFE_PACING.childYearMs / 4;
+    const adult = LIFE_PACING.yearMs / 4;
+    expect(choreographyShown(child, 1)).toBe(true);
+    expect(choreographyShown(child, 2)).toBe(false);
+    expect(choreographyShown(adult, 2)).toBe(true);
+    expect(choreographyShown(adult, 4)).toBe(false);
+    expect(choreographyShown(LIFE_PACING.walkDayMs, 4)).toBe(true);
+    expect(LIFE_PACING.speeds).toContain(1);
+  });
+});
+

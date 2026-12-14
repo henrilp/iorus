@@ -71,6 +71,13 @@ export const LIFE_PACING = {
   firstAdultWalks: 2,
   /** Un rendez-vous tous les N ans, au printemps, à partir de l'âge adulte. */
   rendezvousYears: 5,
+  /** Les vitesses que le joueur peut choisir ; 1 est le rythme par défaut. La vitesse n'est jamais enregistrée. */
+  speeds: [0.5, 1, 2, 4],
+  /**
+   * En dessous de cette durée réelle d'une saison, en millisecondes, la journée des villageois n'est plus jouée : la
+   * carte montre seulement l'état du village (fiche 0032, étape 5).
+   */
+  choreographyMinMs: 3_000,
   /**
    * Lancers possibles en plus de ce que mange le foyer : 0 = ne pêcher que le besoin du foyer (modération 1),
    * `maxCasts` = pêcher autant qu'on peut (modération 0).
@@ -81,6 +88,11 @@ export const LIFE_PACING = {
   /** Décennies racontées après la mort. */
   epilogueDecades: 5,
 } as const;
+
+/** Vrai si la journée des villageois se joue à l'écran : une saison qui dure au moins `choreographyMinMs` à cette vitesse. */
+export function choreographyShown(seasonMs: number, speed: number): boolean {
+  return seasonMs / Math.max(speed, 1e-9) >= LIFE_PACING.choreographyMinMs;
+}
 
 export interface Line {
   key: TextKey;

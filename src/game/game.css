@@ -445,6 +445,26 @@ button.back {
   gap: 0.3rem;
 }
 
+.life-speed {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.life-speed button {
+  font-size: 0.85rem;
+  padding: 0.2rem 0.45rem;
+  background: #fffaf0;
+  color: #2b2620;
+  border-color: #d8ccb6;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-speed button[aria-pressed='true'] {
+  background: #8f4a37;
+  color: #fff;
+  border-color: #8f4a37;
+}
+
 .life-buttons button {
   font-size: 0.85rem;
   padding: 0.2rem 0.55rem;

@@ -76,6 +76,9 @@ export class LifeUI {
   private cardShown: Card | null = null;
   private toastTimer = 0;
   private firstGranaryShown = false;
+  /** La vitesse du temps choisie (fiche 0032, étape 5) ; jamais enregistrée, elle ne change rien à la partie. */
+  private pace_ = 1;
+  private paused = false;
   private firstCabinShown = false;
   private readonly onKey = (e: KeyboardEvent) => this.key(e);
 
@@ -94,6 +97,26 @@ export class LifeUI {
   destroy(): void {
     document.removeEventListener('keydown', this.onKey);
     window.clearTimeout(this.toastTimer);
+  }
+
+  /** La vitesse à laquelle le temps passe : 0 en pause. */
+  speed(): number {
+    return this.paused ? 0 : this.pace_;
+  }
+
+  /** La vitesse choisie, même en pause. */
+  pace(): number {
+    return this.pace_;
+  }
+
+  private setSpeed(pace: number | 'pause'): void {
+    if (pace === 'pause') this.paused = !this.paused;
+    else {
+      this.pace_ = pace;
+      this.paused = false;
+    }
+    this.renderBar();
+    this.renderPrompt();
   }
 
   busy(): boolean {
@@ -170,7 +193,15 @@ export class LifeUI {
         }),
       );
     }
-    this.bar.replaceChildren(info, progress, buttons);
+    const pause = el('button', { type: 'button', 'aria-pressed': String(this.paused), title: tr('life.speed.pauseHelp') }, tr(this.paused ? 'life.speed.resume' : 'life.speed.pause'));
+    pause.addEventListener('click', () => this.setSpeed('pause'));
+    const speeds = LIFE_PACING.speeds.map((x) => {
+      const b = el('button', { type: 'button', 'aria-pressed': String(!this.paused && x === this.pace_) }, `×${x === 0.5 ? '½' : formatNumber(x)}`);
+      b.addEventListener('click', () => this.setSpeed(x));
+      return b;
+    });
+    const speed = el('span', { class: 'life-speed', role: 'group', 'aria-label': tr('life.speed.label') }, pause, ...speeds);
+    this.bar.replaceChildren(info, speed, progress, buttons);
   }
 
   /** Avance la jauge de la saison sans tout redessiner. */
@@ -214,6 +245,7 @@ export class LifeUI {
       else text = tr('life.prompt.cabinDone');
     } else if (place === 'home') text = tr('life.prompt.home');
     else if (afloat) text = tr(s.winter ? 'life.prompt.ice' : 'life.prompt.water');
+    else if (this.paused) text = tr('life.prompt.paused');
     else if (this.hasTodo()) text = tr('life.prompt.todo');
     else if (s.dayOver) text = tr('life.prompt.dayOver');
     this.prompt.textContent = text;
@@ -528,6 +560,7 @@ export class LifeUI {
         'ul',
         {},
         el('li', {}, tr('life.help.season', { s: Math.round(P.walkDayMs / 1000) })),
+        el('li', {}, tr('life.help.speed', { s: Math.round(P.choreographyMinMs / 1000) })),
         el(
           'li',
           {},
@@ -707,6 +740,12 @@ export class LifeUI {
 
   private key(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    // P : pause, quand aucune carte ni aucun panneau n'est ouvert.
+    if ((e.key === 'p' || e.key === 'P') && !this.busy()) {
+      e.preventDefault();
+      this.setSpeed('pause');
+      return;
+    }
     if (this.panel === null) return;
     // Entrée ou Espace sur un bouton : le bouton s'en charge déjà.
     if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;

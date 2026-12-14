@@ -349,7 +349,7 @@ Pour que le temps continu ne coule pas dix minutes sans décision, sans ajouter 
 ### Ordre de construction
 
 - **5a. Le temps dans la session** (`walk.ts`), *faite le 2026-12-14 (plus bas)* : le rythme par âge dans `LIFE_PACING`, la fin des chapitres, les rendez-vous, les saisons à pied aux premières fois et à la demande, la carte de l'héritier. `WALK_VERSION` passe à 2 et les vies de référence sont refaites. Tests : la durée d'une vie au rythme ×1, le nombre d'arrêts par vie sur 40 graines, le déterminisme quelle que soit la vitesse.
-- **5b. L'interface** : la vitesse et la pause, la jauge de la saison, « Vivre cette saison à pied », la chorégraphie accélérée ou l'état seul.
+- **5b. L'interface**, *faite le 2026-12-14 (plus bas)* : la vitesse et la pause, la jauge de la saison, « Vivre cette saison à pied », la chorégraphie accélérée ou l'état seul.
 - **5c. L'enfance** : les récits d'apprentissage, avec la réécriture de MOMENTS.md pour l'enfance.
 - **5d. Jouer, puis décider** : Henri joue une vie entière ; on ajuste le rythme et les rendez-vous ; si la forme convient, cette fiche est acceptée, et 0020 et 0030 passent à « en partie remplacées ».
 
@@ -382,5 +382,13 @@ Henri a pris les choix par défaut des trois points à trancher : pas d'avance r
 
 - **« Vivre cette saison à pied » est aussi offert à l'enfant**, qui ne fait pas de geste mais peut prendre le temps de regarder et de parler : c'est l'esprit de la décision d'Henri sur les saisons à pied.
 - **La prévision de la saison n'est calculée qu'à sa première lecture.** Elle rejoue toute la partie, ce qui coûte quand chaque saison passe ; une saison sans interface ne la lit pas. Les tests du jeu passent de 50 à 3 secondes. Elle ne touche jamais au moteur.
-- **La pause et la vitesse n'existent pas encore** : elles viennent avec l'étape 5b. D'ici là, parler à un villageois arrête le temps, et le texte de la naissance le dit.
+- **La pause et la vitesse n'existent pas encore** : elles viennent avec l'étape 5b. D'ici là, parler à un villageois arrête le temps, et le texte de la naissance le dit. *Faites à l'étape 5b.*
+
+## Étape 5b : la vitesse du temps (2026-12-14)
+
+- **Dans le bandeau, la pause et quatre vitesses** : ×½, ×1, ×2, ×4 (`LIFE_PACING.speeds`). La touche P met en pause et reprend. En pause, le joueur marche et parle ; seul le temps s'arrête, et l'invite le dit. La vitesse vaut aussi pour la journée d'une saison à pied.
+- **La vitesse reste hors de la partie** : l'interface multiplie le temps qu'elle donne à la session, qui ne la connaît pas ; elle n'est jamais enregistrée. Une saison passée en un pas ou en cent donne la même vie (test des vies de référence).
+- **Quand une saison dure moins de 3 secondes à l'écran** (`choreographyMinMs` : ×2 dans l'enfance, ×4 ensuite), la journée des villageois n'est plus jouée : ils restent chez eux, le lac et le grenier montrent leur état, et l'aube et la nuit ne clignotent plus. Un test vérifie ce seuil.
+- **Vérifié dans le navigateur** : en pause, la saison ne bouge pas pendant que le joueur marche ; à ×4, cinq saisons d'enfance passent en cinq secondes, villageois immobiles.
+- **Reste pour l'étape 5c** : les récits de l'enfance. Puis Henri joue une vie entière (5d).
 

@@ -8,7 +8,7 @@ import * as Phaser from 'phaser';
 import { tr } from '../../i18n';
 import { villagerName } from '../../vie/names';
 import { households, villageNeed } from '../core/mapState';
-import type { WalkSession } from '../core/walk';
+import { choreographyShown, type WalkSession } from '../core/walk';
 import {
   blocked,
   cabinPoint,
@@ -38,6 +38,10 @@ export interface WalkBridge {
   session: WalkSession;
   /** Vrai quand un panneau ou une carte est ouvert : le joueur ne bouge plus et le temps s'arrête. */
   busy(): boolean;
+  /** La vitesse du temps choisie par le joueur (0 en pause : il marche et parle, le temps ne passe pas). */
+  speed(): number;
+  /** La vitesse choisie, même en pause : elle décide si la journée des villageois se joue à l'écran. */
+  pace(): number;
   onContext(ctx: WalkContext): void;
   /** Touche E (ou Espace) : parler, ou agir là où l'on est. */
   onInteract(): void;
@@ -179,13 +183,15 @@ export class WalkScene extends Phaser.Scene {
     if (session.map !== this.mapShown) this.rebuild();
     const busy = this.bridge.busy();
     const dt = Math.min(delta, 100);
-    if (!busy && session.tick(dt)) this.bridge.onSeason();
+    if (!busy && session.tick(dt * this.bridge.speed())) this.bridge.onSeason();
     if (session.sim.state.season !== this.seasonShown) this.onNewSeason();
     if (!busy) this.movePlayer(dt);
     const t = session.progress;
-    this.view.drawVillagers(this.walkers(), t, true);
-    this.view.drawLake(session.lakeShown(t));
-    this.view.drawGranary(session.granaryShown(t), this.need);
+    // Trop vite pour suivre la journée : la carte montre seulement l'état du village.
+    const choreo = choreographyShown(session.seasonMs, this.bridge.pace());
+    this.view.drawVillagers(this.walkers(), t, choreo);
+    this.view.drawLake(choreo ? session.lakeShown(t) : session.lakeLevel());
+    this.view.drawGranary(choreo ? session.granaryShown(t) : session.granaryFish, this.need);
     this.drawPlayer(busy ? 0 : dt);
     this.drawTime();
     this.updateContext();
@@ -269,7 +275,14 @@ export class WalkScene extends Phaser.Scene {
 
   /** Le jour qui passe : l'aube, la journée, le soir, la nuit ; les fenêtres s'allument. */
   private drawTime(): void {
-    const t = this.bridge.session.progress;
+    const session = this.bridge.session;
+    const t = session.progress;
+    // Quand les saisons défilent trop vite, pas d'aube ni de nuit : elles clignoteraient.
+    if (!choreographyShown(session.seasonMs, this.bridge.pace())) {
+      this.night.setFillStyle(0x0b1630, 0);
+      this.view.lightWindows(false);
+      return;
+    }
     let alpha = 0;
     let color = 0x0b1630;
     if (t < 0.05) alpha = 0.35 * (1 - t / 0.05);
