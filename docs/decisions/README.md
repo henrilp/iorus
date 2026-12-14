@@ -74,3 +74,4 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0031](0031-village-de-pecheurs.md) | Un village de pêcheurs au bord d'un lac : une seule nourriture, un grenier qui stocke, un dû fixé par le chef | Acceptée |
 | [0032](0032-une-vie-enfant-du-chef.md) | Une vie en trente minutes : naître enfant du chef, un temps qui ne saute pas, un petit village, aucun but annoncé | Proposée |
 | [0033](0033-alea-par-cle.md) | Un aléa par clé : chaque tirage ne dépend que de la graine et de ce qu'il tire, pour qui et quand | Acceptée |
+| [0034](0034-comparer-les-vies-d-une-graine.md) | Comparer les vies d'une graine : les gestes enregistrés, une frise à la fin, le même aléa dans tous les navigateurs | Proposée |

@@ -19,11 +19,19 @@
  *
  * Entre deux chapitres, le temps file ; seuls les moments graves l'arrêtent, par une carte.
  *
+ * Chaque geste du joueur est inscrit (`WalkInput`) : lancers, poissons portés, réponse à une carte, ligne de
+ * conduite, règles, sanction, fin d'une saison, temps qui file. Jamais le temps passé à marcher ni le chemin pris :
+ * ils ne changent rien à la partie. Mêmes réglages et mêmes gestes refont donc la même vie, au bit près, cartes
+ * comprises ; c'est ce qui permet de revenir à n'importe quel choix et de comparer les vies d'une graine (fiche 0034).
+ *
  * Pas de Phaser ni de DOM ici. Les textes sont des clés de traduction : l'interface les traduit.
  */
 import type { TextKey } from '../../i18n';
 import {
+  ENGINE_VERSION,
   Simulation,
+  canonicalJson,
+  hashText,
   isAdult,
   mean,
   replay,
@@ -146,6 +154,61 @@ export interface Forecast {
   restraint: number;
 }
 
+/**
+ * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
+ * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
+ */
+export const WALK_VERSION = 1;
+
+/** Un geste du joueur, dans l'ordre où il l'a fait. */
+export type WalkInput =
+  /** La saison se termine : le temps est écoulé, ou le joueur dort. */
+  | { kind: 'season' }
+  /** Une réponse à la carte affichée, par l'identifiant du choix. */
+  | { kind: 'resolve'; choice: string }
+  | { kind: 'fish'; casts: number }
+  | { kind: 'give'; fish: number }
+  | { kind: 'conduct'; change: Partial<PlayerConduct> }
+  | { kind: 'rules'; granary: boolean; lake: boolean; due: number }
+  | { kind: 'sanction'; targetId: number; domain: 'granary' | 'lake' }
+  /** Entre deux chapitres, le temps repart. */
+  | { kind: 'forward' };
+
+/**
+ * Une vie enregistrée : de quoi la refaire à l'identique. Elle ne se compare qu'à une vie de même `key` : même moteur,
+ * même vie à pied, mêmes réglages (graine comprise).
+ */
+export interface LifeTrace {
+  engine: number;
+  walk: number;
+  settings: LifeSettings;
+  inputs: WalkInput[];
+}
+
+/** Où et quand un geste a été fait, pour la frise de la fin. */
+export interface TimelineMark {
+  /** Rang du geste dans la vie : revenir ici, c'est refaire les gestes d'avant, puis choisir à nouveau. */
+  index: number;
+  input: WalkInput;
+  season: number;
+  ageYears: number;
+  /** La carte à laquelle le geste répond, s'il en est une. */
+  card?: string;
+  /** Ce que la frise en dit ; vide pour les gestes qui ne sont pas des choix (la fin d'une saison, « continuer »). */
+  text: Line[];
+}
+
+/** Un fait de la fin d'une vie, tiré du moteur, à mettre à côté des mêmes faits des autres vies d'une graine. */
+export interface Fact {
+  label: TextKey;
+  value: Line;
+}
+
+/** L'identité de ce qui se compare : versions et réglages, graine comprise. */
+export function traceKey(trace: Pick<LifeTrace, 'engine' | 'walk' | 'settings'>): string {
+  return hashText(canonicalJson({ engine: trace.engine, walk: trace.walk, settings: trace.settings }));
+}
+
 const SEASONS: TextKey[] = ['life.season.0', 'life.season.1', 'life.season.2', 'life.season.3'];
 
 /** Arrondi pour les répliques : un chiffre après la virgule au plus. */
@@ -219,6 +282,121 @@ export class WalkSession {
   private deathAge = 0;
   private deathWealth = 0;
   private starved = false;
+  /** Saisons où le joueur a été chef, et saison de sa mort (pour les faits de la fin). */
+  private chiefSeasons = 0;
+  private deathSeason = 0;
+  /** Les faits de la fin, une fois la chronique racontée. */
+  facts: Fact[] | null = null;
+
+  /** Les gestes du joueur depuis sa naissance, et où chacun a été fait. */
+  private readonly inputs: WalkInput[] = [];
+  private readonly marks: TimelineMark[] = [];
+  /** Profondeur des gestes en cours : un geste fait par un autre (la conduite fixée par un lancer) ne s'inscrit pas. */
+  private depth = 0;
+
+  /**
+   * Refait une vie enregistrée, jusqu'au geste `upTo` exclu (tous par défaut) : la vie reprend là, à l'identique.
+   * Refuse une vie d'une autre version : elle ne referait pas la même partie.
+   */
+  static fromTrace(trace: LifeTrace, upTo = trace.inputs.length): WalkSession {
+    if (trace.engine !== ENGINE_VERSION || trace.walk !== WALK_VERSION)
+      throw new Error(`vie enregistrée avec le moteur ${trace.engine} et la vie à pied ${trace.walk}, pas ${ENGINE_VERSION} et ${WALK_VERSION}`);
+    const session = new WalkSession(trace.settings);
+    for (const input of trace.inputs.slice(0, upTo)) {
+      if (!session.apply(input)) throw new Error(`geste ${session.inputs.length} impossible à refaire : ${JSON.stringify(input)}`);
+    }
+    if (upTo > 0 && upTo < trace.inputs.length) session.resumedAt = session.ageYears;
+    return session;
+  }
+
+  /** La vie jouée jusqu'ici, de quoi la refaire. */
+  trace(): LifeTrace {
+    return { engine: ENGINE_VERSION, walk: WALK_VERSION, settings: structuredClone(this.settings), inputs: structuredClone(this.inputs) };
+  }
+
+  /** Les gestes de la vie, pour la frise : où et quand chacun a été fait. */
+  timeline(): readonly TimelineMark[] {
+    return this.marks;
+  }
+
+  /** Refait un geste ; renvoie faux s'il n'était pas possible à ce moment de la vie. */
+  private apply(input: WalkInput): boolean {
+    const before = this.inputs.length;
+    switch (input.kind) {
+      case 'season':
+        this.endSeasonNow();
+        break;
+      case 'resolve': {
+        const choice = this.cards[0]?.choices.find((c) => c.id === input.choice);
+        if (!choice) return false;
+        this.resolve(choice);
+        break;
+      }
+      case 'fish':
+        this.fish(input.casts);
+        break;
+      case 'give':
+        this.give(input.fish);
+        break;
+      case 'conduct':
+        this.setConduct(input.change);
+        break;
+      case 'rules':
+        this.setRules(input.granary, input.lake, input.due);
+        break;
+      case 'sanction':
+        this.sanction(input.targetId, input.domain);
+        break;
+      case 'forward':
+        this.fastForward();
+        break;
+    }
+    return this.inputs.length === before + 1;
+  }
+
+  /** Inscrit un geste du joueur, sauf s'il vient d'un autre geste, puis le fait. */
+  private gesture(input: WalkInput, run: () => void): void {
+    if (this.depth === 0) {
+      const card = input.kind === 'resolve' ? this.cards[0]?.id : undefined;
+      const mark = { index: this.inputs.length, input: structuredClone(input), season: this.sim.state.season, ageYears: this.ageYears, text: this.markText(input) };
+      this.marks.push(card ? { ...mark, card } : mark);
+      this.inputs.push(structuredClone(input));
+    }
+    this.depth++;
+    try {
+      run();
+    } finally {
+      this.depth--;
+    }
+  }
+
+  /** Ce que la frise dit d'un geste, avant qu'il soit fait. */
+  private markText(input: WalkInput): Line[] {
+    switch (input.kind) {
+      case 'fish':
+        return [input.casts > 0 ? { key: 'life.mark.fish', vars: { n: input.casts } } : { key: 'life.mark.fishNone' }];
+      case 'give':
+        return [{ key: 'life.mark.give', vars: { n: input.fish, surplus: this.surplusFish } }];
+      case 'conduct':
+        return [{ key: 'life.mark.conduct' }];
+      case 'rules':
+        return [{ key: 'life.mark.rules', vars: { due: pct(input.due) } }, { key: rulesKey(input.granary, input.lake, 'life.rules.choice') }];
+      case 'sanction':
+        return [{ key: input.domain === 'granary' ? 'life.mark.sanctionGranary' : 'life.mark.sanctionLake', vars: { name: villagerName(input.targetId) } }];
+      case 'resolve': {
+        const card = this.cards[0];
+        const choice = card?.choices.find((c) => c.id === input.choice);
+        // Une carte à un seul choix (« continuer ») n'est pas un choix.
+        if (!card || !choice || card.choices.length < 2) return [];
+        return [card.title, choice.label];
+      }
+      default:
+        return [];
+    }
+  }
+
+  /** L'âge où la vie a repris, si elle reprend une vie précédente ; null pour une vie depuis la naissance. */
+  resumedAt: number | null = null;
 
   constructor(settings: LifeSettings) {
     this.settings = settings;
@@ -430,25 +608,33 @@ export class WalkSession {
     if (this.phase !== 'chapter' || this.cards.length > 0) return false;
     this.clock += dtMs;
     if (this.clock < LIFE_PACING.seasonMs) return false;
-    this.endSeason();
+    this.endSeasonNow();
     return true;
   }
 
   /** Dormir chez soi : la saison se termine tout de suite. */
   sleep(): void {
+    this.endSeasonNow();
+  }
+
+  /** La saison se termine : un geste, qu'il vienne du temps écoulé ou du sommeil. */
+  private endSeasonNow(): void {
     if (this.phase !== 'chapter' || this.cards.length > 0) return;
-    this.endSeason();
+    this.gesture({ kind: 'season' }, () => this.endSeason());
   }
 
   /**
    * Après une carte : entre deux chapitres, le temps repart. Sauf si le joueur veut d'abord changer sa ligne de
    * conduite : l'interface appelle `fastForward` quand il a fini.
    */
-  resolve(choice?: CardChoice): void {
-    this.cards.shift();
-    choice?.run?.();
-    if (choice?.id === 'conduct') return;
-    if (this.cards.length === 0 && this.phase === 'between') this.fastForward();
+  resolve(choice: CardChoice): void {
+    if (this.cards.length === 0) return;
+    this.gesture({ kind: 'resolve', choice: choice.id }, () => {
+      this.cards.shift();
+      choice.run?.();
+      if (choice.id === 'conduct') return;
+      if (this.cards.length === 0 && this.phase === 'between') this.fastForward();
+    });
   }
 
   // --- Gestes et décisions ---
@@ -464,8 +650,10 @@ export class WalkSession {
   fish(n: number): void {
     if (!this.canFish()) return;
     const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));
-    this.casts = k;
-    this.setConduct({ restraint: 1 - k / LIFE_PACING.maxCasts });
+    this.gesture({ kind: 'fish', casts: k }, () => {
+      this.casts = k;
+      this.setConduct({ restraint: 1 - k / LIFE_PACING.maxCasts });
+    });
   }
 
   canGive(): boolean {
@@ -477,19 +665,31 @@ export class WalkSession {
     if (!this.canGive()) return;
     const max = this.surplusFish;
     const k = Math.max(0, Math.min(max, Math.round(n)));
-    this.given = k;
-    this.setConduct({ share: k / max });
+    this.gesture({ kind: 'give', fish: k }, () => {
+      this.given = k;
+      this.setConduct({ share: k / max });
+    });
   }
 
   setConduct(change: Partial<PlayerConduct>): void {
     const current = this.conduct;
     if (!current) return;
-    this.sim.act({ kind: 'conduct', conduct: { ...current, ...change } });
+    this.gesture({ kind: 'conduct', change }, () => this.sim.act({ kind: 'conduct', conduct: { ...current, ...change } }));
   }
 
   /** Le joueur chef : les sanctions autorisées et le dû. */
   setRules(granary: boolean, lake: boolean, due: number): void {
-    this.sim.act({ kind: 'rules', granary, lake, due });
+    this.gesture({ kind: 'rules', granary, lake, due }, () => this.sim.act({ kind: 'rules', granary, lake, due }));
+  }
+
+  /** Sanctionner un villageois cette saison, au grenier ou au lac ; renvoie faux si le moteur le refuse. */
+  sanction(targetId: number, domain: 'granary' | 'lake'): boolean {
+    let ok = false;
+    this.gesture({ kind: 'sanction', targetId, domain }, () => {
+      ok = this.sim.act({ kind: 'sanction', targetId, domain });
+      if (ok) this.wantsToSanction.add(targetId);
+    });
+    return ok;
   }
 
   // --- Ce que disent les villageois ---
@@ -553,9 +753,7 @@ export class WalkSession {
         actions.push({
           label: { key: domain === 'granary' ? 'life.talk.sanctionGranary' : 'life.talk.sanctionLake', vars: { name } },
           help: { key: domain === 'granary' ? 'life.talk.sanctionGranaryHelp' : 'life.talk.sanctionLakeHelp', vars: { name, cost: p.sanctionCost, fine: p.sanctionFine, due: pct(this.due) } },
-          run: () => {
-            if (this.sim.act({ kind: 'sanction', targetId: v.id, domain })) this.wantsToSanction.add(v.id);
-          },
+          run: () => void this.sanction(v.id, domain),
         });
       if (p.sanctionsEnabled && f.surplus > 0 && f.share < this.due - p.sanctionGap) offer('granary');
       if (p.lakeSanctionsEnabled && f.restraint < avgRestraint - p.sanctionGap) offer('lake');
@@ -650,9 +848,11 @@ export class WalkSession {
       this.deathAge = Math.floor((me?.ageSeasons ?? 0) / this.p.seasonsPerYear);
       this.starved = !!b && (b.age + 1) / this.p.seasonsPerYear < b.life;
       this.deathWealth = wealthBefore;
+      this.deathSeason = sim.state.season;
       this.die();
       return;
     }
+    if (sim.state.chief?.id === this.playerId) this.chiefSeasons++;
     lines.push(...this.villageNews(before));
     this.summary = this.summarize(v, need, lines);
     if (this.phase === 'between') this.decade.push(...lines);
@@ -931,6 +1131,10 @@ export class WalkSession {
   /** Entre deux chapitres : le temps file jusqu'au prochain, à une carte ou à la mort. */
   fastForward(): void {
     if (this.phase !== 'between' || this.cards.length > 0) return;
+    this.gesture({ kind: 'forward' }, () => this.runBetween());
+  }
+
+  private runBetween(): void {
     const nextAge = LIFE_PACING.chapterAges[this.chapter + 1];
     const target = nextAge === undefined ? Infinity : nextAge * this.p.seasonsPerYear;
     while (this.phase === 'between' && this.cards.length === 0) {
@@ -1015,16 +1219,51 @@ export class WalkSession {
     this.granaryBefore = this.granaryNow = sim.state.granary;
     this.map = this.buildMap();
     this.phase = 'over';
+    this.facts = lifeFacts({ sim, deathAge: this.deathAge, starved: this.starved, chiefSeasons: this.chiefSeasons, deathSeason: this.deathSeason, lake: this.lakeLevel() });
     this.cards.push({
       id: 'epilogue',
       title: { key: 'life.epilogue.title' },
       lines,
       choices: [
+        { id: 'timeline', label: { key: 'life.epilogue.timeline' } },
         { id: 'replay', label: { key: 'life.epilogue.replay' } },
         { id: 'new', label: { key: 'life.epilogue.new' } },
       ],
     });
   }
+}
+
+/**
+ * Les faits de la fin, côte à côte et sans classement (fiche 0032) : la liste est large, pour qu'aucun chiffre seul ne
+ * devienne un but caché. Les libellés sont les mêmes d'une vie à l'autre, pour les comparer.
+ */
+function lifeFacts(s: {
+  sim: Simulation;
+  deathAge: number;
+  starved: boolean;
+  chiefSeasons: number;
+  deathSeason: number;
+  lake: number;
+}): Fact[] {
+  const st = s.sim.state;
+  const p = st.params;
+  const spy = p.seasonsPerYear;
+  const starved = (from: number, to?: number) => st.history.slice(from, to).reduce((a, m) => a + m.starved, 0);
+  const after = Math.floor((st.season - s.deathSeason) / spy);
+  const decisions = new Set(st.journal.filter((e) => e.action.kind === 'rules').map((e) => e.season)).size;
+  return [
+    { label: 'life.fact.life', value: { key: s.starved ? 'life.fact.lifeStarved' : 'life.fact.lifeOld', vars: { age: s.deathAge } } },
+    { label: 'life.fact.chiefYears', value: { key: 'life.fact.years', vars: { n: Math.floor(s.chiefSeasons / spy) } } },
+    { label: 'life.fact.chiefDecisions', value: { key: 'life.fact.count', vars: { n: decisions } } },
+    { label: 'life.fact.starvedLife', value: { key: 'life.fact.count', vars: { n: starved(0, s.deathSeason) } } },
+    { label: 'life.fact.starvedAfter', value: { key: 'life.fact.inYears', vars: { n: starved(s.deathSeason), years: after } } },
+    { label: 'life.fact.village', value: st.extinct ? { key: 'life.fact.extinct' } : { key: 'life.fact.people', vars: { n: st.villagers.length } } },
+    { label: 'life.fact.descendants', value: { key: 'life.fact.count', vars: { n: st.villagers.filter((v) => v.isPlayer).length } } },
+    { label: 'life.fact.lake', value: { key: 'life.fact.percent', vars: { pct: pct(s.lake) } } },
+    { label: 'life.fact.granary', value: { key: 'life.fact.fish', vars: { n: Math.round(st.granary) } } },
+    { label: 'life.fact.due', value: { key: 'life.fact.percent', vars: { pct: pct(st.due) } } },
+    { label: 'life.fact.sanctions', value: { key: rulesKey(p.sanctionsEnabled, p.lakeSanctionsEnabled, 'life.rules.choice') } },
+  ];
 }
 
 /** La clé qui dit quelles sanctions sont autorisées, avec un préfixe : `${prefix}.none`, `.granary`, `.lake`, `.both`. */

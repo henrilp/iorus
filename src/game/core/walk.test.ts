@@ -31,7 +31,7 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.
 function closeCards(s: WalkSession): void {
   while (s.cards.length > 0) {
     const card = s.cards[0]!;
-    s.resolve(card.choices.at(-1));
+    s.resolve(card.choices.at(-1)!);
   }
 }
 
@@ -269,7 +269,7 @@ describe('une vie à pied', () => {
     while (s.phase === 'chapter' && guard++ < 20) playSeason(s);
     const season = s.sim.state.season;
     const card = s.cards[0]!;
-    s.resolve(card.choices.find((c) => c.id === 'conduct'));
+    s.resolve(card.choices.find((c) => c.id === 'conduct')!);
     expect(s.sim.state.season).toBe(season);
     s.setConduct({ share: 0.9 });
     s.fastForward();
@@ -296,16 +296,16 @@ describe('une vie à pied', () => {
       const s = new WalkSession({ ...SETTINGS, seed });
       let guard = 0;
       while (s.phase !== 'over' && guard++ < 600 && s.cards[0]?.id !== 'chief') {
-        if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.find((c) => c.id === 'epilogue' || c.id === 'keep' || c.id === 'later') ?? s.cards[0]!.choices.at(-1));
+        if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.find((c) => c.id === 'epilogue' || c.id === 'keep' || c.id === 'later') ?? s.cards[0]!.choices.at(-1)!);
         else s.tick(LIFE_PACING.seasonMs);
       }
       const card = s.cards[0];
       if (card?.id !== 'chief') continue;
       expect(card.choices).toHaveLength(7);
-      s.resolve(card.choices.at(-1));
+      s.resolve(card.choices.at(-1)!);
       expect(s.sim.state.due).toBe(0.6);
       expect(s.cards[0]?.id).toBe('chiefRules');
-      s.resolve(s.cards[0]!.choices.find((c) => c.id === 'lake'));
+      s.resolve(s.cards[0]!.choices.find((c) => c.id === 'lake')!);
       expect(s.p.sanctionsEnabled).toBe(false);
       expect(s.p.lakeSanctionsEnabled).toBe(true);
       expect(s.sim.state.due).toBe(0.6);
@@ -325,7 +325,7 @@ describe('une vie à pied', () => {
     while (s.phase !== 'over' && guard++ < 400) {
       if (s.cards.length > 0) {
         const card = s.cards[0]!;
-        s.resolve(card.choices.find((c) => c.id === 'epilogue') ?? card.choices.at(-1));
+        s.resolve(card.choices.find((c) => c.id === 'epilogue') ?? card.choices.at(-1)!);
       } else s.tick(LIFE_PACING.seasonMs);
     }
     expect(s.phase).toBe('over');
@@ -344,7 +344,7 @@ describe('une vie à pied née enfant du chef (fiche 0032)', () => {
     expect(opening.title.key).toBe('life.open.birthTitle');
     expect(opening.lines.some((l) => l.key === 'life.open.chiefParent')).toBe(true);
     expect(s.sim.state.chief?.id).toBe(s.parentId);
-    s.resolve(opening.choices.at(-1));
+    s.resolve(opening.choices.at(-1)!);
     expect(s.phase).toBe('chapter');
     expect(s.chapter).toBe(0);
     expect(Math.floor(s.ageYears)).toBe(LIFE_PACING.chapterAges[0]);
@@ -359,7 +359,7 @@ describe('une vie à pied née enfant du chef (fiche 0032)', () => {
       if (s.cards.length > 0) {
         const card = s.cards[0]!;
         seen.push(card.id);
-        s.resolve(card.choices.find((c) => c.id === 'epilogue') ?? card.choices.at(-1));
+        s.resolve(card.choices.find((c) => c.id === 'epilogue') ?? card.choices.at(-1)!);
       } else s.tick(LIFE_PACING.seasonMs);
     }
     expect(s.phase).toBe('over');

@@ -1,0 +1,906 @@
+[
+ {
+  "name": "village mêlé, graine 7",
+  "trace": {
+   "engine": 2,
+   "walk": 1,
+   "settings": {
+    "seed": 7,
+    "size": 12,
+    "composition": {
+     "mode": "mix",
+     "mean": {
+      "disposition": 0.5,
+      "influence": 0.7
+     },
+     "spread": {
+      "disposition": 0.2,
+      "influence": 0.15
+     }
+    },
+    "params": {
+     "observedNeighbors": 2,
+     "leanYearProbability": 0.04,
+     "arrivalProbability": 0,
+     "chiefEnabled": true,
+     "playerStartAge": 0,
+     "playerParentAgeMax": 25,
+     "hereditaryChief": true,
+     "initialChildren": 8
+    }
+   },
+   "inputs": [
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 9
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 4
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.2,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "yes"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 9
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.8,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "due-3"
+    },
+    {
+     "kind": "resolve",
+     "choice": "lake"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0.1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.8,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "forward"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0.3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "forward"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "epilogue"
+    }
+   ]
+  },
+  "fingerprint": "793afabe7d0f4b80"
+ },
+ {
+  "name": "village de profiteurs, graine 42",
+  "trace": {
+   "engine": 2,
+   "walk": 1,
+   "settings": {
+    "seed": 42,
+    "size": 12,
+    "composition": {
+     "mode": "twoGroups",
+     "shareA": 0.15,
+     "groupA": {
+      "disposition": 0,
+      "influence": 0
+     },
+     "groupB": {
+      "disposition": 0.6,
+      "influence": 0.7
+     }
+    },
+    "params": {
+     "observedNeighbors": 2,
+     "leanYearProbability": 0.04,
+     "arrivalProbability": 0,
+     "chiefEnabled": true,
+     "playerStartAge": 0,
+     "playerParentAgeMax": 25,
+     "hereditaryChief": true,
+     "initialChildren": 8
+    }
+   },
+   "inputs": [
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "fish",
+     "casts": 4
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "fish",
+     "casts": 4
+    },
+    {
+     "kind": "give",
+     "fish": 13
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 4
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "resolve",
+     "choice": "later"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.6,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "forward"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "fish",
+     "casts": 1
+    },
+    {
+     "kind": "give",
+     "fish": 4
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "later"
+    },
+    {
+     "kind": "fish",
+     "casts": 1
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "fish",
+     "casts": 1
+    },
+    {
+     "kind": "give",
+     "fish": 2
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 4
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.6,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "forward"
+    },
+    {
+     "kind": "resolve",
+     "choice": "due-3"
+    },
+    {
+     "kind": "resolve",
+     "choice": "granary"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "later"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0.4
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0.1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "epilogue"
+    }
+   ]
+  },
+  "fingerprint": "ca60db96b1af162c"
+ },
+ {
+  "name": "sanctions autorisées, graine 3",
+  "trace": {
+   "engine": 2,
+   "walk": 1,
+   "settings": {
+    "seed": 3,
+    "size": 12,
+    "composition": {
+     "mode": "mix",
+     "mean": {
+      "disposition": 0.5,
+      "influence": 0.7
+     },
+     "spread": {
+      "disposition": 0.2,
+      "influence": 0.15
+     }
+    },
+    "params": {
+     "observedNeighbors": 2,
+     "leanYearProbability": 0.04,
+     "arrivalProbability": 0,
+     "chiefEnabled": true,
+     "playerStartAge": 0,
+     "playerParentAgeMax": 25,
+     "hereditaryChief": true,
+     "initialChildren": 8,
+     "sanctionsEnabled": true,
+     "lakeSanctionsEnabled": true
+    }
+   },
+   "inputs": [
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "fish",
+     "casts": 5
+    },
+    {
+     "kind": "give",
+     "fish": 6
+    },
+    {
+     "kind": "sanction",
+     "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.2,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "fish",
+     "casts": 5
+    },
+    {
+     "kind": "give",
+     "fish": 18
+    },
+    {
+     "kind": "sanction",
+     "targetId": 6,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 2
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "sanction",
+     "targetId": 8,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 5
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "sanction",
+     "targetId": 6,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "resolve",
+     "choice": "yes"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.8,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "forward"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "fish",
+     "casts": 2
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "sanction",
+     "targetId": 6,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 5
+    },
+    {
+     "kind": "give",
+     "fish": 2
+    },
+    {
+     "kind": "sanction",
+     "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 2
+    },
+    {
+     "kind": "give",
+     "fish": 3
+    },
+    {
+     "kind": "sanction",
+     "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 5
+    },
+    {
+     "kind": "sanction",
+     "targetId": 6,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "due-1"
+    },
+    {
+     "kind": "resolve",
+     "choice": "both"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 8,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 16,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.8,
+      "restraint": 0.4
+     }
+    },
+    {
+     "kind": "forward"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 28,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 15,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "resolve",
+     "choice": "epilogue"
+    }
+   ]
+  },
+  "fingerprint": "2e78720ca8b63d66"
+ }
+]

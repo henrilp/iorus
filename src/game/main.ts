@@ -7,8 +7,9 @@
 import * as Phaser from 'phaser';
 import { getLang, onLangChange, setLang, tr } from '../i18n';
 import { SKIP_YEARS } from './core/display';
+import { LifeBook } from './core/lifeBook';
 import { GameSession } from './core/session';
-import { WalkSession } from './core/walk';
+import { WalkSession, type LifeTrace } from './core/walk';
 import { VillageScene, type VillageBridge } from './scenes/VillageScene';
 import { WalkScene } from './scenes/WalkScene';
 import { defaultLife, renderHome, type LifeChoice } from './ui/home';
@@ -31,6 +32,8 @@ const sheetRoot = document.querySelector<HTMLElement>('#sheet')!;
 
 const setup: SetupState = defaultSetup();
 const life: LifeChoice = defaultLife();
+/** Les vies jouées sur le village choisi, pour les comparer à la fin (fiche 0034). */
+const book = new LifeBook();
 let game: Phaser.Game | null = null;
 let lifeUi: LifeUI | null = null;
 let walk: WalkSession | null = null;
@@ -77,11 +80,14 @@ function renderSetupPage(): void {
   setupRoot.prepend(back);
 }
 
-/** Vivre une vie à pied, dans le village choisi sur l'accueil. */
-function startLife(choice: LifeChoice): void {
+/**
+ * Vivre une vie à pied, dans le village choisi sur l'accueil. Avec `from`, la vie refait les gestes d'une vie
+ * précédente jusqu'au geste `upTo` exclu, et reprend là (fiche 0034).
+ */
+function startLife(choice: LifeChoice, from?: { trace: LifeTrace; upTo: number }): void {
   stopGame();
   lifeRoot.hidden = false;
-  const session = new WalkSession(choice.settings());
+  const session = from ? WalkSession.fromTrace(from.trace, from.upTo) : new WalkSession(choice.settings());
   walk = session;
   // En développement seulement : pour inspecter la partie depuis la console.
   if (import.meta.env.DEV) Object.assign(globalThis, { iorusWalk: session });
@@ -92,11 +98,12 @@ function startLife(choice: LifeChoice): void {
     walkTo: (id) => walkScene?.walkTo(id),
     distanceTo: (id) => walkScene?.distanceTo(id) ?? Infinity,
     replay: () => startLife(choice),
+    rewind: (index) => startLife(choice, { trace: session.trace(), upTo: index }),
     newLife: () => {
       choice.seed = Math.floor(Math.random() * 1_000_000);
       showHome();
     },
-  });
+  }, book);
   lifeUi = ui;
   walkScene = new WalkScene({
     session,

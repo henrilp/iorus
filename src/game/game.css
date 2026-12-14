@@ -626,6 +626,73 @@ button.back {
   justify-content: flex-end;
 }
 
+.life-card.life-timeline {
+  width: min(56rem, 100%);
+}
+
+.life-timeline h3 {
+  margin: 0.9rem 0 0.3rem;
+  font-size: 1rem;
+}
+
+.life-timeline-ages,
+.life-timeline-ages ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.life-timeline-ages > li {
+  border-left: 3px solid #d8ccb6;
+  padding-left: 0.8rem;
+}
+
+.life-timeline-ages ul li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.2rem 0;
+  border-bottom: 1px dotted #e4dac6;
+}
+
+.life-timeline-ages small {
+  color: #6b6257;
+}
+
+.life-timeline-ages button {
+  flex: none;
+  font-size: 0.82rem;
+  padding: 0.15rem 0.6rem;
+}
+
+.life-lives {
+  overflow-x: auto;
+}
+
+.life-lives table {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-lives th,
+.life-lives td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.2rem 0.6rem 0.2rem 0;
+  border-bottom: 1px solid #e4dac6;
+}
+
+.life-lives thead th {
+  white-space: nowrap;
+}
+
+.life-lives small {
+  font-weight: normal;
+  color: #6b6257;
+}
+
 [hidden] {
   display: none !important;
 }

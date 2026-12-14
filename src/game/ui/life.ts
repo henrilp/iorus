@@ -8,7 +8,8 @@
 import { formatNumber, tr, type TextKey } from '../../i18n';
 import { isAdult, type PlayerConduct } from '../../sim';
 import { villagerName } from '../../vie/names';
-import { LIFE_PACING, dueChoices, type Card, type CardChoice, type Line, type WalkSession } from '../core/walk';
+import type { LifeBook } from '../core/lifeBook';
+import { LIFE_PACING, dueChoices, type Card, type CardChoice, type Line, type TimelineMark, type WalkSession } from '../core/walk';
 import { hasGiven } from '../core/walkChoreo';
 import type { WalkContext } from '../scenes/WalkScene';
 import { el } from './dom';
@@ -23,6 +24,8 @@ export interface LifeHooks {
   distanceTo(id: number): number;
   replay(): void;
   newLife(): void;
+  /** Revenir au geste `index` de cette vie : la refaire jusque-là, puis rejouer depuis ce choix (fiche 0034). */
+  rewind(index: number): void;
 }
 
 type Panel = 'talk' | 'granary' | 'cabin' | 'conduct' | 'neighbors' | 'rules' | 'help' | 'sleep';
@@ -63,6 +66,9 @@ export class LifeUI {
   private readonly panelBox = el('section', { class: 'life-panel', hidden: true });
   private readonly cardBox = el('div', { class: 'life-card-wrap', hidden: true });
   private readonly toast = el('div', { class: 'life-toast', hidden: true, role: 'status' });
+  /** La frise de la fin : la vie choix par choix, et les vies de ce village côte à côte. */
+  private readonly timelineBox = el('div', { class: 'life-card-wrap', hidden: true });
+  private readonly book: LifeBook;
   private panel: Panel | null = null;
   private context: WalkContext = { place: null, near: null, afloat: false };
   private talking: number | null = null;
@@ -73,14 +79,16 @@ export class LifeUI {
   private firstCabinShown = false;
   private readonly onKey = (e: KeyboardEvent) => this.key(e);
 
-  constructor(root: HTMLElement, session: WalkSession, hooks: LifeHooks) {
+  constructor(root: HTMLElement, session: WalkSession, hooks: LifeHooks, book: LifeBook) {
     this.session = session;
     this.hooks = hooks;
-    root.replaceChildren(this.bar, this.prompt, this.panelBox, this.toast, this.cardBox);
+    this.book = book;
+    root.replaceChildren(this.bar, this.prompt, this.panelBox, this.toast, this.cardBox, this.timelineBox);
     this.toast.addEventListener('click', () => (this.toast.hidden = true));
     this.prompt.addEventListener('click', () => this.interact());
     document.addEventListener('keydown', this.onKey);
     this.refresh();
+    if (session.resumedAt !== null) this.showToast([tr('life.timeline.resumed', { age: session.resumedAt })]);
   }
 
   destroy(): void {
@@ -89,7 +97,7 @@ export class LifeUI {
   }
 
   busy(): boolean {
-    return this.panel !== null || this.session.cards.length > 0;
+    return this.panel !== null || this.session.cards.length > 0 || !this.timelineBox.hidden;
   }
 
   // --- Ce que la scène dit à l'interface ---
@@ -123,6 +131,8 @@ export class LifeUI {
   }
 
   refresh(): void {
+    // Une vie finie rejoint les vies de ce village (une seule fois : le carnet ignore une vie déjà gardée).
+    if (this.session.facts) this.book.add(this.session);
     this.renderBar();
     this.renderPrompt();
     this.renderCard();
@@ -577,10 +587,89 @@ export class LifeUI {
     const s = this.session;
     if (c.id === 'replay') return this.hooks.replay();
     if (c.id === 'new') return this.hooks.newLife();
+    if (c.id === 'timeline') return this.openTimeline();
     s.resolve(c);
     this.cardShown = null;
     if (c.id === 'conduct') this.open('conduct');
     this.refresh();
+  }
+
+  // --- La frise de la fin ---
+
+  private openTimeline(): void {
+    const s = this.session;
+    const close = el('button', { type: 'button', class: 'primary' }, tr('life.timeline.close'));
+    close.addEventListener('click', () => {
+      this.timelineBox.hidden = true;
+      this.timelineBox.replaceChildren();
+      this.cardShown = null;
+      this.refresh();
+    });
+    const box = el(
+      'div',
+      { class: 'life-card life-timeline', role: 'dialog', 'aria-modal': 'true' },
+      el('h2', {}, tr('life.timeline.title')),
+      el('p', { class: 'help' }, tr('life.timeline.help')),
+      this.timelineList(s.timeline()),
+      ...this.livesTable(),
+      el('div', { class: 'life-row life-card-choices' }, close),
+    );
+    this.timelineBox.replaceChildren(box);
+    this.timelineBox.hidden = false;
+    close.focus();
+  }
+
+  /** Les choix de la vie, par âge ; chacun avec « Revenir ici ». La fin des saisons et « continuer » n'y sont pas. */
+  private timelineList(marks: readonly TimelineMark[]): Node {
+    const shown = marks.filter((m) => m.text.length > 0);
+    if (shown.length === 0) return el('p', {}, tr('life.timeline.none'));
+    const byAge = new Map<number, TimelineMark[]>();
+    for (const m of shown) byAge.set(m.ageYears, [...(byAge.get(m.ageYears) ?? []), m]);
+    const spy = this.session.p.seasonsPerYear;
+    return el(
+      'ol',
+      { class: 'life-timeline-ages' },
+      ...[...byAge].map(([age, ms]) =>
+        el(
+          'li',
+          {},
+          el('h3', {}, tr('life.timeline.age', { age })),
+          el(
+            'ul',
+            {},
+            ...ms.map((m) => {
+              const back = el('button', { type: 'button' }, tr('life.timeline.goBack'));
+              back.addEventListener('click', () => this.hooks.rewind(m.index));
+              const season = tr(`life.season.${m.season % spy}` as TextKey);
+              return el('li', {}, el('span', {}, el('small', {}, season), ' ', m.text.map(line).join(' : ')), back);
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /** Les vies de ce village, côte à côte et sans classement. */
+  private livesTable(): Node[] {
+    const lives = this.book.lives;
+    const first = lives[0];
+    if (!first) return [];
+    const head = el(
+      'tr',
+      {},
+      el('th', {}),
+      ...lives.map((l, i) =>
+        el('th', { scope: 'col' }, tr('life.timeline.life', { n: i + 1 }), el('br'), el('small', {}, l.resumedAt === null ? tr('life.timeline.fromBirth') : tr('life.timeline.fromAge', { age: l.resumedAt }))),
+      ),
+    );
+    const rows = first.facts.map((f, j) =>
+      el('tr', {}, el('th', { scope: 'row' }, tr(f.label)), ...lives.map((l) => el('td', {}, l.facts[j] ? line(l.facts[j]!.value) : '—'))),
+    );
+    return [
+      el('h3', {}, tr('life.timeline.lives')),
+      el('div', { class: 'life-lives' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows))),
+      el('p', { class: 'help' }, tr('life.timeline.note')),
+    ];
   }
 
   // --- Bilan ---

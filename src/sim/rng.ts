@@ -44,11 +44,15 @@ export class Rng {
     return this.next() < p;
   }
 
-  /** Loi normale (Box-Muller). */
+  /**
+   * Loi normale (Box-Muller). Le logarithme et le cosinus sont calculés ici, par additions, multiplications et
+   * divisions, plutôt que par `Math.log` et `Math.cos`, que chaque navigateur est libre d'approcher à sa façon : le
+   * tirage est ainsi le même au bit près partout (fiche 0034). `Math.sqrt` est exacte partout.
+   */
   normal(mean = 0, sd = 1): number {
     const u = 1 - this.next();
     const v = this.next();
-    return mean + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    return mean + sd * Math.sqrt(-2 * exactLog(u)) * exactCosTurn(v);
   }
 
   pick<T>(items: readonly T[]): T {
@@ -56,6 +60,79 @@ export class Rng {
     if (item === undefined) throw new Error('pick() sur une liste vide');
     return item;
   }
+}
+
+const LN2 = 0.6931471805599453;
+const SQRT2 = 1.4142135623730951;
+const SQRT1_2 = 0.7071067811865476;
+const TWO_PI = 6.283185307179586;
+
+/**
+ * Logarithme népérien de x > 0, à quelques ulp près, par les seules opérations que la norme IEEE 754 fixe au bit près
+ * (+, −, ×, ÷) : le même résultat dans tous les moteurs JavaScript. x = m × 2^e avec m entre √½ et √2 (les
+ * divisions et multiplications par 2 sont exactes), puis ln m = 2 atanh((m − 1) ÷ (m + 1)), en série.
+ */
+export function exactLog(x: number): number {
+  if (!(x > 0) || x === Infinity) return Math.log(x);
+  let m = x;
+  let e = 0;
+  while (m >= SQRT2) {
+    m /= 2;
+    e++;
+  }
+  while (m < SQRT1_2) {
+    m *= 2;
+    e--;
+  }
+  const s = (m - 1) / (m + 1);
+  const s2 = s * s;
+  // |s| ≤ 0,172 : le terme en s^25 est sous 10^-19.
+  let term = s;
+  let sum = 0;
+  for (let k = 1; k <= 25; k += 2) {
+    sum += term / k;
+    term *= s2;
+  }
+  return 2 * sum + e * LN2;
+}
+
+/** cos x pour |x| ≤ π/4, en série (le terme en x^22 est sous 10^-23). */
+function cosSmall(x: number): number {
+  const x2 = x * x;
+  let term = 1;
+  let sum = 1;
+  for (let k = 2; k <= 22; k += 2) {
+    term *= -x2 / ((k - 1) * k);
+    sum += term;
+  }
+  return sum;
+}
+
+/** sin x pour |x| ≤ π/4, en série. */
+function sinSmall(x: number): number {
+  const x2 = x * x;
+  let term = x;
+  let sum = x;
+  for (let k = 3; k <= 23; k += 2) {
+    term *= -x2 / ((k - 1) * k);
+    sum += term;
+  }
+  return sum;
+}
+
+/**
+ * cos(2πt), à quelques ulp près, par les seules opérations exactes. On ramène t à [0, 1/8] par les symétries du
+ * cosinus ; chaque soustraction y est exacte (lemme de Sterbenz), si bien que seule la multiplication par 2π arrondit.
+ */
+export function exactCosTurn(t: number): number {
+  let x = t - Math.floor(t);
+  if (x > 0.5) x = 1 - x;
+  let sign = 1;
+  if (x > 0.25) {
+    x = 0.5 - x;
+    sign = -1;
+  }
+  return x > 0.125 ? sign * sinSmall(TWO_PI * (0.25 - x)) : sign * cosSmall(TWO_PI * x);
 }
 
 /** Mélange un entier de 32 bits dans une empreinte (étape de MurmurHash3). */
