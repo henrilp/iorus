@@ -123,7 +123,7 @@ Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche l
 1. Les mesures ci-dessus. *Faites le 2026-12-11, avec le moteur lui-même plutôt que le prototype de mesure (plus bas).*
 2. L'aléa par clé (C), avec sa fiche. *Fait le 2026-12-13 ([0033](0033-alea-par-cle.md)).*
 3. La naissance du joueur et la succession héréditaire (A, B), le petit village (D). *Faits le 2026-12-14 (plus bas).*
-4. Un prototype en texte de la chefferie, adapté de `vie/` : une graine fixe, un point de reprise à la passation, la fin avec ses faits comparés. Si rejouer un quart d'heure de chefferie pour faire mieux n'intéresse pas en texte, le reste n'y changera rien.
+4. Un prototype en texte de la chefferie, adapté de `vie/` : une graine fixe, un point de reprise à la passation, la fin avec ses faits comparés. Si rejouer un quart d'heure de chefferie pour faire mieux n'intéresse pas en texte, le reste n'y changera rien. *Construit le 2026-12-14 (plus bas).*
 5. Ensuite seulement, le rythme continu dans le jeu à pied.
 
 ## Mesures du 2026-12-11
@@ -246,4 +246,31 @@ C'est un branchement provisoire, en attendant le temps continu (étape 5) :
 - **Le prototype en texte** part de la même configuration, avec une case pour la chefferie héréditaire et 12 villageois au départ ; ses autres réglages restent modifiables.
 
 Sur 40 graines, les deux vies vont jusqu'à la chronique, et le joueur reçoit la place dans toutes. Le geste au lac et au grenier ne compte donc que de 15 à 30 ans, et seuls deux chapitres (15 et 25 ans) se jouent avant la chefferie : c'est la faiblesse attendue de ce branchement, que le temps continu doit corriger.
+
+## Étape 4 : rejouer la chefferie, en texte (2026-12-14)
+
+### Ce qui est fait
+
+- **Un point de reprise à la passation.** La vie en texte inscrit chaque geste du joueur (une saison, laisser passer le temps, un choix, la ligne de conduite, les règles). La première fois que la place de chef lui revient, elle garde les gestes faits jusque-là. Reprendre, c'est refaire ces gestes sur les mêmes réglages : la vie est la même jusqu'à la passation, récit compris (les moments déjà vus, les séries de fautes des voisins). Un récit le dit, puis les cartes du chef s'ouvrent. On a écarté une reprise par le seul journal du moteur ([0022](0022-le-joueur-conduit-son-villageois.md)) : elle refait le village, mais pas l'état du récit, et les mêmes choix n'auraient pas toujours donné la même vie.
+- **Fidèle** : sur 30 graines et deux façons de jouer, les 60 reprises faites avec les mêmes choix refont exactement les mêmes faits de fin.
+- **La fin compare les vies jouées sur la graine**, côte à côte et sans classement : l'âge à la mort, les années de chef, les décisions de chef, les morts de faim du vivant du joueur et après, le village, les descendants, le lac, le grenier et les règles à la fin. Une note dit que ces faits valent pour ce village et cette graine, et qu'ils dépendent d'hypothèses, la natalité d'abord. Les vies sont gardées tant que les réglages et la graine ne changent pas, pas d'une visite à l'autre.
+- **Pas encore fait** : la même chose dans le jeu à pied, et une reprise depuis la naissance avec d'autres choix de jeunesse (on peut revivre depuis la naissance, mais sans point de reprise plus tôt).
+
+### Ce que les règles du chef changent : presque rien
+
+Avant de juger le prototype en jouant, on a mesuré ce qu'il peut montrer. 40 graines, la configuration de la vie jouée, le joueur suit « comme mes voisins » et veut des enfants. À la passation, on essaie les 28 règles possibles (7 valeurs du dû, 4 choix de sanctions), sans autre décision, jusqu'à la mort du joueur puis 50 ans de plus.
+
+| Fait | Moyenne | Écart entre la meilleure et la pire règle, sur une même graine (médiane ; moyenne) | Écart-type d'une graine à l'autre |
+|---|---|---|---|
+| Morts de faim de la passation à la mort du joueur | 14,5 | 0 ; 3,7 | 19,3 |
+| Morts de faim dans les 50 ans après | 21,8 | 3 ; 7,8 | 20,2 |
+| Habitants à la fin | 10,5 | 1 ; 4,9 | 13,6 |
+| Descendants en vie à la fin | 0,8 | 0 ; 0,5 | 2,1 |
+
+- **Le dû ne change rien de 0 à 50 %** (14,6 morts de faim en moyenne pour chaque valeur ; 13,8 à 60 %). Il n'agit que par la peur des sanctions au grenier ([0031](0031-village-de-pecheurs.md)), et les famines ne viennent pas du grenier.
+- **Les sanctions au lac pèsent un peu** : 11,0 habitants à la fin au lieu de 9,9 sans aucune sanction.
+- **Sur 10 graines sur 40, les 28 règles donnent exactement les mêmes famines et la même population.** Sur 5, le village s'éteint quelle que soit la règle.
+- **Dans le prototype, les autres choix comptent davantage** que les règles : avec d'autres réponses aux moments après la passation (les enfants, les sanctions données soi-même), les faits de fin diffèrent dans 53 reprises sur 60, mais souvent de peu.
+
+C'est le manque que « Ce qui reste fragile » annonçait : rejouer la chefferie pour faire mieux montrera presque toujours le même village, parce que ce qui décide des famines (la natalité, face à ce que le lac peut nourrir) est hors de portée du chef. Ajouter un levier sur le lac n'y suffirait pas : dans le modèle de Schaefer, aucune règle de pêche ne nourrit durablement plus de gens que le rendement maximal du lac. Une règle de pêche peut retarder la famine ou la répartir autrement, pas l'éviter. Un levier du chef serait donc plutôt sur qui a faim que sur combien : par exemple l'ordre du secours au grenier, que le chef fixe déjà en partie, puisque son foyer passe en premier. C'est une piste, pas une décision : elle demanderait sa propre fiche, et une source pour l'institution.
 

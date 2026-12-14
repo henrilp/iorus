@@ -2,7 +2,7 @@
  * Page du prototype « une vie », en texte. Toute la logique est dans life.ts ; ici, seulement l'affichage.
  */
 import { DEFAULT_PARAMS, LIFE_PARAMS, LIFE_SIZE, PARAM_SPECS, type Composition, type SimParams } from '../sim';
-import { LifeSession, PACING, RESTRAINT_STANCES, SHARE_STANCES, dueChoices, type LifeSettings, type Stance } from './life';
+import { LifeSession, PACING, RESTRAINT_STANCES, SHARE_STANCES, dueChoices, type LifeRecord, type LifeSettings, type Stance } from './life';
 
 const setupEl = document.querySelector<HTMLElement>('#setup')!;
 const lifeEl = document.querySelector<HTMLElement>('#life')!;
@@ -44,6 +44,9 @@ const COMPOSITIONS: Record<string, { label: string; composition: Composition }> 
 
 let settings: LifeSettings | null = null;
 let session: LifeSession | null = null;
+/** Les vies déjà jouées sur ces réglages et cette graine, pour comparer leurs faits de fin (fiche 0032). */
+let lives: LifeRecord[] = [];
+let livesKey = '';
 
 function presetSelect(
   key: 'lakeCapacityPerVillager' | 'observedNeighbors' | 'leanYearProbability' | 'arrivalProbability',
@@ -134,10 +137,47 @@ function renderSetup(): void {
 
 function start(): void {
   if (!settings) return;
+  // D'autres réglages ou une autre graine : les vies précédentes ne se comparent plus.
+  const key = JSON.stringify(settings);
+  if (key !== livesKey) {
+    lives = [];
+    livesKey = key;
+  }
   session = new LifeSession(settings);
   setupEl.hidden = true;
   lifeEl.hidden = false;
   render();
+}
+
+/** Rejouer la chefferie : la même vie jusqu'à la passation, puis le joueur décide de nouveau. */
+function resumeChiefdom(): void {
+  const checkpoint = session?.checkpoint;
+  if (!settings || !checkpoint) return;
+  session = new LifeSession(settings, checkpoint);
+  render();
+}
+
+/** Les faits de fin de chaque vie jouée sur cette graine, côte à côte, dans l'ordre où elles ont été jouées. */
+function renderComparison(): HTMLElement {
+  const head = el('tr', {}, el('th', {}, ''));
+  lives.forEach((life, i) => head.append(el('th', {}, `Vie ${i + 1}`, el('br'), life.start === 'birth' ? 'depuis la naissance' : 'reprise à la passation')));
+  const body = el('tbody');
+  for (const [row, { label }] of (lives[0]?.facts ?? []).entries()) {
+    const tr = el('tr', {}, el('th', { scope: 'row' }, label));
+    for (const life of lives) tr.append(el('td', {}, life.facts[row]?.value ?? '—'));
+    body.append(tr);
+  }
+  return el(
+    'section',
+    { class: 'facts' },
+    el('h2', {}, lives.length > 1 ? `Tes ${lives.length} vies sur cette graine` : 'Ta vie sur cette graine'),
+    el('table', {}, el('thead', {}, head), body),
+    el(
+      'p',
+      { class: 'help' },
+      'Ces faits sont tirés du moteur, sans classement. Ce qu’ils montrent vaut pour ce village et cette graine, pas pour les humains : ils dépendent de valeurs posées comme hypothèses, la natalité d’abord.',
+    ),
+  );
 }
 
 // --- La vie ---
@@ -334,7 +374,8 @@ function renderControls(s: LifeSession): void {
   }
   if (s.phase === 'dead') buttons.push(button('Voir ce qui reste', () => s.epilogue()));
   if (s.phase === 'over') {
-    buttons.push(button('Revivre une vie dans ce village', start));
+    if (s.checkpoint) buttons.push(button(`Reprendre à ${s.checkpoint.ageYears} ans, quand la place de chef te revient`, resumeChiefdom));
+    buttons.push(button('Revivre depuis la naissance', start, !s.checkpoint));
     buttons.push(
       button(
         'Changer de village',
@@ -347,7 +388,8 @@ function renderControls(s: LifeSession): void {
       ),
     );
   }
-  controlsEl.replaceChildren(...buttons);
+  if (s.phase === 'over' && s.record && !lives.includes(s.record)) lives.push(s.record);
+  controlsEl.replaceChildren(...(s.phase === 'over' && lives.length > 0 ? [renderComparison()] : []), ...buttons);
 }
 
 function render(): void {

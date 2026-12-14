@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { LIFE_PARAMS, LIFE_SIZE } from '../sim';
-import { LifeSession, PACING, dueChoices, type LifeSettings } from './life';
+import { DEFAULT_PARAMS, LIFE_PARAMS, LIFE_SIZE } from '../sim';
+import { LifeSession, PACING, dueChoices, type Checkpoint, type LifeSettings } from './life';
 import { villagerName } from './names';
 
 const settings: LifeSettings = {
@@ -11,8 +11,8 @@ const settings: LifeSettings = {
 };
 
 /** Joue une vie entière en prenant toujours le choix d'indice `pick` (ou le dernier s'il y en a moins). */
-function playLife(s: LifeSettings, pick: number): { session: LifeSession; chapters: number[]; moments: string[] } {
-  const session = new LifeSession(s);
+function playLife(s: LifeSettings, pick: number, resume?: Checkpoint): { session: LifeSession; chapters: number[]; moments: string[] } {
+  const session = new LifeSession(s, resume);
   const chapters: number[] = [];
   const moments: string[] = [];
   for (let guard = 0; guard < 5000 && session.phase !== 'over'; guard++) {
@@ -148,3 +148,35 @@ describe('une vie en texte née enfant du chef (fiche 0032)', () => {
     expect(moments).toContain('chief-player');
   });
 });
+
+describe('rejouer la chefferie depuis la passation (fiche 0032)', () => {
+  const life: LifeSettings = { ...settings, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
+  const first = playLife(life, 0).session;
+
+  test('une vie garde un point de reprise à la passation, et ses faits de fin', () => {
+    expect(first.checkpoint?.ageYears).toBe(DEFAULT_PARAMS.chiefHandoverAge);
+    expect(first.record?.start).toBe('birth');
+    expect(first.record?.facts.map((f) => f.label)).toContain('Morts de faim de ton vivant');
+  });
+
+  test('reprendre avec les mêmes choix refait la même vie, faits de fin compris', () => {
+    const again = playLife(life, 0, first.checkpoint!);
+    expect(again.moments[0]).toBe('resume');
+    expect(again.moments[1]).toBe('chief-player');
+    expect(again.session.record?.start).toBe('handover');
+    expect(again.session.record?.facts).toEqual(first.record?.facts);
+    // La reprise garde le même point de reprise : on peut rejouer encore depuis la passation.
+    expect(again.session.checkpoint).toEqual(first.checkpoint);
+  });
+
+  test('jusqu’à la passation, la vie reprise est la même ; ensuite, d’autres choix de chef donnent une autre vie', () => {
+    const resumed = new LifeSession(life, first.checkpoint!);
+    expect(resumed.moments[0]?.id).toBe('resume');
+    expect(Math.floor(resumed.ageYears)).toBe(first.checkpoint!.ageYears);
+    expect(resumed.sim.state.chief?.id).toBe(resumed.playerId);
+    const other = playLife(life, 99, first.checkpoint!).session;
+    const decisions = (s: LifeSession) => s.record?.facts.find((f) => f.label === 'Tes décisions de chef')?.value;
+    expect(decisions(other)).not.toBe(decisions(first));
+  });
+});
+

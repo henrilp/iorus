@@ -8,7 +8,17 @@
  * Tout ce qui règle le rythme (âges des chapitres, délais entre deux moments) est dans `PACING`, affiché sur la page :
  * ces nombres ne touchent pas le moteur, mais ils décident quand le joueur peut changer d'avis.
  */
-import { Simulation, isAdult, mean, type ChiefPath, type Composition, type PlayerConduct, type SeasonMetrics, type SimParams, type Villager } from '../sim';
+import {
+  Simulation,
+  isAdult,
+  mean,
+  type ChiefPath,
+  type Composition,
+  type PlayerConduct,
+  type SeasonMetrics,
+  type SimParams,
+  type Villager,
+} from '../sim';
 import { villagerName } from './names';
 
 export const PACING = {
@@ -80,6 +90,39 @@ export interface LogEntry {
 }
 
 export type Phase = 'chapter' | 'between' | 'dead' | 'over';
+
+/** Un geste du joueur sur la vie en texte, dans l'ordre où il l'a fait. */
+export type LifeInput =
+  | { kind: 'next' }
+  | { kind: 'forward' }
+  | { kind: 'forwardToEnd' }
+  | { kind: 'epilogue' }
+  | { kind: 'resolve'; choice: number }
+  | { kind: 'conduct'; change: Partial<PlayerConduct>; quiet: boolean }
+  | { kind: 'rules'; granary: boolean; lake: boolean; due: number };
+
+/**
+ * Un point de reprise : les gestes du joueur jusqu'à celui où la place de chef lui revient (fiche 0032).
+ * La vie en texte est déterministe : mêmes réglages et mêmes gestes refont la même vie, récit compris (les moments
+ * déjà vus, les séries de fautes des voisins). L'aléa par clé fait que le hasard d'après ne change que là où les
+ * choix changent quelque chose (fiche 0033).
+ */
+export interface Checkpoint {
+  inputs: LifeInput[];
+  ageYears: number;
+}
+
+/** Un fait de la fin d'une vie, tiré du moteur, à mettre à côté des mêmes faits des autres vies. */
+export interface Fact {
+  label: string;
+  value: string;
+}
+
+/** Une vie jouée sur une graine : d'où elle part, et ses faits de fin. */
+export interface LifeRecord {
+  start: 'birth' | 'handover';
+  facts: Fact[];
+}
 
 const SEASON_NAMES = ['Printemps', 'Été', 'Automne', 'Hiver'];
 const num = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -158,6 +201,12 @@ function shareOver(seasons: SeasonMetrics[]): number | null {
 export class LifeSession {
   readonly sim: Simulation;
   readonly settings: LifeSettings;
+  /** D'où part cette vie : la naissance, ou la reprise à la passation. */
+  readonly start: 'birth' | 'handover';
+  /** Les faits de la fin, une fois la chronique racontée. */
+  record: LifeRecord | null = null;
+  /** La saison où le joueur reçoit la place de chef, pour rejouer la chefferie ; null tant qu'il ne l'a pas. */
+  checkpoint: Checkpoint | null = null;
   readonly playerId: number;
   readonly parentId: number | null;
   phase: Phase = 'chapter';
@@ -182,11 +231,20 @@ export class LifeSession {
   private leanYearStarted = false;
   /** Vrai si le village vient de choisir le joueur comme chef. */
   private chosenChief = false;
+  /** Saisons où le joueur a été chef, et saison de sa mort (pour les faits de la fin). */
+  private chiefSeasons = 0;
+  private deathSeason = 0;
+  /** Les gestes du joueur, pour refaire la même vie jusqu'au point de reprise. */
+  private readonly inputs: LifeInput[] = [];
+  /** Profondeur des gestes en cours : un choix qui change la conduite ou les règles n'est pas un geste de plus. */
+  private depth = 0;
 
-  constructor(settings: LifeSettings) {
+  /** Une vie sur ces réglages ; avec `resume`, elle reprend au point de reprise d'une vie précédente. */
+  constructor(settings: LifeSettings, resume?: Checkpoint) {
     this.settings = settings;
     const conduct: PlayerConduct = { share: 'neighbors', restraint: 'neighbors', children: false };
     this.sim = new Simulation({ ...settings, life: { conduct } });
+    this.start = resume ? 'handover' : 'birth';
     this.playerId = this.sim.state.controlledId!;
     this.parentId = this.player?.parentId ?? null;
     // Né enfant (fiche 0032) : l'enfance passe d'un trait jusqu'au premier chapitre.
@@ -196,11 +254,63 @@ export class LifeSession {
       this.snapshot = this.snapshotNow();
     }
     this.queueArrival();
+    if (resume) this.resumeAt(resume);
   }
 
   /** Vrai si le joueur commence sa vie plus jeune que le premier chapitre : son enfance passe d'un trait. */
   get bornChild(): boolean {
     return this.p.playerStartAge < PACING.chapterAges[0]!;
+  }
+
+  /**
+   * Reprendre au point de reprise : refaire les gestes de la vie précédente jusqu'à la passation. La vie est alors la
+   * même jusqu'ici, et les cartes du chef attendent ; un récit le dit avant elles.
+   */
+  private resumeAt(resume: Checkpoint): void {
+    for (const input of resume.inputs) this.apply(input);
+    this.checkpoint = resume;
+    const age = Math.floor(this.ageYears);
+    this.note('chapter', `Tu reprends ta vie à ${age} ans, au moment où la place de chef te revient.`);
+    this.moments.unshift({
+      id: 'resume',
+      title: `${age} ans : la reprise`,
+      lines: [
+        `Jusqu’ici, rien n’a changé : les mêmes gens, le même lac, le même grenier, tes propres choix d’avant. Le village compte ${this.sim.state.villagers.length} habitants ; le lac est à ${pct(this.lake())}, le grenier garde ${fmt(Math.round(this.sim.state.granary))} poissons.`,
+        'Le hasard qui suit est le même que dans ta vie précédente, sauf là où tes choix changent quelque chose : qui vit, qui a des enfants, qui a faim.',
+      ],
+      choices: [],
+    });
+  }
+
+  /** Refait un geste du joueur. */
+  private apply(input: LifeInput): void {
+    switch (input.kind) {
+      case 'next':
+        return this.nextSeason();
+      case 'forward':
+        return this.fastForward();
+      case 'forwardToEnd':
+        return this.fastForwardToEnd();
+      case 'epilogue':
+        return this.epilogue();
+      case 'resolve':
+        return this.resolve(this.moments[0]?.choices[input.choice]);
+      case 'conduct':
+        return this.setConduct(input.change, input.quiet);
+      case 'rules':
+        return this.setRules(input.granary, input.lake, input.due);
+    }
+  }
+
+  /** Inscrit un geste du joueur, sauf s'il vient d'un autre geste (un choix qui change la conduite), puis le fait. */
+  private gesture(input: LifeInput, run: () => void): void {
+    if (this.depth === 0) this.inputs.push(structuredClone(input));
+    this.depth++;
+    try {
+      run();
+    } finally {
+      this.depth--;
+    }
   }
 
   // --- Lecture ---
@@ -276,6 +386,10 @@ export class LifeSession {
   // --- Décisions du joueur ---
 
   setConduct(change: Partial<PlayerConduct>, quiet = false): void {
+    this.gesture({ kind: 'conduct', change, quiet }, () => this.applyConduct(change, quiet));
+  }
+
+  private applyConduct(change: Partial<PlayerConduct>, quiet: boolean): void {
     const current = this.conduct;
     if (!current) return;
     const next = { ...current, ...change };
@@ -294,15 +408,22 @@ export class LifeSession {
 
   /** Referme le moment affiché avec le choix donné (ou sans choix pour un récit). */
   resolve(choice?: Choice): void {
-    const m = this.moments.shift();
+    const m = this.moments[0];
     if (!m) return;
-    choice?.run();
+    this.gesture({ kind: 'resolve', choice: choice ? m.choices.indexOf(choice) : -1 }, () => {
+      this.moments.shift();
+      choice?.run();
+    });
   }
 
   // --- Le temps ---
 
   /** Pendant un chapitre : une saison. */
   nextSeason(): void {
+    this.gesture({ kind: 'next' }, () => this.oneSeason());
+  }
+
+  private oneSeason(): void {
     if (this.phase !== 'chapter' || this.moments.length > 0) return;
     if (this.beforeFirstFishing()) return;
     this.advance();
@@ -316,6 +437,10 @@ export class LifeSession {
 
   /** Entre deux chapitres : le temps file jusqu'au prochain chapitre, à un moment grave ou à la mort. */
   fastForward(): void {
+    this.gesture({ kind: 'forward' }, () => this.toNextChapter());
+  }
+
+  private toNextChapter(): void {
     if (this.phase !== 'between' || this.moments.length > 0) return;
     const nextAge = PACING.chapterAges[this.chapter + 1];
     if (nextAge === undefined) return;
@@ -334,6 +459,10 @@ export class LifeSession {
 
   /** Après la mort : ce que deviennent la lignée et le village, décennie par décennie. */
   epilogue(): void {
+    this.gesture({ kind: 'epilogue' }, () => this.chronicle());
+  }
+
+  private chronicle(): void {
     if (this.phase !== 'dead' || this.moments.length > 0) return;
     const sim = this.sim;
     const start = this.snapshotNow();
@@ -364,6 +493,36 @@ export class LifeSession {
     if (sim.state.extinct) this.note('epilogue', 'Le village s’est éteint.');
     this.note('epilogue', 'Qu’est-ce qui reste d’une vie : tes enfants, ton exemple, le lac, le grenier ?');
     this.phase = 'over';
+    this.record = { start: this.start, facts: this.endFacts() };
+  }
+
+  /**
+   * Les faits de la fin, côte à côte et sans classement (fiche 0032) : la liste est large, pour qu'aucun chiffre
+   * seul ne devienne un but caché. Les libellés sont les mêmes d'une vie à l'autre, pour les comparer.
+   */
+  private endFacts(): Fact[] {
+    const s = this.sim.state;
+    const spy = this.p.seasonsPerYear;
+    const starved = (from: number, to?: number) => s.history.slice(from, to).reduce((a, m) => a + m.starved, 0);
+    const after = Math.floor((s.season - this.deathSeason) / spy);
+    const age = (season: number) => Math.floor(season / spy + this.p.playerStartAge);
+    // Une décision par saison : le dû puis les sanctions, choisis à la suite, n'en font qu'une.
+    const bySeason = new Map<number, string>();
+    for (const e of s.journal)
+      if (e.action.kind === 'rules') bySeason.set(e.season, `à ${age(e.season)} ans, ${dueText(e.action.due)} et ${rulesText(e.action.granary, e.action.lake)}`);
+    const rules = [...bySeason.values()];
+    return [
+      { label: 'Ta vie', value: `${this.deathAge} ans${this.starved ? ', faute de nourriture' : ''}` },
+      { label: 'Tes années de chef', value: plural(Math.floor(this.chiefSeasons / spy), 'an') },
+      { label: 'Tes décisions de chef', value: rules.length > 0 ? rules.join(' ; ') : 'aucune : les règles de ton parent sont restées' },
+      { label: 'Morts de faim de ton vivant', value: String(starved(0, this.deathSeason)) },
+      { label: 'Morts de faim après ta mort', value: `${starved(this.deathSeason)}, en ${plural(after, 'an')}` },
+      { label: 'Le village à la fin', value: s.extinct ? `éteint ${plural(after, 'an')} après ta mort` : `${plural(s.villagers.length, 'habitant')}, ${plural(after, 'an')} après ta mort` },
+      { label: 'Tes descendants en vie à la fin', value: String(s.villagers.filter((v) => v.isPlayer).length) },
+      { label: 'Le lac à la fin', value: pct(this.lake()) },
+      { label: 'Le grenier à la fin', value: `${fmt(Math.round(s.granary))} poissons` },
+      { label: 'Les règles à la fin', value: `${dueText(s.due)} ; ${rulesText(this.p.sanctionsEnabled, this.p.lakeSanctionsEnabled)}` },
+    ];
   }
 
   /** Calcule une saison et en tire le récit. */
@@ -381,9 +540,11 @@ export class LifeSession {
       const b = before.get(this.playerId);
       this.starved = !!b && (b.age + 1) / this.p.seasonsPerYear < b.life;
       this.deathWealth = wealthBefore;
+      this.deathSeason = this.sim.state.season;
       this.die();
       return;
     }
+    if (this.sim.state.chief?.id === this.playerId) this.chiefSeasons++;
     const history = this.sim.state.history;
     this.leanYearStarted = !!history.at(-1)?.leanYear && !history.at(-2)?.leanYear;
     if (this.leanYearStarted && this.phase !== 'chapter') this.event(`Une mauvaise année, quand tu avais ${Math.floor(this.ageYears)} ans : le poisson s’est fait rare.`);
@@ -465,6 +626,9 @@ export class LifeSession {
     if (!e) return;
     if (e.chiefId === this.playerId) {
       this.chosenChief = true;
+      // La première fois que la place lui revient : le point de reprise de la chefferie (fiche 0032). Le geste en
+      // cours en fait partie : refait, il s'arrête au même endroit, sur les cartes du chef.
+      if (!this.checkpoint) this.checkpoint = { inputs: structuredClone(this.inputs), ageYears: Math.floor(this.ageYears) };
       return;
     }
     const age = Math.floor(this.ageYears);
@@ -507,6 +671,10 @@ export class LifeSession {
 
   /** Le joueur chef change les règles du village : les sanctions autorisées et le dû. */
   setRules(granary: boolean, lake: boolean, due: number): void {
+    this.gesture({ kind: 'rules', granary, lake, due }, () => this.applyRules(granary, lake, due));
+  }
+
+  private applyRules(granary: boolean, lake: boolean, due: number): void {
     const s = this.sim.state;
     const before = { granary: this.p.sanctionsEnabled, lake: this.p.lakeSanctionsEnabled, due: s.due };
     if (!this.sim.act({ kind: 'rules', granary, lake, due })) return;
@@ -597,6 +765,10 @@ export class LifeSession {
 
   /** Passe le temps après le dernier chapitre. */
   fastForwardToEnd(): void {
+    this.gesture({ kind: 'forwardToEnd' }, () => this.toEnd());
+  }
+
+  private toEnd(): void {
     if (this.phase !== 'between' || this.moments.length > 0 || this.chapter + 1 < PACING.chapterAges.length) return;
     while (this.phase === 'between' && this.moments.length === 0) {
       this.advance();

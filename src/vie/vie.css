@@ -70,3 +70,11 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
 #controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+
+/* Les faits de fin des vies jouées sur une graine, côte à côte (fiche 0032). */
+.facts { flex-basis: 100%; overflow-x: auto; }
+.facts h2 { font-size: 16px; margin: 0 0 8px; }
+.facts table { border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
+.facts th, .facts td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.facts thead th { font-weight: 600; }
+.facts tbody th { color: var(--muted); font-weight: normal; }
