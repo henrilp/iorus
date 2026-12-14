@@ -60,7 +60,7 @@ Pour le tirage normal :
 - **La frise ne rend pas les choix plus lourds.** Les mesures de 0032 (étape 4) disaient que les autres choix changent la fin dans 53 reprises sur 60, mais souvent de peu, et que la natalité face au lac décide de l'essentiel. Revenir en arrière rendra cela visible plus vite ; c'est à l'équilibrage d'y répondre, pas à la frise.
 - **Rien n'est encore prouvé dans les trois navigateurs.** Le test sur les fonctions de `Math` et les vies de référence tournent dans Node (V8). Les lancer aussi dans WebKit et Firefox demanderait un outil de plus (Playwright) : pas fait.
 - **Le prototype en texte garde sa reprise à la passation**, sans version ni frise. Si la frise convainc dans le jeu, il faudra choisir entre l'y porter ou le laisser à son rôle de prototype.
-- **La frise est construite sur les chapitres actuels.** Elle repose sur les gestes, pas sur les chapitres : le temps continu de 0032 (étape 5) changera ce qu'elle montre, pas son principe.
+- **La frise est construite sur les chapitres actuels.** Elle repose sur les gestes, pas sur les chapitres : le temps continu de 0032 (étape 5) changera ce qu'elle montre, pas son principe. *Le 2026-12-14, avec le temps continu (0032, étape 5a) : la frise montre aussi les saisons vécues à pied à la demande, les rendez-vous et la carte de l'héritier ; son principe n'a pas changé.*
 - Les vies ne sont gardées ni d'une visite à l'autre, ni partagées : une graine et ses gestes tiennent en quelques kilooctets de JSON, ce qui suffira le jour où il le faudra.
 
 ## Robustesse avant et après

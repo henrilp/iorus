@@ -1,8 +1,14 @@
 /**
- * Une vie jouée à pied (fiches 0020, 0022, 0030 et 0031) : le moteur, le temps d'un chapitre, les gestes du joueur
+ * Une vie jouée à pied (fiches 0020, 0022, 0030, 0031 et 0032) : le moteur, le temps qui passe, les gestes du joueur
  * et ce que les villageois lui disent.
  *
- * Pendant un chapitre, une saison se joue à la vitesse de la marche. Au début de chaque saison, on sait déjà ce que
+ * Le temps ne saute jamais (fiche 0032, étape 5). Chaque saison passe, à un rythme qui dépend de l'âge du joueur : vite
+ * dans l'enfance, un peu moins ensuite. Certaines saisons se vivent à pied : aux premières fois (les premières saisons
+ * d'adulte, la première saison de chef) ou quand le joueur le demande. La journée du village s'y joue en entier, puis
+ * la saison attend que le joueur aille dormir : il prend son temps. Ses gestes n'y sont possibles qu'à pied ; le reste
+ * du temps, sa ligne de conduite s'applique. Tous les cinq ans, au printemps, un rendez-vous dit ce qui a changé.
+ *
+ * Au début de chaque saison, on sait déjà ce que
  * chacun va pêcher et porter au grenier : on rejoue la partie sur une copie (`replay`) et on calcule la saison
  * d'avance. Chaque tirage du moteur a sa clé et ne dépend pas de ce que décide le joueur (fiche 0033) ; la prévision est
  * donc exacte (testé), et la prise du joueur se lit lancer après lancer. Une seule exception, rare : quand le lac est
@@ -17,11 +23,11 @@
  *   sa part du surplus vaut poissons portés ÷ poissons de surplus. Le dû est affiché à côté.
  * Chaque geste fixe sa ligne de conduite jusqu'au prochain changement. Le chef ne pêche ni ne verse.
  *
- * Entre deux chapitres, le temps file ; seuls les moments graves l'arrêtent, par une carte.
+ * Les cartes (un rendez-vous, un moment grave) arrêtent le temps jusqu'à la réponse du joueur.
  *
  * Chaque geste du joueur est inscrit (`WalkInput`) : lancers, poissons portés, réponse à une carte, ligne de
- * conduite, règles, sanction, fin d'une saison, temps qui file. Jamais le temps passé à marcher ni le chemin pris :
- * ils ne changent rien à la partie. Mêmes réglages et mêmes gestes refont donc la même vie, au bit près, cartes
+ * conduite, règles, sanction, saison vécue à pied, fin d'une saison. Jamais le temps passé à marcher, le chemin pris
+ * ni la vitesse du temps : ils ne changent rien à la partie. Mêmes réglages et mêmes gestes refont donc la même vie, au bit près, cartes
  * comprises ; c'est ce qui permet de revenir à n'importe quel choix et de comparer les vies d'une graine (fiche 0034).
  *
  * Pas de Phaser ni de DOM ici. Les textes sont des clés de traduction : l'interface les traduit.
@@ -52,18 +58,19 @@ import { hasFished, hasGiven, type Role } from './walkChoreo';
  * et changer d'avis : ils sont affichés dans le jeu (« Le rythme de la vie »).
  */
 export const LIFE_PACING = {
+  /** Durée d'une année de l'enfance, au rythme ×1, en millisecondes (fiche 0032 : environ 4 minutes de 0 à 14 ans). */
+  childYearMs: 17_000,
+  /** Durée d'une année d'adulte, au rythme ×1 (fiche 0032 : 30 secondes, une saison en 7,5 secondes). */
+  yearMs: 30_000,
   /**
-   * Durée d'une saison jouée à pied, en millisecondes. Provisoire : on pêche chez soi et il ne reste qu'un trajet,
-   * en barque, vers le grenier (fiche 0031). À remesurer en jouant.
+   * Durée de la journée du village dans une saison vécue à pied : chacun pêche, passe au grenier et rentre. Ensuite, la
+   * saison attend que le joueur aille dormir. Provisoire, à remesurer en jouant.
    */
-  seasonMs: 60_000,
-  /**
-   * Âges de début des chapitres. Le premier dure jusqu'à la fin de la première année adulte. Un joueur né plus jeune
-   * que le premier chapitre voit son enfance passer d'un trait jusque-là (fiche 0032).
-   */
-  chapterAges: [15, 25, 35, 45, 55],
-  /** Durée d'un chapitre adulte, en années. */
-  chapterYears: 1,
+  walkDayMs: 60_000,
+  /** Les premières saisons d'adulte se vivent à pied : la première pêche, le premier passage au grenier. */
+  firstAdultWalks: 2,
+  /** Un rendez-vous tous les N ans, au printemps, à partir de l'âge adulte. */
+  rendezvousYears: 5,
   /**
    * Lancers possibles en plus de ce que mange le foyer : 0 = ne pêcher que le besoin du foyer (modération 1),
    * `maxCasts` = pêcher autant qu'on peut (modération 0).
@@ -132,7 +139,8 @@ export interface SeasonSummary {
   lines: Line[];
 }
 
-export type LifePhase = 'chapter' | 'between' | 'dead' | 'over';
+/** Vivant, mort (la carte de la mort), ou la chronique racontée. */
+export type LifePhase = 'alive' | 'dead' | 'over';
 
 export interface LifeSettings {
   seed: number;
@@ -158,7 +166,7 @@ export interface Forecast {
  * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
  * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
  */
-export const WALK_VERSION = 1;
+export const WALK_VERSION = 2;
 
 /** Un geste du joueur, dans l'ordre où il l'a fait. */
 export type WalkInput =
@@ -171,8 +179,8 @@ export type WalkInput =
   | { kind: 'conduct'; change: Partial<PlayerConduct> }
   | { kind: 'rules'; granary: boolean; lake: boolean; due: number }
   | { kind: 'sanction'; targetId: number; domain: 'granary' | 'lake' }
-  /** Entre deux chapitres, le temps repart. */
-  | { kind: 'forward' };
+  /** Vivre à pied la saison en cours. */
+  | { kind: 'walk' };
 
 /**
  * Une vie enregistrée : de quoi la refaire à l'identique. Elle ne se compare qu'à une vie de même `key` : même moteur,
@@ -237,10 +245,13 @@ export class WalkSession {
   readonly settings: LifeSettings;
   readonly playerId: number;
   readonly parentId: number | null;
-  phase: LifePhase = 'chapter';
-  chapter = 0;
-  /** Temps écoulé dans la saison en cours, en millisecondes. */
+  phase: LifePhase = 'alive';
+  /** Temps écoulé dans la saison en cours, en millisecondes (au rythme ×1). */
   clock = 0;
+  /** Vrai si la saison en cours se vit à pied : la journée se joue en entier, puis la saison attend le sommeil. */
+  walking = false;
+  /** Vrai si la dernière saison calculée a été vécue à pied (son bilan se montre ; celui d'une saison rapide, non). */
+  lastWalked = false;
   map: VillageMap;
   /** Cartes en attente : la première est affichée ; le temps ne passe pas tant qu'il en reste. */
   readonly cards: Card[] = [];
@@ -254,14 +265,40 @@ export class WalkSession {
   /** Ce que la dernière saison a fait au grenier : dépôts, puis secours et part du chef. */
   lastSeason: SeasonMetrics | null = null;
 
+  /**
+   * La prévision de la saison (voir plus haut), calculée à la première lecture dans la saison : elle rejoue la partie,
+   * ce qui coûte, et une saison rapide sans interface n'en a pas besoin. Elle ne touche jamais au moteur.
+   */
+  private forecastSeason = -1;
+  private readonly forecastData = new Map<number, Forecast>();
+  private perUnitData = 0;
+  private needEffortData = 1;
+
   /** Ce que chacun pêchera et portera au grenier cette saison (prévision exacte, voir plus haut). */
-  private forecast = new Map<number, Forecast>();
+  private get forecast(): Map<number, Forecast> {
+    this.ensureForecast();
+    return this.forecastData;
+  }
+
   /**
    * La prise du joueur cette saison est proportionnelle à son effort : `perUnit` est la prise pour un effort de 1,
    * `needEffort` l'effort qu'il faut pour pêcher ce que mange son foyer (voir `computeForecast`).
    */
-  private perUnit = 0;
-  private needEffort = 1;
+  private get perUnit(): number {
+    this.ensureForecast();
+    return this.perUnitData;
+  }
+
+  private get needEffort(): number {
+    this.ensureForecast();
+    return this.needEffortData;
+  }
+
+  private ensureForecast(): void {
+    if (this.forecastSeason === this.sim.state.season) return;
+    this.forecastSeason = this.sim.state.season;
+    this.computeForecast();
+  }
   /** Poissons que le joueur a portés au grenier cette saison (null : pas encore passé au grenier). */
   given: number | null = null;
   /** Lancers du joueur en plus du besoin cette saison (null : pas encore pêché). */
@@ -271,12 +308,22 @@ export class WalkSession {
 
   private readonly lastCard = new Map<string, number>();
   private childAnswer: 'yes' | 'later' | 'never' | null = null;
-  private childAskedChapter = -1;
+  /** Le rendez-vous où l'enfant a été proposé : « plus tard » le repropose au rendez-vous suivant. */
+  private childAskedAt = -1;
+  /** Rendez-vous passés, et âge du dernier. */
+  private rendezvousCount = 0;
+  private lastRendezvousAge = -1;
+  /** Saisons d'adulte vécues à pied aux premières fois, et première saison de chef. */
+  private firstWalks = 0;
+  private chiefWalked = false;
+  /** Les enfants adultes pour qui la carte de l'héritier a déjà été posée. */
+  private readonly heirOffered = new Set<number>();
   private readonly knownChildren = new Set<number>();
-  private decade: Line[] = [];
+  /** Ce qui s'est passé depuis le dernier rendez-vous, pour le suivant. */
+  private news: Line[] = [];
   /** Dernière part du surplus portée au grenier par chacun, aux saisons où il avait un surplus. */
   private readonly lastShare = new Map<number, number>();
-  /** Parts des voisins au chapitre précédent, pour dire ce qui a changé. */
+  /** Parts des voisins au rendez-vous précédent, pour dire ce qui a changé. */
   private previousShares = new Map<number, number>();
   private previousAge = 0;
   private deathAge = 0;
@@ -347,8 +394,8 @@ export class WalkSession {
       case 'sanction':
         this.sanction(input.targetId, input.domain);
         break;
-      case 'forward':
-        this.fastForward();
+      case 'walk':
+        this.walkThisSeason();
         break;
     }
     return this.inputs.length === before + 1;
@@ -379,6 +426,8 @@ export class WalkSession {
         return [{ key: 'life.mark.give', vars: { n: input.fish, surplus: this.surplusFish } }];
       case 'conduct':
         return [{ key: 'life.mark.conduct' }];
+      case 'walk':
+        return [{ key: 'life.mark.walk' }];
       case 'rules':
         return [{ key: 'life.mark.rules', vars: { due: pct(input.due) } }, { key: rulesKey(input.granary, input.lake, 'life.rules.choice') }];
       case 'sanction':
@@ -408,18 +457,13 @@ export class WalkSession {
     this.map = this.buildMap();
     this.lakeBefore = this.lakeNow = this.lakeLevel();
     this.granaryBefore = this.granaryNow = this.sim.state.granary;
-    // Né enfant (fiche 0032) : l'enfance passe d'un trait jusqu'au premier chapitre, une fois l'ouverture lue.
-    if (this.bornChild) {
-      this.chapter = -1;
-      this.phase = 'between';
-    }
-    this.computeForecast();
     this.cards.push(this.openingCard());
+    this.startSeason();
   }
 
-  /** Vrai si le joueur commence sa vie plus jeune que le premier chapitre : son enfance passe d'un trait. */
+  /** Vrai si le joueur commence sa vie enfant (fiche 0032). */
   get bornChild(): boolean {
-    return this.p.playerStartAge < LIFE_PACING.chapterAges[0];
+    return this.p.playerStartAge < this.p.adultAge;
   }
 
   // --- Lecture ---
@@ -436,8 +480,20 @@ export class WalkSession {
     return this.sim.state.conduct;
   }
 
+  /** Durée de la saison en cours au rythme ×1 : la journée d'une saison à pied, sinon le quart d'une année de son âge. */
+  get seasonMs(): number {
+    if (this.walking) return LIFE_PACING.walkDayMs;
+    return (this.playerAdult ? LIFE_PACING.yearMs : LIFE_PACING.childYearMs) / this.p.seasonsPerYear;
+  }
+
+  /** Fraction de la saison écoulée (de la journée, pour une saison à pied). */
   get progress(): number {
-    return Math.min(1, this.clock / LIFE_PACING.seasonMs);
+    return Math.min(1, this.clock / this.seasonMs);
+  }
+
+  /** Vrai quand la journée d'une saison à pied est finie : la saison attend que le joueur aille dormir. */
+  get dayOver(): boolean {
+    return this.walking && this.clock >= LIFE_PACING.walkDayMs;
   }
 
   get ageYears(): number {
@@ -567,7 +623,7 @@ export class WalkSession {
   lakeShown(t: number): number {
     const now = this.lakeLevel();
     const cap = this.sim.state.lakeCapacity;
-    if (this.phase !== 'chapter' || cap <= 0) return now;
+    if (this.phase !== 'alive' || cap <= 0) return now;
     let caught = 0;
     for (const [id, f] of this.forecast) if (f.actor) caught += id === this.playerId ? this.expectedCatch : f.caught;
     return Math.max(0, levelAt(now, now - caught / cap, t, LAKE_WINDOW));
@@ -580,7 +636,7 @@ export class WalkSession {
    */
   granaryShown(t: number): number {
     let fish = this.sim.state.granary;
-    if (this.phase !== 'chapter') return fish;
+    if (this.phase !== 'alive') return fish;
     for (const v of this.adults()) {
       if (v.id === this.playerId) continue;
       const f = this.forecast.get(v.id);
@@ -603,13 +659,35 @@ export class WalkSession {
 
   // --- Le temps ---
 
-  /** Fait passer le temps d'une saison à pied. Renvoie vrai si une saison vient d'être calculée. */
+  /**
+   * Fait passer le temps, en millisecondes au rythme ×1 (l'interface multiplie par la vitesse choisie). Renvoie vrai si
+   * une saison vient d'être calculée. Une saison à pied ne se termine pas d'elle-même : elle attend le sommeil.
+   */
   tick(dtMs: number): boolean {
-    if (this.phase !== 'chapter' || this.cards.length > 0) return false;
+    if (this.phase !== 'alive' || this.cards.length > 0) return false;
     this.clock += dtMs;
-    if (this.clock < LIFE_PACING.seasonMs) return false;
+    if (this.walking) {
+      this.clock = Math.min(this.clock, LIFE_PACING.walkDayMs);
+      return false;
+    }
+    if (this.clock < this.seasonMs) return false;
     this.endSeasonNow();
     return true;
+  }
+
+  /** Vrai si le joueur peut vivre à pied la saison en cours. */
+  canWalk(): boolean {
+    return this.phase === 'alive' && !this.walking && this.cards.length === 0 && !!this.player;
+  }
+
+  /** Vivre à pied la saison en cours : la journée reprend au même moment, à la vitesse de la marche. */
+  walkThisSeason(): void {
+    if (!this.canWalk()) return;
+    this.gesture({ kind: 'walk' }, () => {
+      const t = this.progress;
+      this.walking = true;
+      this.clock = t * LIFE_PACING.walkDayMs;
+    });
   }
 
   /** Dormir chez soi : la saison se termine tout de suite. */
@@ -619,28 +697,26 @@ export class WalkSession {
 
   /** La saison se termine : un geste, qu'il vienne du temps écoulé ou du sommeil. */
   private endSeasonNow(): void {
-    if (this.phase !== 'chapter' || this.cards.length > 0) return;
+    if (this.phase !== 'alive' || this.cards.length > 0) return;
     this.gesture({ kind: 'season' }, () => this.endSeason());
   }
 
   /**
-   * Après une carte : entre deux chapitres, le temps repart. Sauf si le joueur veut d'abord changer sa ligne de
-   * conduite : l'interface appelle `fastForward` quand il a fini.
+   * Répondre à la carte affichée. « conduct » et « rules » demandent à l'interface d'ouvrir la ligne de conduite ou
+   * les règles : le temps ne repart qu'une fois le panneau fermé.
    */
   resolve(choice: CardChoice): void {
     if (this.cards.length === 0) return;
     this.gesture({ kind: 'resolve', choice: choice.id }, () => {
       this.cards.shift();
       choice.run?.();
-      if (choice.id === 'conduct') return;
-      if (this.cards.length === 0 && this.phase === 'between') this.fastForward();
     });
   }
 
   // --- Gestes et décisions ---
 
   canFish(): boolean {
-    return this.phase === 'chapter' && this.casts === null && this.given === null && this.playerAdult && !this.playerIsChief;
+    return this.phase === 'alive' && this.walking && this.casts === null && this.given === null && this.playerAdult && !this.playerIsChief;
   }
 
   /**
@@ -657,7 +733,7 @@ export class WalkSession {
   }
 
   canGive(): boolean {
-    return this.phase === 'chapter' && this.given === null && this.playerAdult && !this.playerIsChief && this.surplusFish > 0;
+    return this.phase === 'alive' && this.walking && this.given === null && this.playerAdult && !this.playerIsChief && this.surplusFish > 0;
   }
 
   /** Porter n poissons au grenier : fixe la part du surplus (n ÷ surplus), qui devient la ligne de conduite. */
@@ -746,7 +822,7 @@ export class WalkSession {
     // Sanctionner, au cas par cas, face au villageois (fiche 0022) : seulement si le village l'autorise, et aux
     // conditions du moteur (au grenier, un surplus porté nettement sous le dû ; au lac, une modération nettement
     // sous la moyenne). Le joueur chef peut sanctionner comme tout adulte.
-    if (this.phase === 'chapter' && this.playerAdult && f?.actor && !this.wantsToSanction.has(v.id)) {
+    if (this.phase === 'alive' && this.playerAdult && f?.actor && !this.wantsToSanction.has(v.id)) {
       const others = [...this.forecast.entries()].filter(([oid, o]) => oid !== this.playerId && o.actor);
       const avgRestraint = mean(others.map(([, o]) => o.restraint));
       const offer = (domain: 'granary' | 'lake') =>
@@ -775,9 +851,9 @@ export class WalkSession {
    * à l'effort (le bruit de la prise et la saison sont les mêmes quel que soit l'effort).
    */
   private computeForecast(): void {
-    this.forecast.clear();
-    this.perUnit = 0;
-    this.needEffort = 1;
+    this.forecastData.clear();
+    this.perUnitData = 0;
+    this.needEffortData = 1;
     const me = this.player;
     if (!me) return;
     const s = this.sim.state;
@@ -792,36 +868,47 @@ export class WalkSession {
       const need = adults.get(v.id);
       if (need === undefined) continue;
       const l = v.last;
-      this.forecast.set(v.id, { actor: l.actor, caught: l.caught, need, surplus: l.surplus, share: l.share, deposited: l.deposited, restraint: l.restraint });
+      this.forecastData.set(v.id, { actor: l.actor, caught: l.caught, need, surplus: l.surplus, share: l.share, deposited: l.deposited, restraint: l.restraint });
       if (v.id !== this.playerId || !l.actor) continue;
       const m = copy.state.history.at(-1);
       const p = this.p;
       const factor = (m?.winter ? 1 - p.winterSeverity : 1) * (m?.leanYear ? 1 - p.leanYearSeverity : 1);
       const perEffort = p.maxCatch * density * factor;
-      this.needEffort = perEffort > 0 ? Math.min(1, need / perEffort) : 1;
-      this.perUnit = l.effort > 0 ? l.caught / l.effort : 0;
+      this.needEffortData = perEffort > 0 ? Math.min(1, need / perEffort) : 1;
+      this.perUnitData = l.effort > 0 ? l.caught / l.effort : 0;
     }
   }
 
-  private chapterEndSeason(): number {
-    const spy = this.p.seasonsPerYear;
-    if (this.chapter === 0) return (this.p.adultAge + LIFE_PACING.chapterYears) * spy;
-    return ((LIFE_PACING.chapterAges[this.chapter] ?? 0) + LIFE_PACING.chapterYears) * spy;
+  private endSeason(): void {
+    this.lastWalked = this.walking;
+    this.advance();
+    if (this.phase === 'alive') this.startSeason();
   }
 
-  private endSeason(): void {
-    this.advance();
+  /**
+   * Une saison commence : à pied aux premières fois (les premières saisons d'adulte, la première saison de chef),
+   * rapide sinon ; un rendez-vous tous les cinq ans, au printemps ; puis la prévision de la saison.
+   */
+  private startSeason(): void {
     this.clock = 0;
     this.given = null;
     this.casts = null;
     this.wantsToSanction.clear();
-    if (this.phase !== 'chapter') return;
+    this.walking = false;
     const v = this.player;
-    if (v && v.ageSeasons >= this.chapterEndSeason()) {
-      this.endChapter();
-      return;
+    if (!v) return;
+    const p = this.p;
+    if (this.playerIsChief && !this.chiefWalked) {
+      this.walking = true;
+      this.chiefWalked = true;
+    } else if (this.playerAdult && !this.playerIsChief && this.firstWalks < LIFE_PACING.firstAdultWalks) {
+      this.walking = true;
+      this.firstWalks++;
     }
-    this.computeForecast();
+    const age = Math.floor(v.ageSeasons / p.seasonsPerYear);
+    const spring = v.ageSeasons % p.seasonsPerYear === 0;
+    if (spring && age >= p.adultAge && (age - p.adultAge) % LIFE_PACING.rendezvousYears === 0 && age !== this.lastRendezvousAge) this.rendezvous(age);
+    this.forecastSeason = -1;
   }
 
   /** Calcule une saison et en tire le récit. */
@@ -855,7 +942,7 @@ export class WalkSession {
     if (sim.state.chief?.id === this.playerId) this.chiefSeasons++;
     lines.push(...this.villageNews(before));
     this.summary = this.summarize(v, need, lines);
-    if (this.phase === 'between') this.decade.push(...lines);
+    this.news.push(...lines);
     this.graveMoments(v);
   }
 
@@ -1013,9 +1100,9 @@ export class WalkSession {
     // Plus de condition de réserve pour avoir un enfant (fiche 0031) : on demande une fois par chapitre en âge fertile.
     const age = v.ageSeasons / p.seasonsPerYear;
     const fertile = age >= p.fertileAgeMin && age <= p.fertileAgeMax;
-    const askAgain = this.childAnswer === null || (this.childAnswer === 'later' && this.childAskedChapter !== this.chapter);
+    const askAgain = this.childAnswer === null || (this.childAnswer === 'later' && this.childAskedAt !== this.rendezvousCount);
     if (fertile && askAgain) {
-      this.childAskedChapter = this.chapter;
+      this.childAskedAt = this.rendezvousCount;
       const answer = (a: 'yes' | 'later' | 'never') => () => {
         this.childAnswer = a;
         this.setConduct({ children: a === 'yes' });
@@ -1066,6 +1153,33 @@ export class WalkSession {
         ],
       });
     }
+
+    // Le joueur chef désigne son héritier : quand un de ses enfants devient adulte, s'il en a au moins deux (fiche 0032).
+    if (this.playerIsChief) {
+      const children = this.sim.state.villagers.filter((c) => c.parentId === this.playerId);
+      const newlyAdult = children.filter((c) => isAdult(c, p) && !this.heirOffered.has(c.id));
+      for (const c of newlyAdult) this.heirOffered.add(c.id);
+      if (children.length >= 2 && newlyAdult.length > 0) {
+        const eldest = [...children].sort((a, b) => b.ageSeasons - a.ageSeasons)[0]!;
+        const heir = children.find((c) => c.id === this.sim.state.heirId) ?? eldest;
+        const spy = p.seasonsPerYear;
+        this.push({
+          id: 'heir',
+          title: { key: 'life.card.heirTitle' },
+          lines: [{ key: 'life.card.heir', vars: { name: villagerName(heir.id), age: p.chiefHandoverAge } }],
+          choices: [
+            ...[...children]
+              .sort((a, b) => b.ageSeasons - a.ageSeasons)
+              .map((c) => ({
+                id: `heir-${c.id}`,
+                label: { key: 'life.card.heirChoice' as TextKey, vars: { name: villagerName(c.id), age: Math.floor(c.ageSeasons / spy) } },
+                run: () => void this.sim.act({ kind: 'heir', heirId: c.id }),
+              })),
+            { id: 'keep', label: { key: 'life.card.heirKeep' } },
+          ],
+        });
+      }
+    }
   }
 
   private openingCard(): Card {
@@ -1083,7 +1197,7 @@ export class WalkSession {
     if (parentChief && p.hereditaryChief) lines.push({ key: 'life.open.chiefParent', vars: { parent: name, age: p.chiefHandoverAge } });
     lines.push(p.playerStartAge < p.adultAge ? { key: 'life.open.later', vars: { age: p.adultAge } } : { key: 'life.open.now' });
     lines.push({ key: 'life.open.granary', vars: { due: pct(this.due) } });
-    if (born) lines.push({ key: 'life.open.childhood', vars: { age: LIFE_PACING.chapterAges[0] } });
+    if (born) lines.push({ key: 'life.open.childhood', vars: { age: p.adultAge } });
     lines.push({ key: 'life.open.goal' });
     return {
       id: 'opening',
@@ -1093,24 +1207,7 @@ export class WalkSession {
     };
   }
 
-  private endChapter(): void {
-    const next = LIFE_PACING.chapterAges[this.chapter + 1];
-    this.previousShares = new Map(this.observedAround().flatMap((v) => (this.lastShare.has(v.id) ? [[v.id, this.lastShare.get(v.id)!]] : [])));
-    this.previousAge = this.ageYears;
-    this.decade = [];
-    this.phase = 'between';
-    this.cards.push({
-      id: 'chapterEnd',
-      title: { key: 'life.between.title' },
-      lines: [next === undefined ? { key: 'life.between.last' } : { key: 'life.between.next', vars: { age: next } }, ...this.conductLines()],
-      choices: [
-        { id: 'conduct', label: { key: 'life.card.changeConduct' } },
-        { id: 'go', label: { key: next === undefined ? 'life.between.goLast' : 'life.between.go' } },
-      ],
-    });
-  }
-
-  /** La ligne de conduite, dite en clair, pour rappeler ce qui s'appliquera pendant que le temps file. */
+  /** La ligne de conduite, dite en clair, pour rappeler ce qui s'appliquera dans les saisons rapides. */
   conductLines(): Line[] {
     const c = this.conduct;
     if (!c) return [];
@@ -1122,59 +1219,47 @@ export class WalkSession {
     return [share, fish, { key: c.children ? 'life.conduct.childrenYes' : 'life.conduct.childrenNo' }];
   }
 
-  /** Les voisins dont on compare la conduite d'un chapitre à l'autre : ceux que le joueur observe, sinon ses deux plus proches. */
+  /** Les voisins dont on compare la conduite d'un rendez-vous à l'autre : ceux que le joueur observe, sinon ses deux plus proches. */
   private observedAround(): Villager[] {
     const k = Math.max(2, this.p.observedNeighbors);
     return this.sim.neighbors(this.playerId, k).filter((v) => v.id !== this.playerId && isAdult(v, this.p));
   }
 
-  /** Entre deux chapitres : le temps file jusqu'au prochain, à une carte ou à la mort. */
-  fastForward(): void {
-    if (this.phase !== 'between' || this.cards.length > 0) return;
-    this.gesture({ kind: 'forward' }, () => this.runBetween());
-  }
-
-  private runBetween(): void {
-    const nextAge = LIFE_PACING.chapterAges[this.chapter + 1];
-    const target = nextAge === undefined ? Infinity : nextAge * this.p.seasonsPerYear;
-    while (this.phase === 'between' && this.cards.length === 0) {
-      const v = this.player;
-      if (!v) break;
-      if (v.ageSeasons >= target) {
-        this.startChapter(this.chapter + 1);
-        break;
-      }
-      this.advance();
-    }
-  }
-
-  private startChapter(k: number): void {
-    this.chapter = k;
-    this.phase = 'chapter';
-    this.clock = 0;
-    this.given = null;
-    this.casts = null;
+  /**
+   * Un rendez-vous, tous les cinq ans au printemps à partir de l'âge adulte : ce qui s'est passé depuis le précédent,
+   * l'état du village, ce qui a changé chez les voisins et les enfants. On peut y revoir sa ligne de conduite, et le
+   * chef ses règles.
+   */
+  private rendezvous(age: number): void {
     const v = this.player!;
+    const first = this.rendezvousCount === 0;
     const lines: Line[] = [];
-    if (this.decade.length > 0) lines.push(...this.decade.slice(-8));
-    else lines.push({ key: k === 0 ? 'life.chapter.quietChildhood' : 'life.chapter.quiet' });
+    if (this.news.length > 0) lines.push(...this.news.slice(-8));
+    else lines.push({ key: first ? 'life.rdv.quietChildhood' : 'life.rdv.quiet' });
     lines.push({
-      key: 'life.chapter.state',
+      key: 'life.rdv.state',
       vars: { wealth: Math.round(v.wealth), n: this.sim.state.villagers.length, lake: pct(this.lakeLevel()), granary: Math.round(this.sim.state.granary), due: pct(this.due) },
     });
-    // Ce qui a changé autour de toi : les voisins se comparent à ce qu'ils faisaient au chapitre précédent.
-    for (const n of this.observedAround()) {
+    // Ce qui a changé autour de toi : les voisins se comparent à ce qu'ils faisaient au rendez-vous précédent.
+    const around = this.observedAround();
+    for (const n of around) {
       const share = this.lastShare.get(n.id);
       if (share === undefined) continue;
       const before = this.previousShares.get(n.id);
-      if (before === undefined) lines.push({ key: 'life.chapter.newNeighbor', vars: { name: villagerName(n.id), now: pct(share) } });
-      else lines.push({ key: 'life.chapter.neighbor', vars: { name: villagerName(n.id), now: pct(share), before: pct(before), age: this.previousAge } });
+      if (before === undefined) lines.push({ key: 'life.rdv.newNeighbor', vars: { name: villagerName(n.id), now: pct(share) } });
+      else lines.push({ key: 'life.rdv.neighbor', vars: { name: villagerName(n.id), now: pct(share), before: pct(before), age: this.previousAge } });
     }
     const grown = this.sim.state.villagers.filter((c) => c.parentId === this.playerId && isAdult(c, this.p) && this.lastShare.has(c.id));
-    for (const c of grown) lines.push({ key: 'life.chapter.grownChild', vars: { name: villagerName(c.id), now: pct(this.lastShare.get(c.id)!) } });
-    this.decade = [];
-    this.cards.push({ id: 'chapter', title: { key: 'life.open.title', vars: { age: this.ageYears } }, lines, choices: [{ id: 'go', label: { key: 'life.open.go' } }] });
-    this.computeForecast();
+    for (const c of grown) lines.push({ key: 'life.rdv.grownChild', vars: { name: villagerName(c.id), now: pct(this.lastShare.get(c.id)!) } });
+    this.previousShares = new Map(around.flatMap((n) => (this.lastShare.has(n.id) ? [[n.id, this.lastShare.get(n.id)!]] : [])));
+    this.previousAge = age;
+    this.news = [];
+    this.lastRendezvousAge = age;
+    this.rendezvousCount++;
+    const choices: CardChoice[] = [];
+    if (this.playerIsChief) choices.push({ id: 'rules', label: { key: 'life.rdv.rules' } });
+    choices.push({ id: 'conduct', label: { key: 'life.card.changeConduct' } }, { id: 'go', label: { key: 'life.rdv.go' } });
+    this.cards.push({ id: 'rendezvous', title: { key: 'life.open.title', vars: { age } }, lines, choices });
   }
 
   private die(): void {

@@ -33,11 +33,11 @@ const CASES: { name: string; settings: LifeSettings; style: number }[] = [
 ];
 
 /**
- * Un joueur scripté, déterministe, qui fait de tout : il lance et porte au grenier des quantités qui varient, répond
- * aux cartes, change sa ligne de conduite, sanctionne, fixe des règles de chef. `dt` découpe chaque saison en pas de
- * temps : la vie ne doit pas en dépendre.
+ * Un joueur scripté, déterministe, qui fait de tout : il vit des saisons à pied, lance et porte au grenier des quantités
+ * qui varient, répond aux cartes, change sa ligne de conduite, sanctionne, fixe des règles de chef, désigne un héritier.
+ * `steps` découpe chaque saison en pas de temps, comme le ferait une autre vitesse : la vie ne doit pas en dépendre.
  */
-function play(settings: LifeSettings, style: number, dt: number = LIFE_PACING.seasonMs): WalkSession {
+function play(settings: LifeSettings, style: number, steps = 1): WalkSession {
   const s = new WalkSession(settings);
   let turn = 0;
   for (let guard = 0; guard < 20_000 && s.phase !== 'over'; guard++) {
@@ -48,20 +48,15 @@ function play(settings: LifeSettings, style: number, dt: number = LIFE_PACING.se
       const k = (turn + style) % card.choices.length;
       let choice = pick('go') ?? pick('epilogue');
       if (card.id === 'child') choice = pick(style === 1 ? 'later' : 'yes');
-      else if (card.id === 'chief' || card.id === 'chiefRules') choice = card.choices[k];
+      else if (card.id === 'chief' || card.id === 'chiefRules' || card.id === 'heir') choice = card.choices[k];
       else if (card.id === 'hunger' || card.id === 'sanctioned') choice = pick(turn % 2 === 0 ? 'conduct' : 'keep') ?? card.choices.at(-1);
-      else if (card.id === 'chapterEnd') choice = pick(turn % 3 === 0 ? 'conduct' : 'go');
+      else if (card.id === 'rendezvous') choice = card.choices[turn % card.choices.length];
       s.resolve(choice ?? card.choices.at(-1)!);
-      if (choice?.id === 'conduct') {
-        s.setConduct({ share: ((turn + style) % 5) / 5, restraint: turn % 2 === 0 ? 'neighbors' : 0.4 });
-        s.fastForward();
-      }
+      if (choice?.id === 'conduct') s.setConduct({ share: ((turn + style) % 5) / 5, restraint: turn % 2 === 0 ? 'neighbors' : 0.4 });
+      if (choice?.id === 'rules') s.setRules(turn % 2 === 1, style === 2, ((turn + style) % 6) / 10);
       continue;
     }
-    if (s.phase === 'between') {
-      s.fastForward();
-      continue;
-    }
+    if (s.playerAdult && turn % 5 === style) s.walkThisSeason();
     if (s.canFish()) s.fish((turn * 3 + style) % (LIFE_PACING.maxCasts + 1));
     if (s.canGive()) s.give(Math.round((s.surplusFish * ((turn + style) % 4)) / 3));
     if (style === 2) {
@@ -74,7 +69,10 @@ function play(settings: LifeSettings, style: number, dt: number = LIFE_PACING.se
       }
     }
     if (s.playerIsChief && turn % 7 === 0) s.setRules(turn % 2 === 0, style === 2, ((turn + style) % 5) / 10);
-    for (let t = 0; t < LIFE_PACING.seasonMs && s.phase === 'chapter' && s.cards.length === 0; t += dt) s.tick(dt);
+    const season = s.sim.state.season;
+    const dt = s.seasonMs / steps;
+    for (let n = 0; n < steps && s.phase === 'alive' && s.cards.length === 0 && s.sim.state.season === season; n++) s.tick(dt);
+    if (s.walking && s.cards.length === 0 && s.sim.state.season === season) s.sleep();
   }
   expect(s.phase).toBe('over');
   return s;
@@ -116,7 +114,7 @@ describe('les vies de référence se rejouent au bit près', () => {
 
   it('les vies de référence font de tout : lancers, grenier, cartes, conduite, règles, sanctions', () => {
     const kinds = new Set(REFERENCES.flatMap((r) => r.trace.inputs.map((i) => i.kind)));
-    expect([...kinds].sort()).toEqual(['conduct', 'fish', 'forward', 'give', 'resolve', 'rules', 'sanction', 'season']);
+    expect([...kinds].sort()).toEqual(['conduct', 'fish', 'give', 'resolve', 'rules', 'sanction', 'season', 'walk']);
   });
 });
 
@@ -125,8 +123,8 @@ describe('le déterminisme d’une vie à pied', () => {
   const whole = play(settings, style);
   const trace = whole.trace();
 
-  it('le temps passé à marcher ne change rien : une saison en un pas ou en cent donne la même vie', () => {
-    const slow = play(settings, style, LIFE_PACING.seasonMs / 100);
+  it('la vitesse ne change rien : une saison en un pas ou en cent donne la même vie', () => {
+    const slow = play(settings, style, 100);
     expect(slow.trace().inputs).toEqual(trace.inputs);
     expect(stateFingerprint(slow.sim)).toBe(stateFingerprint(whole.sim));
   });

@@ -35,10 +35,16 @@ function closeCards(s: WalkSession): void {
   }
 }
 
-/** Joue une saison à pied, en un seul pas de temps. */
+/** Termine la saison en cours : on dort si elle se vit à pied, sinon le temps passe. */
+function endSeason(s: WalkSession): void {
+  if (s.walking) s.sleep();
+  else s.tick(s.seasonMs);
+}
+
+/** Ferme les cartes, puis termine la saison. */
 function playSeason(s: WalkSession): void {
   closeCards(s);
-  s.tick(LIFE_PACING.seasonMs);
+  endSeason(s);
 }
 
 describe('le plan du village de pêcheurs', () => {
@@ -143,7 +149,7 @@ describe('une vie à pied', () => {
 
   it('le temps ne passe pas tant qu’une carte est ouverte', () => {
     const s = new WalkSession(SETTINGS);
-    expect(s.tick(LIFE_PACING.seasonMs)).toBe(false);
+    expect(s.tick(LIFE_PACING.walkDayMs)).toBe(false);
     expect(s.sim.state.season).toBe(0);
   });
 
@@ -151,12 +157,13 @@ describe('une vie à pied', () => {
     const s = new WalkSession(SETTINGS);
     for (const n of [0, 3, 5, 1, 4, 2, 0, 5]) {
       closeCards(s);
-      if (s.phase !== 'chapter') break;
+      if (s.phase !== 'alive') break;
+      s.walkThisSeason();
       const forecast = new Map([...s.sim.state.villagers].map((v) => [v.id, s.forecastOf(v.id)]));
       const expected = s.catchFor(n);
       s.fish(n);
       s.give(Math.floor(s.surplusFish / 2));
-      s.tick(LIFE_PACING.seasonMs);
+      endSeason(s);
       const me = s.sim.state.villagers.find((v) => v.id === s.playerId);
       if (me?.last.actor) expect(me.last.caught).toBeCloseTo(expected, 9);
       for (const v of s.sim.state.villagers) {
@@ -190,7 +197,7 @@ describe('une vie à pied', () => {
     expect(surplus).toBeGreaterThan(0);
     s.give(Math.round(surplus / 2));
     expect(s.canGive()).toBe(false);
-    s.tick(LIFE_PACING.seasonMs);
+    endSeason(s);
     const me = s.player!;
     expect(me.last.restraint).toBeCloseTo(1 - 4 / LIFE_PACING.maxCasts, 10);
     expect(me.last.share).toBeCloseTo(Math.round(surplus / 2) / surplus, 10);
@@ -212,7 +219,7 @@ describe('une vie à pied', () => {
     const lakeEnd = s.lakeShown(1);
     const granaryEnd = s.granaryShown(1);
     const stockBefore = s.sim.state.lakeStock;
-    s.tick(LIFE_PACING.seasonMs);
+    endSeason(s);
     const m = s.lastSeason!;
     // Le grenier montré à la fin des dépôts : ce que garde le moteur, plus le secours et la part du chef (au poisson près :
     // le joueur porte des poissons entiers, le moteur compte au dixième).
@@ -247,44 +254,64 @@ describe('une vie à pied', () => {
     expect(s.summary?.lines.length).toBeGreaterThan(0);
   });
 
-  it('le premier chapitre finit après la première année adulte, puis le temps file jusqu’à 25 ans', () => {
+  it('les premières saisons d’adulte se vivent à pied et attendent le sommeil ; ensuite, le temps passe vite', () => {
     const s = new WalkSession(SETTINGS);
-    let guard = 0;
-    while (s.phase === 'chapter' && guard++ < 20) playSeason(s);
-    expect(s.player!.ageSeasons).toBe((s.p.adultAge + 1) * 4);
-    expect(s.phase).toBe('between');
-    guard = 0;
-    while (s.phase === 'between' && guard++ < 50) closeCards(s);
-    if (s.phase === 'chapter') {
-      expect(s.chapter).toBe(1);
-      expect(s.ageYears).toBe(25);
-    } else {
-      expect(['dead', 'over']).toContain(s.phase);
+    for (let k = 0; k < LIFE_PACING.firstAdultWalks; k++) {
+      closeCards(s);
+      expect(s.walking).toBe(true);
+      const season = s.sim.state.season;
+      expect(s.tick(LIFE_PACING.walkDayMs * 3)).toBe(false);
+      expect(s.dayOver).toBe(true);
+      expect(s.sim.state.season).toBe(season);
+      s.sleep();
+      expect(s.sim.state.season).toBe(season + 1);
     }
+    closeCards(s);
+    expect(s.walking).toBe(false);
+    expect(s.canFish()).toBe(false);
+    expect(s.seasonMs).toBe(LIFE_PACING.yearMs / s.p.seasonsPerYear);
+    expect(s.tick(s.seasonMs / 2)).toBe(false);
+    expect(s.tick(s.seasonMs / 2)).toBe(true);
   });
 
-  it('changer de ligne de conduite en fin de chapitre ne laisse pas filer le temps avant', () => {
+  it('vivre une saison rapide à pied : la journée reprend au même moment, et les gestes redeviennent possibles', () => {
+    const s = new WalkSession(SETTINGS);
+    for (let k = 0; k < LIFE_PACING.firstAdultWalks; k++) playSeason(s);
+    closeCards(s);
+    s.tick(s.seasonMs / 4);
+    const t = s.progress;
+    s.walkThisSeason();
+    expect(s.walking).toBe(true);
+    expect(s.progress).toBeCloseTo(t, 12);
+    expect(s.canFish()).toBe(true);
+    expect(s.trace().inputs.at(-1)).toEqual({ kind: 'walk' });
+  });
+
+  it('changer de ligne de conduite à un rendez-vous ne laisse pas filer le temps', () => {
     const s = new WalkSession(SETTINGS);
     let guard = 0;
-    while (s.phase === 'chapter' && guard++ < 20) playSeason(s);
-    const season = s.sim.state.season;
+    while (s.cards[0]?.id !== 'rendezvous' && s.phase === 'alive' && guard++ < 200) {
+      if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.at(-1)!);
+      else endSeason(s);
+    }
     const card = s.cards[0]!;
+    expect(card.id).toBe('rendezvous');
+    const season = s.sim.state.season;
     s.resolve(card.choices.find((c) => c.id === 'conduct')!);
     expect(s.sim.state.season).toBe(season);
     s.setConduct({ share: 0.9 });
-    s.fastForward();
-    expect(s.sim.state.season).toBeGreaterThan(season);
     expect(s.sim.state.journal.some((j) => j.season === season && j.action.kind === 'conduct')).toBe(true);
   });
 
   it('une vie jouée se rejoue exactement à partir du journal', () => {
     const s = new WalkSession(SETTINGS);
     let guard = 0;
-    while (s.phase === 'chapter' && guard++ < 20) {
+    while (s.phase === 'alive' && guard++ < 20) {
       closeCards(s);
+      s.walkThisSeason();
       s.fish(3);
       s.give(2);
-      s.tick(LIFE_PACING.seasonMs);
+      endSeason(s);
     }
     const again = replay(s.config, s.sim.state.journal, s.sim.state.season);
     expect(again.state).toEqual(s.sim.state);
@@ -295,9 +322,9 @@ describe('une vie à pied', () => {
     for (let seed = 1; seed <= 80; seed++) {
       const s = new WalkSession({ ...SETTINGS, seed });
       let guard = 0;
-      while (s.phase !== 'over' && guard++ < 600 && s.cards[0]?.id !== 'chief') {
+      while (s.phase !== 'over' && guard++ < 2000 && s.cards[0]?.id !== 'chief') {
         if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.find((c) => c.id === 'epilogue' || c.id === 'keep' || c.id === 'later') ?? s.cards[0]!.choices.at(-1)!);
-        else s.tick(LIFE_PACING.seasonMs);
+        else endSeason(s);
       }
       const card = s.cards[0];
       if (card?.id !== 'chief') continue;
@@ -322,11 +349,11 @@ describe('une vie à pied', () => {
   it('une vie va jusqu’à la mort et à la chronique de l’après', () => {
     const s = new WalkSession({ ...SETTINGS, seed: 3 });
     let guard = 0;
-    while (s.phase !== 'over' && guard++ < 400) {
+    while (s.phase !== 'over' && guard++ < 2000) {
       if (s.cards.length > 0) {
         const card = s.cards[0]!;
         s.resolve(card.choices.find((c) => c.id === 'epilogue') ?? card.choices.at(-1)!);
-      } else s.tick(LIFE_PACING.seasonMs);
+      } else endSeason(s);
     }
     expect(s.phase).toBe('over');
     expect(s.cards[0]?.id).toBe('epilogue');
@@ -336,34 +363,102 @@ describe('une vie à pied', () => {
 describe('une vie à pied née enfant du chef (fiche 0032)', () => {
   const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
 
-  it('la vie s’ouvre à la naissance ; l’enfance passe d’un trait jusqu’au premier chapitre', () => {
+  it('la vie s’ouvre à la naissance ; l’enfance passe vite, sans saut, jusqu’au rendez-vous des 15 ans, vécu à pied', () => {
     const s = new WalkSession(LIFE);
-    expect(s.phase).toBe('between');
-    expect(s.chapter).toBe(-1);
+    expect(s.phase).toBe('alive');
+    expect(s.walking).toBe(false);
     const opening = s.cards[0]!;
     expect(opening.title.key).toBe('life.open.birthTitle');
     expect(opening.lines.some((l) => l.key === 'life.open.chiefParent')).toBe(true);
     expect(s.sim.state.chief?.id).toBe(s.parentId);
     s.resolve(opening.choices.at(-1)!);
-    expect(s.phase).toBe('chapter');
-    expect(s.chapter).toBe(0);
-    expect(Math.floor(s.ageYears)).toBe(LIFE_PACING.chapterAges[0]);
-    expect(s.cards[0]?.id).toBe('chapter');
+    expect(s.seasonMs).toBe(LIFE_PACING.childYearMs / s.p.seasonsPerYear);
+    let seasons = 0;
+    while (s.cards[0]?.id !== 'rendezvous' && s.phase === 'alive' && seasons < 200) {
+      if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.at(-1)!);
+      else {
+        expect(s.walking).toBe(false);
+        expect(s.tick(s.seasonMs)).toBe(true);
+        seasons++;
+      }
+    }
+    expect(seasons).toBe(s.p.adultAge * s.p.seasonsPerYear);
+    expect(s.ageYears).toBe(s.p.adultAge);
+    expect(s.walking).toBe(true);
   });
 
-  it('le joueur reçoit la place de son parent : les cartes du chef arrivent, entre deux chapitres', () => {
+  it('le joueur reçoit la place de son parent : les cartes du chef arrivent', () => {
     const s = new WalkSession(LIFE);
     const seen: string[] = [];
     let guard = 0;
-    while (s.phase !== 'over' && guard++ < 400) {
+    while (s.phase !== 'over' && guard++ < 2000) {
       if (s.cards.length > 0) {
         const card = s.cards[0]!;
         seen.push(card.id);
         s.resolve(card.choices.find((c) => c.id === 'epilogue') ?? card.choices.at(-1)!);
-      } else s.tick(LIFE_PACING.seasonMs);
+      } else endSeason(s);
     }
     expect(s.phase).toBe('over');
     expect(seen).toContain('chief');
     expect(seen).toContain('chiefRules');
+  });
+});
+
+describe('le temps continu sur 40 vies (fiche 0032, étape 5)', () => {
+  const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
+  const lives = Array.from({ length: 40 }, (_, i) => {
+    const s = new WalkSession({ ...LIFE, seed: i + 1 });
+    let ms = 0;
+    let lastStop = 0;
+    let maxGap = 0;
+    let heirCards = 0;
+    let heirSet = false;
+    for (let guard = 0; guard < 5000 && s.phase !== 'over'; guard++) {
+      const card = s.cards[0];
+      if (card) {
+        if (s.phase === 'alive' && s.playerAdult) lastStop = s.sim.state.season;
+        if (card.id === 'heir') {
+          heirCards++;
+          const choice = card.choices[1]!;
+          s.resolve(choice);
+          heirSet ||= s.sim.state.heirId === Number(choice.id.slice('heir-'.length));
+          continue;
+        }
+        s.resolve(card.choices.find((c) => ['go', 'epilogue', 'keep', 'yes'].includes(c.id)) ?? card.choices.at(-1)!);
+        continue;
+      }
+      if (s.playerAdult) maxGap = Math.max(maxGap, s.sim.state.season - lastStop);
+      if (s.walking) {
+        if (s.playerAdult) lastStop = s.sim.state.season;
+        ms += LIFE_PACING.walkDayMs;
+        s.sleep();
+      } else {
+        ms += s.seasonMs;
+        s.tick(s.seasonMs);
+      }
+    }
+    return { minutes: ms / 60_000, maxGapYears: maxGap / s.p.seasonsPerYear, heirCards, heirSet, over: s.phase === 'over' };
+  });
+  const sorted = lives.map((l) => l.minutes).sort((a, b) => a - b);
+
+  it('chaque vie va jusqu’à la chronique', () => {
+    expect(lives.every((l) => l.over)).toBe(true);
+  });
+
+  it('au rythme ×1, sans le temps passé à pied, une vie médiane dure environ une demi-heure', () => {
+    const median = sorted[20]!;
+    expect(median).toBeGreaterThan(22);
+    expect(median).toBeLessThan(38);
+    expect(sorted[0]!).toBeGreaterThan(12);
+    expect(sorted.at(-1)!).toBeLessThan(45);
+  });
+
+  it('adulte, le joueur n’attend jamais plus de cinq ans un rendez-vous, une carte ou une saison à pied', () => {
+    expect(Math.max(...lives.map((l) => l.maxGapYears))).toBeLessThanOrEqual(LIFE_PACING.rendezvousYears);
+  });
+
+  it('le joueur chef qui a plusieurs enfants peut désigner son héritier', () => {
+    expect(lives.some((l) => l.heirCards > 0)).toBe(true);
+    expect(lives.filter((l) => l.heirCards > 0).every((l) => l.heirSet)).toBe(true);
   });
 });

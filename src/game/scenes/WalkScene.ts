@@ -66,7 +66,6 @@ export class WalkScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private context: WalkContext = { place: null, near: null, afloat: false };
   private seasonShown = -1;
-  private chapterShown = -1;
   private mapShown: WalkSession['map'] | null = null;
   private castUntil = 0;
   private need = 1;
@@ -181,10 +180,6 @@ export class WalkScene extends Phaser.Scene {
     const busy = this.bridge.busy();
     const dt = Math.min(delta, 100);
     if (!busy && session.tick(dt)) this.bridge.onSeason();
-    if (session.chapter !== this.chapterShown && session.phase === 'chapter') {
-      this.chapterShown = session.chapter;
-      this.placePlayerAtHome();
-    }
     if (session.sim.state.season !== this.seasonShown) this.onNewSeason();
     if (!busy) this.movePlayer(dt);
     const t = session.progress;

@@ -124,7 +124,7 @@ Chacun de ces points demande la mise à jour de `rules.ts` et, quand il touche l
 2. L'aléa par clé (C), avec sa fiche. *Fait le 2026-12-13 ([0033](0033-alea-par-cle.md)).*
 3. La naissance du joueur et la succession héréditaire (A, B), le petit village (D). *Faits le 2026-12-14 (plus bas).*
 4. Un prototype en texte de la chefferie, adapté de `vie/` : une graine fixe, un point de reprise à la passation, la fin avec ses faits comparés. Si rejouer un quart d'heure de chefferie pour faire mieux n'intéresse pas en texte, le reste n'y changera rien. *Construit le 2026-12-14 (plus bas).*
-5. Ensuite seulement, le rythme continu dans le jeu à pied.
+5. Ensuite seulement, le rythme continu dans le jeu à pied. *Plan chiffré le 2026-12-14, à valider (plus bas).*
 
 ## Mesures du 2026-12-11
 
@@ -273,4 +273,114 @@ Avant de juger le prototype en jouant, on a mesuré ce qu'il peut montrer. 40 gr
 - **Dans le prototype, les autres choix comptent davantage** que les règles : avec d'autres réponses aux moments après la passation (les enfants, les sanctions données soi-même), les faits de fin diffèrent dans 53 reprises sur 60, mais souvent de peu.
 
 C'est le manque que « Ce qui reste fragile » annonçait : rejouer la chefferie pour faire mieux montrera presque toujours le même village, parce que ce qui décide des famines (la natalité, face à ce que le lac peut nourrir) est hors de portée du chef. Ajouter un levier sur le lac n'y suffirait pas : dans le modèle de Schaefer, aucune règle de pêche ne nourrit durablement plus de gens que le rendement maximal du lac. Une règle de pêche peut retarder la famine ou la répartir autrement, pas l'éviter. Un levier du chef serait donc plutôt sur qui a faim que sur combien : par exemple l'ordre du secours au grenier, que le chef fixe déjà en partie, puisque son foyer passe en premier. C'est une piste, pas une décision : elle demanderait sa propre fiche, et une source pour l'institution. *Décision d'Henri du 2026-12-14 : la piste est gardée pour plus tard.*
+
+## Étape 5 : le plan du temps continu (2026-12-14, à valider)
+
+Henri veut avancer sur le jeu avant l'équilibrage. Ce plan dit comment le jeu à pied passe des chapitres au temps continu, sans toucher au modèle : aucune règle du moteur ne change, `rules.ts` non plus. Les points marqués **À trancher** attendent Henri.
+
+### Ce qu'on a mesuré pour le chiffrer
+
+40 vies, la configuration de la vie jouée, le joueur garde sa ligne de conduite :
+
+- **L'âge à la mort** : 60 ans en médiane, 46 ans pour les 10 % les plus courtes, 70 ans pour les 10 % les plus longues (de 41 à 76).
+- **Les cartes graves sont rares** : en 40 vies, 5 cartes de faim et 7 de sanction reçue, une carte d'enfant et deux cartes de chef par vie. Tout le reste des arrêts vient aujourd'hui des chapitres (environ 9 cartes de chapitre par vie). Sans chapitres, le temps coulerait donc dix minutes et plus sans que rien ne demande au joueur de décider. C'est le premier problème que le plan doit régler.
+
+### Le rythme
+
+Les valeurs de la décision, plus haut, gardées. Avec l'âge médian à la mort :
+
+| Période | Âges | Par an | Durée, vie médiane (60 ans) | Vie courte (46 ans) | Vie longue (70 ans) |
+|---|---|---|---|---|---|
+| Enfance | 0 à 14 ans | 17 s | 4 min 15 | 4 min 15 | 4 min 15 |
+| Jeunesse | 15 à 29 ans | 30 s | 7 min 30 | 7 min 30 | 7 min 30 |
+| Chefferie | 30 ans à la mort | 30 s | 15 min | 8 min | 20 min |
+| Saisons à pied | voir plus bas | 60 s la saison | environ 3 min | environ 3 min | environ 3 min |
+| **Total, sans les arrêts** | | | **environ 30 min** | **environ 23 min** | **environ 35 min** |
+
+Ces durées valent au rythme par défaut, sans compter le temps que le joueur passe à pied : celui-là lui appartient.
+
+- **Le temps ne saute plus.** Plus de chapitres ni de « laisser passer dix ans » : chaque saison passe, au rythme de l'âge du joueur. Une saison dure 4 secondes dans l'enfance, 7,5 secondes ensuite.
+- **Le joueur règle la vitesse** : pause, ×½, ×1, ×2, ×4. En pause, il peut toujours marcher et parler ; seul le temps s'arrête. **À trancher** : faut-il aussi un « avance rapide jusqu'au prochain moment », qui ressemblerait aux sauts qu'on retire ?
+- **La vitesse n'est jamais enregistrée.** Seuls les gestes le sont ([0034](0034-comparer-les-vies-d-une-graine.md)) : une saison passée à ×4 ou en marchant donne la même vie. Le déterminisme et la frise ne changent pas.
+- **La chorégraphie des villageois suit déjà la fraction de saison écoulée** (`walkChoreo.ts`) : elle se joue telle quelle, plus vite. Sous 3 secondes par saison (×4 en jeunesse, ×2 dans l'enfance), la carte montre seulement l'état du village, comme l'observateur.
+
+### Les saisons à pied
+
+*Décision d'Henri du 2026-12-14 : on garde deux sortes de saisons, à pied et rapides. Le joueur doit pouvoir prendre son temps pour découvrir le village et parler aux gens, sans chercher à tout optimiser ; sa ligne de conduite reproduit ensuite ce qu'il a fait.*
+
+- **Une saison à pied ne presse pas.** La journée du village se joue en 60 secondes, comme aujourd'hui (les autres pêchent, passent au grenier, rentrent). Ensuite, la saison attend : elle ne se termine que quand le joueur va dormir. Il peut marcher, parler, regarder le lac et le grenier aussi longtemps qu'il veut.
+- **Aux premières fois, la saison se joue à pied**, et le geste fixe la ligne de conduite, comme aujourd'hui (0030) :
+  - les deux premières saisons à 15 ans : la première pêche à la cabane, le premier passage au grenier ;
+  - la première saison de chef : le joueur voit les autres pêcher et verser sans lui.
+- **À la demande** : à tout moment, adulte, le joueur peut vivre la saison en cours à pied (« Vivre cette saison à pied »). C'est le seul moyen de faire un geste hors des premières fois ; sinon, sa ligne de conduite s'applique.
+- **À trancher** : seulement les premières fois et la demande, ou aussi une saison à pied à chaque rendez-vous (plus bas) ?
+
+### Une option écartée : une année par saison jouée
+
+Proposée puis écartée le 2026-12-14 : faire jouer une année entière comme une seule saison à pied (un passage à la cabane et au grenier par an), le moteur gardant ses quatre saisons. Le joueur aurait fait un geste chaque année, mais au prix d'une course d'environ 30 secondes par an, d'une prévision sur l'année et d'un hiver invisible. Henri préfère que le joueur prenne son temps quand il marche, et que la ligne de conduite fasse le reste. Passer le moteur à une saison par an (`seasonsPerYear` = 1) a été écarté aussi : presque tous les paramètres sont comptés par saison, il faudrait tout recalibrer.
+
+### Les rendez-vous, à la place des chapitres
+
+Pour que le temps continu ne coule pas dix minutes sans décision, sans ajouter de règle au moteur :
+
+- **Tous les 5 ans, au printemps, une carte « Tes N ans »**, à 15, 20, 25 ans, et ainsi de suite. Elle reprend ce que disent les cartes de chapitre d'aujourd'hui (le village, le lac, le grenier, ce qui a changé chez les voisins et les enfants), sans saut. Elle propose de revoir la ligne de conduite, et pour le chef, les règles. **À trancher** : tous les 5 ans (environ 8 arrêts par vie), ou tous les ans en plus léger (une ligne qui ne bloque pas) ?
+- **Les cartes graves restent** (la faim, une sanction reçue, un enfant possible, la place de chef), avec leur délai.
+- **Une carte nouvelle pour le chef : l'héritier.** Quand le premier enfant du joueur chef devient adulte, puis à chaque naissance d'un enfant qui pourrait lui succéder, le joueur peut désigner son héritier. Le moteur le permet déjà (`{ kind: 'heir' }`), l'interface ne le propose pas.
+- **La carte d'enfant** est aujourd'hui posée une fois par chapitre : elle le sera une fois par rendez-vous, pour garder la même fréquence.
+
+### L'enfance
+
+- **On apprend en regardant** : des récits tirés d'événements réels du moteur, jamais de faux choix. Le premier hiver, le premier dû que fixe le parent, le premier secours du grenier, la première sanction vue, une mort de faim, la naissance d'un frère ou d'une sœur, un voisin de son âge.
+- **Ils ne bloquent pas** : ils s'affichent en bandeau, le temps continue ; le joueur met en pause s'il veut lire. Seul le récit de la naissance et celui des 15 ans (la première pêche) arrêtent le temps.
+- **L'enfant marche dans le village** et parle aux villageois, comme aujourd'hui ; parler arrête le temps.
+- Les textes de ces récits demandent de réécrire [MOMENTS.md](../MOMENTS.md) pour l'enfance (étape 5c).
+
+### La fin
+
+- **La chronique reste en texte pour l'instant**, calculée d'un coup comme aujourd'hui, puis la frise. La jouer sur la carte (50 ans à 4 secondes par an) viendra plus tard, si le reste tient.
+- **La frise ne change pas de principe** : les gestes par âge. Les fins de saison n'y sont pas ; les réponses aux rendez-vous et aux cartes graves y sont.
+
+### Ce qui ne change pas
+
+- Le moteur, ses règles et ses paramètres ; `LIFE_PARAMS`.
+- La vie en texte (`vie/`) garde ses chapitres : c'est un prototype.
+- Le village regardé de l'observateur.
+
+### Ordre de construction
+
+- **5a. Le temps dans la session** (`walk.ts`), *faite le 2026-12-14 (plus bas)* : le rythme par âge dans `LIFE_PACING`, la fin des chapitres, les rendez-vous, les saisons à pied aux premières fois et à la demande, la carte de l'héritier. `WALK_VERSION` passe à 2 et les vies de référence sont refaites. Tests : la durée d'une vie au rythme ×1, le nombre d'arrêts par vie sur 40 graines, le déterminisme quelle que soit la vitesse.
+- **5b. L'interface** : la vitesse et la pause, la jauge de la saison, « Vivre cette saison à pied », la chorégraphie accélérée ou l'état seul.
+- **5c. L'enfance** : les récits d'apprentissage, avec la réécriture de MOMENTS.md pour l'enfance.
+- **5d. Jouer, puis décider** : Henri joue une vie entière ; on ajuste le rythme et les rendez-vous ; si la forme convient, cette fiche est acceptée, et 0020 et 0030 passent à « en partie remplacées ».
+
+### Ce que le plan ne règle pas
+
+- **Les années de chef restent celles où le joueur pèse le moins** (étape 4, plus haut) : le plan leur donne des rendez-vous et une carte de plus, pas plus de poids. C'est le premier endroit où le temps continu risque de paraître creux. L'équilibrage, ou un levier nouveau (l'ordre du secours, gardé pour plus tard), y répondra.
+- **La part de la chefferie dépend de l'âge à la mort**, que le joueur ne choisit pas : 16 ans de chef sur 46 pour une vie courte, 40 sur 70 pour une vie longue, soit d'un tiers à plus de la moitié de la vie.
+
+## Étape 5a : le temps continu dans la session (2026-12-14)
+
+Henri a pris les choix par défaut des trois points à trancher : pas d'avance rapide jusqu'au prochain moment, pas de saison à pied automatique aux rendez-vous, des rendez-vous tous les cinq ans qui arrêtent le temps.
+
+### Ce qui est fait
+
+- **Plus de chapitres** (`src/game/core/walk.ts`). Chaque saison passe, au rythme de `LIFE_PACING` : une année de 17 secondes dans l'enfance, de 30 secondes ensuite, au rythme ×1. L'interface passera la vitesse choisie (étape 5b) ; la session ne la connaît pas, et elle n'est jamais enregistrée.
+- **Les saisons à pied** : les deux premières saisons d'adulte et la première saison de chef, puis à la demande (« Vivre cette saison à pied », un geste enregistré). La journée du village dure 60 secondes, puis la saison attend que le joueur aille dormir. Pêcher et porter au grenier ne se font qu'à pied ; le reste du temps, la ligne de conduite s'applique. Le bilan d'une saison ne s'affiche que pour une saison vécue à pied.
+- **Les rendez-vous**, à 15 ans puis tous les cinq ans, au printemps : ce qui s'est passé depuis le précédent, l'état du village, les voisins et les enfants. On peut y revoir sa ligne de conduite, et le chef ses règles. La carte d'enfant, posée une fois par chapitre, l'est une fois par rendez-vous.
+- **La carte de l'héritier** : quand un enfant du joueur chef devient adulte, s'il a au moins deux enfants, il peut désigner celui qui lui succédera.
+- **`WALK_VERSION` passe à 2** et les vies de référence sont refaites ; le joueur scripté vit aussi des saisons à pied et désigne un héritier.
+
+### Mesures
+
+40 vies, la configuration de la vie jouée, le joueur garde sa ligne de conduite et veut des enfants ; une saison à pied compte pour sa seule journée (60 secondes), sans le temps que le joueur y passerait en plus :
+
+- **Durée au rythme ×1** : 29,9 minutes en médiane, 23,5 pour les 10 % les plus courtes, 35,1 pour les 10 % les plus longues (de 20 à 37,4).
+- **Arrêts par vie** : 9,4 rendez-vous, une carte d'enfant, les deux cartes du chef, 0,8 carte d'héritier, 0,2 sanction reçue, 0,1 faim ; 3 saisons à pied.
+- **Adulte, au plus 4,75 ans sans arrêt** (rendez-vous, carte ou saison à pied). Un test le vérifie, ainsi que la durée médiane.
+
+### Écarts au plan
+
+- **« Vivre cette saison à pied » est aussi offert à l'enfant**, qui ne fait pas de geste mais peut prendre le temps de regarder et de parler : c'est l'esprit de la décision d'Henri sur les saisons à pied.
+- **La prévision de la saison n'est calculée qu'à sa première lecture.** Elle rejoue toute la partie, ce qui coûte quand chaque saison passe ; une saison sans interface ne la lit pas. Les tests du jeu passent de 50 à 3 secondes. Elle ne touche jamais au moteur.
+- **La pause et la vitesse n'existent pas encore** : elles viennent avec l'étape 5b. D'ici là, parler à un villageois arrête le temps, et le texte de la naissance le dit.
 

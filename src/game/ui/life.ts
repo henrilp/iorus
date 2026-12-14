@@ -126,7 +126,8 @@ export class LifeUI {
   /** Une saison vient de se terminer : bilan, cartes. */
   seasonEnded(): void {
     const sum = this.session.summary;
-    if (sum && this.session.phase === 'chapter') this.showToast(sum.lines.map(line));
+    // Le bilan d'une saison vécue à pied ; les saisons rapides passent sans bilan, le rendez-vous les résume.
+    if (sum && this.session.phase === 'alive' && this.session.lastWalked) this.showToast(sum.lines.map(line));
     this.refresh();
   }
 
@@ -161,6 +162,14 @@ export class LifeUI {
       this.button('life.bar.rules', () => this.open('rules')),
       this.button('life.bar.help', () => this.open('help')),
     );
+    if (s.canWalk()) {
+      buttons.prepend(
+        this.button('life.walk.button', () => {
+          s.walkThisSeason();
+          this.refresh();
+        }),
+      );
+    }
     this.bar.replaceChildren(info, progress, buttons);
   }
 
@@ -179,7 +188,7 @@ export class LifeUI {
   /** Vrai s'il reste au joueur, cette saison, à pêcher ou à passer au grenier. */
   private hasTodo(): boolean {
     const s = this.session;
-    if (!s.playerAdult || s.playerIsChief || s.given !== null) return false;
+    if (!s.walking || !s.playerAdult || s.playerIsChief || s.given !== null) return false;
     return s.casts === null || s.surplusFish > 0;
   }
 
@@ -188,22 +197,25 @@ export class LifeUI {
     const { place, near, afloat } = this.context;
     const orClick = near !== null ? tr('life.prompt.orClick') : '';
     let text = '';
-    if (this.busy() || s.phase !== 'chapter') text = '';
+    if (this.busy() || s.phase !== 'alive') text = '';
     else if (place === 'granary' && s.canGive()) text = tr('life.prompt.granary') + orClick;
     else if (place === 'cabin' && s.canFish()) text = tr('life.prompt.cabin') + orClick;
     else if (near !== null) text = tr('life.prompt.talk', { name: villagerName(near) });
     else if (place === 'granary') {
       if (s.playerIsChief) text = tr('life.prompt.granaryChief');
       else if (!s.playerAdult) text = tr('life.prompt.granaryYoung');
+      else if (!s.walking) text = tr('life.prompt.fast');
       else if (s.given !== null) text = tr('life.prompt.granaryDone');
       else text = tr('life.prompt.granaryEmpty');
     } else if (place === 'cabin') {
       if (s.playerIsChief) text = tr('life.prompt.cabinChief');
       else if (!s.playerAdult) text = tr('life.prompt.cabinYoung');
+      else if (!s.walking) text = tr('life.prompt.fast');
       else text = tr('life.prompt.cabinDone');
     } else if (place === 'home') text = tr('life.prompt.home');
     else if (afloat) text = tr(s.winter ? 'life.prompt.ice' : 'life.prompt.water');
-    else text = this.hasTodo() ? tr('life.prompt.todo') : '';
+    else if (this.hasTodo()) text = tr('life.prompt.todo');
+    else if (s.dayOver) text = tr('life.prompt.dayOver');
     this.prompt.textContent = text;
     this.prompt.hidden = text === '';
   }
@@ -221,8 +233,6 @@ export class LifeUI {
     this.talking = null;
     this.panelBox.hidden = true;
     this.panelBox.replaceChildren();
-    // Entre deux chapitres, le temps repart une fois la ligne de conduite revue.
-    if (this.session.phase === 'between' && this.session.cards.length === 0) this.session.fastForward();
     this.renderBar();
     this.renderPrompt();
     this.renderCard();
@@ -517,8 +527,18 @@ export class LifeUI {
       el(
         'ul',
         {},
-        el('li', {}, tr('life.help.season', { s: Math.round(P.seasonMs / 1000) })),
-        el('li', {}, tr('life.help.chapters', { ages: P.chapterAges.join(', '), years: P.chapterYears })),
+        el('li', {}, tr('life.help.season', { s: Math.round(P.walkDayMs / 1000) })),
+        el(
+          'li',
+          {},
+          tr('life.help.pace', {
+            child: Math.round(P.childYearMs / 1000),
+            adult: Math.round(P.yearMs / 1000),
+            walks: P.firstAdultWalks,
+            rdv: P.rendezvousYears,
+            age: this.session.p.adultAge,
+          }),
+        ),
         el('li', {}, tr('life.help.casts', { max: P.maxCasts })),
         el('li', {}, tr('life.help.fish')),
         el('li', {}, tr('life.help.cooldown', { n: P.cooldown })),
@@ -591,6 +611,7 @@ export class LifeUI {
     s.resolve(c);
     this.cardShown = null;
     if (c.id === 'conduct') this.open('conduct');
+    else if (c.id === 'rules') this.open('rules');
     this.refresh();
   }
 
