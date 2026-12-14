@@ -75,6 +75,9 @@ export class LifeUI {
   private pending = 0;
   private cardShown: Card | null = null;
   private toastTimer = 0;
+  /** Les récits de l'enfance déjà pris dans la file, et ceux qui attendent leur tour (fiche 0032, étape 5c). */
+  private storiesTaken = 0;
+  private readonly storyQueue: string[][] = [];
   private firstGranaryShown = false;
   /** La vitesse du temps choisie (fiche 0032, étape 5) ; jamais enregistrée, elle ne change rien à la partie. */
   private pace_ = 1;
@@ -87,7 +90,9 @@ export class LifeUI {
     this.hooks = hooks;
     this.book = book;
     root.replaceChildren(this.bar, this.prompt, this.panelBox, this.toast, this.cardBox, this.timelineBox);
-    this.toast.addEventListener('click', () => (this.toast.hidden = true));
+    this.toast.addEventListener('click', () => this.hideToast());
+    // Une vie reprise à un geste a déjà vécu ses récits : on ne les remontre pas.
+    this.storiesTaken = session.stories.length;
     this.prompt.addEventListener('click', () => this.interact());
     document.addEventListener('keydown', this.onKey);
     this.refresh();
@@ -151,6 +156,9 @@ export class LifeUI {
     const sum = this.session.summary;
     // Le bilan d'une saison vécue à pied ; les saisons rapides passent sans bilan, le rendez-vous les résume.
     if (sum && this.session.phase === 'alive' && this.session.lastWalked) this.showToast(sum.lines.map(line));
+    const stories = this.session.stories;
+    for (; this.storiesTaken < stories.length; this.storiesTaken++) this.storyQueue.push(stories[this.storiesTaken]!.map(line));
+    if (this.toast.hidden) this.nextStory();
     this.refresh();
   }
 
@@ -733,7 +741,19 @@ export class LifeUI {
     this.toast.replaceChildren(el('strong', {}, title ?? ''), ...rest.map((t) => el('p', {}, t)));
     this.toast.hidden = false;
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (this.toast.hidden = true), 9000);
+    this.toastTimer = window.setTimeout(() => this.hideToast(), 9000);
+  }
+
+  /** Le bandeau se ferme (au bout de 9 secondes, ou d'un clic) : le récit suivant prend sa place. */
+  private hideToast(): void {
+    this.toast.hidden = true;
+    this.nextStory();
+  }
+
+  /** Les récits de l'enfance passent l'un après l'autre, sans arrêter le temps. */
+  private nextStory(): void {
+    const story = this.storyQueue.shift();
+    if (story) this.showToast(story);
   }
 
   // --- Clavier ---

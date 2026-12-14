@@ -350,7 +350,7 @@ Pour que le temps continu ne coule pas dix minutes sans décision, sans ajouter 
 
 - **5a. Le temps dans la session** (`walk.ts`), *faite le 2026-12-14 (plus bas)* : le rythme par âge dans `LIFE_PACING`, la fin des chapitres, les rendez-vous, les saisons à pied aux premières fois et à la demande, la carte de l'héritier. `WALK_VERSION` passe à 2 et les vies de référence sont refaites. Tests : la durée d'une vie au rythme ×1, le nombre d'arrêts par vie sur 40 graines, le déterminisme quelle que soit la vitesse.
 - **5b. L'interface**, *faite le 2026-12-14 (plus bas)* : la vitesse et la pause, la jauge de la saison, « Vivre cette saison à pied », la chorégraphie accélérée ou l'état seul.
-- **5c. L'enfance** : les récits d'apprentissage, avec la réécriture de MOMENTS.md pour l'enfance.
+- **5c. L'enfance**, *faite le 2026-12-14 (plus bas)* : les récits d'apprentissage, avec la réécriture de MOMENTS.md pour l'enfance.
 - **5d. Jouer, puis décider** : Henri joue une vie entière ; on ajuste le rythme et les rendez-vous ; si la forme convient, cette fiche est acceptée, et 0020 et 0030 passent à « en partie remplacées ».
 
 ### Ce que le plan ne règle pas
@@ -390,5 +390,15 @@ Henri a pris les choix par défaut des trois points à trancher : pas d'avance r
 - **La vitesse reste hors de la partie** : l'interface multiplie le temps qu'elle donne à la session, qui ne la connaît pas ; elle n'est jamais enregistrée. Une saison passée en un pas ou en cent donne la même vie (test des vies de référence).
 - **Quand une saison dure moins de 3 secondes à l'écran** (`choreographyMinMs` : ×2 dans l'enfance, ×4 ensuite), la journée des villageois n'est plus jouée : ils restent chez eux, le lac et le grenier montrent leur état, et l'aube et la nuit ne clignotent plus. Un test vérifie ce seuil.
 - **Vérifié dans le navigateur** : en pause, la saison ne bouge pas pendant que le joueur marche ; à ×4, cinq saisons d'enfance passent en cinq secondes, villageois immobiles.
-- **Reste pour l'étape 5c** : les récits de l'enfance. Puis Henri joue une vie entière (5d).
+- **Reste pour l'étape 5c** : les récits de l'enfance. Puis Henri joue une vie entière (5d). *5c faite (plus bas).*
+
+## Étape 5c : les récits de l'enfance (2026-12-14)
+
+- **Huit récits, chacun une fois par vie**, la première fois que l'événement arrive dans la partie, tant que le joueur est enfant : le premier hiver, le dû (à 2 ans), quelqu'un de son âge (à 4 ans), une naissance chez son parent, un secours du grenier, une sanction vue, une mauvaise année, une mort de faim. Tous sont tirés de l'état du moteur ; le détail est dans [MOMENTS.md](../MOMENTS.md), section « Le jeu à pied en temps continu ».
+- **Ils ne demandent rien et n'arrêtent pas le temps** : un bandeau, en bas à gauche, les montre l'un après l'autre, neuf secondes chacun (un clic passe au suivant). Une vie reprise à un geste ne remontre pas ceux déjà vus.
+- **Ils ne sont pas enregistrés** : ce ne sont pas des gestes. Une vie refaite par ses gestes raconte exactement les mêmes (testé).
+- **Sur 40 enfances**, 4,75 récits en moyenne : l'hiver et le dû dans toutes, quelqu'un de son âge dans 37, une sanction dans 28, un secours dans 15, une mauvaise année dans 16, une naissance dans 14, aucune mort de faim.
+- **Le bandeau des bilans et des récits passe en bas à gauche** : en haut à droite, il cachait les boutons du bandeau, qui tient maintenant sur deux lignes.
+
+Il reste l'étape 5d : Henri joue une vie entière ; on ajuste le rythme, les rendez-vous et les récits ; si la forme convient, cette fiche est acceptée.
 

@@ -2,9 +2,9 @@
 
 Brouillon de travail pour la proposition [0020](decisions/0020-une-vie-puis-l-histoire.md) : la liste des moments où le jeu sollicite le joueur pendant sa vie, et ce que chacun fait dans le moteur. Ce document disparaîtra dans la spec si la proposition est acceptée.
 
-La proposition [0032](decisions/0032-une-vie-enfant-du-chef.md) remplacerait les chapitres par une vie en temps continu, née enfant du chef ; si elle est acceptée, ce brouillon sera réécrit.
+La proposition [0032](decisions/0032-une-vie-enfant-du-chef.md) remplace les chapitres par une vie en temps continu, née enfant du chef. Le jeu à pied (`jeu/`) l'a adoptée : la section « Le jeu à pied en temps continu », à la fin, dit ce qui y change. Le reste de ce brouillon décrit encore les chapitres ; il sera réécrit si la proposition est acceptée.
 
-Un prototype en texte les met à l'épreuve : la page `vie/` (code dans `src/vie/`), sans graphismes ni déplacement. Tous les moments ci-dessous y sont.
+Un prototype en texte met les moments des chapitres à l'épreuve : la page `vie/` (code dans `src/vie/`), sans graphismes ni déplacement. Tous les moments des chapitres, ci-dessous, y sont.
 
 ## Règles d'écriture
 
@@ -129,3 +129,29 @@ A, B, C et D ne touchent que le villageois du joueur : les faits stylisés, qui 
 - **Une vie peut être vide** si les moments liés à l'état du village se déclenchent peu (village calme, grand lac). À mesurer sur un prototype en texte avant de dessiner quoi que ce soit.
 - **Les chapitres de chef sont pauvres.** Le chef ne pêche ni ne verse : ses saisons se résument au bilan, et ses seules décisions sont le dû, les sanctions autorisées et une sanction de temps en temps. Dix ans de mandat peuvent couvrir un chapitre entier. À éprouver, sans inventer de mécanique pour le remplir ([0031](decisions/0031-village-de-pecheurs.md), Conséquences).
 - **« Pas maintenant » revient souvent.** Sans condition de réserve, le moment 14 revient tous les cinq ans du prototype, de 18 à 45 ans, et interrompt le passage rapide entre deux chapitres.
+
+## Le jeu à pied en temps continu (fiche 0032, étape 5)
+
+Dans le jeu à pied, le temps ne saute plus. Les moments des chapitres deviennent :
+
+- **Les rendez-vous**, à 15 ans puis tous les cinq ans, à la place de l'ouverture des chapitres (moments 4, 5 et 6) : ce qui s'est passé depuis le précédent, l'état du village, ce que les voisins et les enfants portent au grenier. On peut y revoir sa ligne de conduite, et le chef ses règles.
+- **Les saisons à pied**, à la place des chapitres adultes : les deux premières saisons d'adulte, la première saison de chef, et toute saison que le joueur choisit de vivre à pied. Les moments « pendant un chapitre » y ont lieu.
+- **Les cartes graves** ne changent pas. La carte d'enfant revient une fois par rendez-vous au lieu d'une fois par chapitre. Une carte nouvelle laisse le joueur chef désigner son héritier.
+
+### L'enfance : des récits
+
+De la naissance à 15 ans, l'enfant ne décide rien : il apprend les règles du village en les voyant. Chaque récit vient une seule fois, la première fois que l'événement arrive dans la partie, et ne demande rien. Il s'affiche en bandeau, sans arrêter le temps ; le joueur met en pause s'il veut lire. Tous sont tirés de l'état du moteur :
+
+| Récit | Quand | Ce qu'il dit |
+|---|---|---|
+| L'hiver | le premier hiver | le lac gèle, la pêche donne moins (`winterSeverity`) ; ceux qui ne pêchent pas assez mangent sur leur réserve, puis sur le grenier |
+| Le dû | à 2 ans | qui est chef (le parent, le plus souvent) et le dû qu'il a fixé, ou qu'il n'y en a pas |
+| Quelqu'un de son âge | à 4 ans | l'enfant du village le plus proche de son âge, à deux ans près |
+| Une naissance | la première chez son parent | une bouche de plus dans la maison |
+| Le secours | la première fois que le grenier secourt quelqu'un | ce que mange son foyer, et ce que le grenier lui a donné |
+| Une sanction | la première vue, au grenier ou au lac | qui a fait payer qui, pour quelle faute, et ce que cela a coûté aux deux |
+| Une mauvaise année | la première | pendant combien de saisons, et de combien la pêche baisse |
+| Une mort de faim | la première | qui, à quel âge, après combien de saisons de faim |
+
+Sur 40 enfances, 4,75 récits en moyenne : toutes voient l'hiver et apprennent le dû, 37 rencontrent quelqu'un de leur âge, une sur trois ou plus voit un secours, une sanction, une naissance ou une mauvaise année ; aucune n'a vu de mort de faim.
+

@@ -331,6 +331,12 @@ export class WalkSession {
   /** Les enfants adultes pour qui la carte de l'héritier a déjà été posée. */
   private readonly heirOffered = new Set<number>();
   private readonly knownChildren = new Set<number>();
+  /**
+   * Les récits de l'enfance (fiche 0032, étape 5c), dans l'ordre : chacun une seule fois, tiré d'un événement réel du
+   * moteur. Ils ne demandent rien et n'arrêtent pas le temps : l'interface les montre en bandeau, à la suite.
+   */
+  readonly stories: Line[][] = [];
+  private readonly told = new Set<string>();
   /** Ce qui s'est passé depuis le dernier rendez-vous, pour le suivant. */
   private news: Line[] = [];
   /** Dernière part du surplus portée au grenier par chacun, aux saisons où il avait un surplus. */
@@ -952,10 +958,65 @@ export class WalkSession {
       return;
     }
     if (sim.state.chief?.id === this.playerId) this.chiefSeasons++;
+    if (!isAdult(v, this.p)) this.childhood(v, before);
     lines.push(...this.villageNews(before));
     this.summary = this.summarize(v, need, lines);
     this.news.push(...lines);
     this.graveMoments(v);
+  }
+
+  /** Raconte une fois ce que l'enfant voit pour la première fois. */
+  private tell(id: string, story: Line, age: number): void {
+    if (this.told.has(id)) return;
+    this.told.add(id);
+    this.stories.push([{ key: 'life.story.age', vars: { age } }, story]);
+  }
+
+  /**
+   * L'enfance apprend en regardant : les règles du village par des scènes vues, chacune la première fois qu'elle arrive
+   * dans la partie. Jamais de choix : ce sont des récits (règle des moments).
+   */
+  private childhood(v: Villager, before: Map<number, { age: number; life: number }>): void {
+    const s = this.sim.state;
+    const p = this.p;
+    const spy = p.seasonsPerYear;
+    const age = Math.floor(v.ageSeasons / spy);
+    const m = s.history.at(-1);
+    if (m?.winter) this.tell('winter', { key: 'life.story.winter', vars: { less: pct(p.winterSeverity) } }, age);
+    if (m?.leanYear) this.tell('lean', { key: 'life.story.lean', vars: { less: pct(p.leanYearSeverity), n: p.leanYearSeasons } }, age);
+    // Le dû, une fois l'enfant assez grand pour le comprendre.
+    if (age >= 2 && s.chief) {
+      const chief = s.chief.id;
+      const vars = { name: villagerName(chief), due: pct(s.due) };
+      const parent = chief === this.parentId;
+      this.tell('due', { key: s.due > 0 ? (parent ? 'life.story.dueParent' : 'life.story.due') : parent ? 'life.story.noDueParent' : 'life.story.noDue', vars }, age);
+    }
+    // Quelqu'un de son âge, avec qui grandir.
+    if (age >= 4 && !this.told.has('peer')) {
+      const peers = s.villagers
+        .filter((o) => o.id !== this.playerId && !isAdult(o, p) && Math.abs(o.ageSeasons - v.ageSeasons) <= 2 * spy)
+        .sort((a, b) => Math.abs(a.ageSeasons - v.ageSeasons) - Math.abs(b.ageSeasons - v.ageSeasons) || a.id - b.id);
+      const peer = peers[0];
+      if (peer) this.tell('peer', { key: 'life.story.peer', vars: { name: villagerName(peer.id), age: Math.floor(peer.ageSeasons / spy) } }, age);
+    }
+    for (const o of s.villagers) {
+      if (o.id === this.playerId) continue;
+      if (!before.has(o.id) && o.parentId !== null && o.parentId === this.parentId)
+        this.tell('sibling', { key: 'life.story.sibling', vars: { name: villagerName(o.id), parent: villagerName(o.parentId) } }, age);
+      if (o.last.relief > 0) this.tell('relief', { key: 'life.story.relief', vars: { name: villagerName(o.id), relief: r1(o.last.relief), need: this.sim.need(o) } }, age);
+      const punisher = o.last.punishedBy[0];
+      if (punisher !== undefined) {
+        const lake = o.last.sanctionsReceived === 0;
+        this.tell('sanction', {
+          key: lake ? 'life.story.sanctionLake' : 'life.story.sanctionGranary',
+          vars: { name: villagerName(o.id), by: villagerName(punisher), fine: p.sanctionFine, cost: p.sanctionCost, due: pct(s.due) },
+        }, age);
+      }
+    }
+    for (const [id, b] of before) {
+      if (id === this.playerId || s.villagers.some((o) => o.id === id)) continue;
+      if ((b.age + 1) / spy < b.life) this.tell('starved', { key: 'life.story.starved', vars: { name: villagerName(id), age: Math.floor((b.age + 1) / spy), n: p.starvationSeasons } }, age);
+    }
   }
 
   private summarize(v: Villager, need: number, news: Line[]): SeasonSummary {

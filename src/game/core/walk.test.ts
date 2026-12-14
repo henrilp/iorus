@@ -476,3 +476,40 @@ describe('la vitesse du temps (fiche 0032, étape 5b)', () => {
   });
 });
 
+
+describe('les récits de l’enfance (fiche 0032, étape 5c)', () => {
+  const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
+  /** Une enfance, jusqu'au rendez-vous des 15 ans ; on relève l'âge de chaque récit au moment où il arrive. */
+  function childhood(seed: number): { session: WalkSession; told: { key: string; age: number }[] } {
+    const s = new WalkSession({ ...LIFE, seed });
+    const told: { key: string; age: number }[] = [];
+    let seen = 0;
+    for (let guard = 0; guard < 500 && s.phase === 'alive' && s.cards[0]?.id !== 'rendezvous'; guard++) {
+      if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.at(-1)!);
+      else s.tick(s.seasonMs);
+      for (; seen < s.stories.length; seen++) told.push({ key: s.stories[seen]![1]!.key, age: s.ageYears });
+    }
+    return { session: s, told };
+  }
+  const lives = Array.from({ length: 40 }, (_, i) => childhood(i + 1));
+
+  it('chaque récit ne vient qu’une fois, et seulement dans l’enfance', () => {
+    for (const { session, told } of lives) {
+      const keys = told.map((t) => t.key.replace(/Parent$/, '').replace(/^life\.story\.no/, 'life.story.'));
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(told.every((t) => t.age < session.p.adultAge)).toBe(true);
+    }
+  });
+
+  it('presque toutes les enfances voient l’hiver, apprennent le dû et rencontrent quelqu’un de leur âge', () => {
+    const has = (key: string) => lives.filter((l) => l.told.some((t) => t.key.startsWith(key))).length;
+    expect(has('life.story.winter')).toBe(40);
+    expect(has('life.story.due') + has('life.story.noDue')).toBe(40);
+    expect(has('life.story.peer')).toBeGreaterThanOrEqual(36);
+  });
+
+  it('les récits sont tirés de la partie : une vie refaite par ses gestes raconte les mêmes', () => {
+    const { session } = lives[0]!;
+    expect(WalkSession.fromTrace(session.trace()).stories).toEqual(session.stories);
+  });
+});

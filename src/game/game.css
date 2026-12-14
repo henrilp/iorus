@@ -601,8 +601,8 @@ button.back {
 
 .life-toast {
   position: absolute;
-  top: 3.6rem;
-  right: 0.6rem;
+  bottom: 3.6rem;
+  left: 0.6rem;
   width: min(24rem, calc(100% - 1.2rem));
   background: rgb(43 38 32 / 0.9);
   color: #fffaf0;
