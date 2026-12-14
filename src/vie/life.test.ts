@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { LIFE_PARAMS, LIFE_SIZE } from '../sim';
 import { LifeSession, PACING, dueChoices, type LifeSettings } from './life';
 import { villagerName } from './names';
 
@@ -126,5 +127,24 @@ describe('une vie en texte', () => {
     const endings = new Set([100, 101, 102, 103, 104].map((i) => villagerName(i).slice(-2)));
     expect(endings.size).toBeGreaterThan(1);
     expect(villagerName(5)).toBe(villagerName(5));
+  });
+});
+
+describe('une vie en texte née enfant du chef (fiche 0032)', () => {
+  const life: LifeSettings = { ...settings, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
+
+  test('la vie s’ouvre à la naissance, l’enfance passe d’un trait, puis le joueur devient chef', () => {
+    const start = new LifeSession(life);
+    expect(start.phase).toBe('between');
+    expect(start.chapter).toBe(-1);
+    expect(start.moments[0]?.title).toBe('Ta naissance');
+    expect(start.sim.state.chief?.id).toBe(start.parentId);
+
+    const { session, chapters, moments } = playLife(life, 0);
+    expect(session.phase).toBe('over');
+    expect(chapters[0]).toBe(PACING.chapterAges[0]);
+    expect(moments[0]).toBe('arrival');
+    expect(moments).toContain('decade');
+    expect(moments).toContain('chief-player');
   });
 });

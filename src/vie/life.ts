@@ -12,7 +12,10 @@ import { Simulation, isAdult, mean, type ChiefPath, type Composition, type Playe
 import { villagerName } from './names';
 
 export const PACING = {
-  /** Âges de début des chapitres. Le premier dure jusqu'à la fin de la première année adulte. */
+  /**
+   * Âges de début des chapitres. Le premier dure jusqu'à la fin de la première année adulte. Un joueur né plus jeune
+   * que le premier chapitre voit son enfance passer d'un trait jusque-là (fiche 0032).
+   */
   chapterAges: [15, 25, 35, 45, 55],
   /** Durée d'un chapitre adulte, en années. */
   chapterYears: 1,
@@ -186,7 +189,18 @@ export class LifeSession {
     this.sim = new Simulation({ ...settings, life: { conduct } });
     this.playerId = this.sim.state.controlledId!;
     this.parentId = this.player?.parentId ?? null;
+    // Né enfant (fiche 0032) : l'enfance passe d'un trait jusqu'au premier chapitre.
+    if (this.bornChild) {
+      this.chapter = -1;
+      this.phase = 'between';
+      this.snapshot = this.snapshotNow();
+    }
     this.queueArrival();
+  }
+
+  /** Vrai si le joueur commence sa vie plus jeune que le premier chapitre : son enfance passe d'un trait. */
+  get bornChild(): boolean {
+    return this.p.playerStartAge < PACING.chapterAges[0]!;
   }
 
   // --- Lecture ---
@@ -460,7 +474,7 @@ export class LifeSession {
     const how = e.path === 'heir' ? chiefPathText(e.path, 1) : `par tirage au sort ${chiefPathText(e.path, this.p.chiefCandidates)}`;
     const text =
       `${name} devient chef, ${how}${this.chiefTermText('il')}. ` +
-      `Pendant son mandat, ${who ? villagerName(who.id) : 'le chef'} ne pêche pas : le grenier nourrit son foyer. Désormais, ${rules}.`;
+      `Le chef ne pêche pas : le grenier nourrit son foyer. Désormais, ${rules}.`;
     if (this.phase === 'chapter') this.push({ id: 'chief', title: 'Un nouveau chef', lines: [text], choices: [] });
     else this.event(`Quand tu avais ${age} ans, ${text}`);
   }
@@ -619,21 +633,25 @@ export class LifeSession {
     const now = this.snapshotNow();
     if (!then) return;
 
+    // Après l'enfance (fiche 0032), on ne compare pas avec ce que le joueur était trop jeune pour voir.
+    const childhood = index === 0;
     const lines = [...this.decade];
-    lines.push(`Ta réserve est passée de ${fmt(then.wealth)} à ${fmt(now.wealth)}.`);
+    if (!childhood || now.wealth !== then.wealth) lines.push(`Ta réserve est passée de ${fmt(then.wealth)} à ${fmt(now.wealth)}.`);
     lines.push(`Le village compte ${now.population} habitants ; il en avait ${then.population}.`);
     lines.push(`Le lac est à ${pct(now.lake)} ; il était à ${pct(then.lake)}.`);
     lines.push(`Le grenier garde ${fmt(Math.round(now.granary))} poissons ; il en gardait ${fmt(Math.round(then.granary))}.`);
     if (now.due !== then.due) lines.push(`Le dû est passé de ${pct(then.due)} à ${pct(now.due)} du surplus.`);
     this.decade = [];
-    this.push({ id: 'decade', title: `${age} ans : dix ans ont passé`, lines, choices: [] });
+    this.push({ id: 'decade', title: childhood ? `${age} ans : ton enfance a passé` : `${age} ans : dix ans ont passé`, lines, choices: [] });
 
     const around: string[] = [];
     for (const n of this.neighbors(Math.max(this.p.observedNeighbors, 4)).filter((v) => isAdult(v, this.p))) {
       const share = now.shares.get(n.id);
       if (share === undefined) continue;
-      const before = then.shares.get(n.id);
-      if (before !== undefined) {
+      const before = childhood ? undefined : then.shares.get(n.id);
+      if (childhood) {
+        around.push(`${this.relation(n)} : « Je porte au grenier ${pct(share)} de mon surplus. »`);
+      } else if (before !== undefined) {
         around.push(
           `${this.relation(n)} : « Je porte au grenier ${pct(share)} de mon surplus. J’en portais ${pct(before)} quand tu avais ${then.ageYears} ans. »`,
         );
@@ -643,14 +661,16 @@ export class LifeSession {
         around.push(`${villagerName(n.id)}${origin} vit maintenant près de chez toi : « Je porte au grenier ${pct(share)} de mon surplus. »`);
       }
     }
-    if (now.meanShare !== null && then.meanShare !== null) {
+    if (childhood && now.meanShare !== null) {
+      around.push(`Au village, on porte en moyenne ${pct(now.meanShare)} de son surplus au grenier.`);
+    } else if (now.meanShare !== null && then.meanShare !== null) {
       around.push(
         `Au village, on porte en moyenne ${pct(now.meanShare)} de son surplus au grenier ; c’était ${pct(then.meanShare)} quand tu avais ${then.ageYears} ans.`,
       );
     } else if (now.meanShare === null) {
       around.push('Au village, presque personne n’a eu de surplus à porter au grenier cette année.');
     }
-    this.push({ id: 'around', title: 'Ce qui a changé autour de toi', lines: around, choices: [] });
+    this.push({ id: 'around', title: childhood ? 'Autour de toi' : 'Ce qui a changé autour de toi', lines: around, choices: [] });
 
     if (index >= 3) {
       const grown = this.children().filter((c) => isAdult(c, this.p)).slice(0, 3);
@@ -706,17 +726,23 @@ export class LifeSession {
       p.playerStartAge < p.adultAge
         ? `À ${p.adultAge} ans, tu pêcheras toi-même. D’ici là, ${name} te nourrit.`
         : 'Dès cette saison, tu pêches toi-même. Ta réserve est vide.';
-    const chief = p.chiefEnabled ? ' Le chef, pendant son mandat, ne pêche pas : le grenier le nourrit, avant les autres.' : '';
-    this.push({
-      id: 'arrival',
-      title: `${p.playerStartAge} ans`,
-      lines: [
-        `Tu as ${p.playerStartAge} ans. Tu vis chez ${name}, ton parent, dans un village de ${this.sim.state.villagers.length} habitants, au bord d’un lac.`,
-        `Chaque saison, les adultes pêchent depuis leur cabane, nourrissent leur foyer, et portent au grenier commun une part de ce qui leur reste. Le grenier garde ce qu’on y porte ; il nourrit ceux à qui il manque de quoi manger, et ne rend rien d’autre.${chief} Aujourd’hui, ${dueText(this.sim.state.due)}.`,
-        own,
-      ],
-      choices: [],
-    });
+    const chief = p.chiefEnabled ? ' Le chef ne pêche pas : le grenier le nourrit, avant les autres.' : '';
+    const n = this.sim.state.villagers.length;
+    const born = this.bornChild;
+    const lines = [
+      born
+        ? `Tu nais chez ${name}, ton parent, dans un village de ${n} habitants, au bord d’un lac.`
+        : `Tu as ${p.playerStartAge} ans. Tu vis chez ${name}, ton parent, dans un village de ${n} habitants, au bord d’un lac.`,
+    ];
+    // Le parent du joueur n'est chef dès la naissance que si la place passe aux enfants (fiche 0032).
+    if (parent && this.sim.state.chief?.id === parent.id && p.hereditaryChief)
+      lines.push(`${name} est le chef du village. Selon la coutume, la place passe à ses enfants : elle te reviendra quand tu auras ${p.chiefHandoverAge} ans, ou plus tôt si ${name} meurt avant.`);
+    lines.push(
+      `Chaque saison, les adultes pêchent depuis leur cabane, nourrissent leur foyer, et portent au grenier commun une part de ce qui leur reste. Le grenier garde ce qu’on y porte ; il nourrit ceux à qui il manque de quoi manger, et ne rend rien d’autre.${chief} Aujourd’hui, ${dueText(this.sim.state.due)}.`,
+      own,
+    );
+    if (born) lines.push(`Ton enfance va passer d’un trait. Le premier chapitre commence à tes ${PACING.chapterAges[0]} ans.`);
+    this.push({ id: 'arrival', title: born ? 'Ta naissance' : `${p.playerStartAge} ans`, lines, choices: [] });
   }
 
   /** La première pêche et le premier dépôt, juste avant la première saison adulte. */
@@ -775,12 +801,12 @@ export class LifeSession {
       const st = this.sim.state;
       this.push({
         id: 'chief-player',
-        title: 'Le village te choisit comme chef',
+        title: chief.path === 'heir' ? 'La place de ton parent' : 'Le village te choisit comme chef',
         lines: [
           chief.path === 'heir'
             ? `Tu deviens chef à la suite de ton parent, selon la coutume du village. Ta place passera à l’aîné de tes enfants, ou à celui que tu désigneras, quand il aura ${p.chiefHandoverAge} ans.`
             : `Le sort te désigne ${chiefPathText(chief.path, p.chiefCandidates)}. Tu deviens chef${this.chiefTermText('tu')}.`,
-          `Pendant ton mandat, tu ne pêches pas et tu ne portes rien au grenier : le grenier nourrit ton foyer, avant de secourir les autres. S’il est vide, tu manges sur ta réserve. Il garde aujourd’hui ${fmt(Math.round(st.granary))} poissons.`,
+          `Tant que tu es chef, tu ne pêches pas et tu ne portes rien au grenier : le grenier nourrit ton foyer, avant de secourir les autres. S’il est vide, tu manges sur ta réserve. Il garde aujourd’hui ${fmt(Math.round(st.granary))} poissons.`,
           `Tu fixes le dû : la part de son surplus que chacun est censé porter au grenier, de 0 à ${pct(p.dueRateMax)}. Le dû n’oblige à rien : il sert de repère aux sanctions du grenier. Aujourd’hui, ${dueText(st.due)}.`,
         ],
         choices: dueChoices(p.dueRateMax).map((due) => ({
@@ -793,7 +819,7 @@ export class LifeSession {
         title: 'Les sanctions',
         lines: [
           `Tu décides aussi quelles sanctions sont autorisées. Une sanction coûte ${fmt(p.sanctionCost)} à qui la donne et fait perdre ${fmt(p.sanctionFine)} à qui la reçoit. Au grenier, elle vise qui a un surplus et en porte nettement moins que le dû ; au lac, qui se modère nettement moins que les autres. Aujourd’hui, ${rulesText(p.sanctionsEnabled, p.lakeSanctionsEnabled)}.`,
-          'Ce que tu décides restera jusqu’au chef suivant, qui décidera à son tour. Tu peux changer d’avis pendant ton mandat, depuis le panneau des règles.',
+          'Ce que tu décides restera jusqu’au chef suivant, qui décidera à son tour. Tu peux changer d’avis tant que tu es chef, depuis le panneau des règles.',
         ],
         choices: (
           [

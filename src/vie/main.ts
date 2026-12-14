@@ -1,7 +1,7 @@
 /**
  * Page du prototype « une vie », en texte. Toute la logique est dans life.ts ; ici, seulement l'affichage.
  */
-import { DEFAULT_PARAMS, GAME_PARAMS, PARAM_SPECS, type Composition, type SimParams } from '../sim';
+import { DEFAULT_PARAMS, LIFE_PARAMS, LIFE_SIZE, PARAM_SPECS, type Composition, type SimParams } from '../sim';
 import { LifeSession, PACING, RESTRAINT_STANCES, SHARE_STANCES, dueChoices, type LifeSettings, type Stance } from './life';
 
 const setupEl = document.querySelector<HTMLElement>('#setup')!;
@@ -58,9 +58,10 @@ function presetSelect(
   return select;
 }
 
-function chiefBox(): HTMLInputElement {
-  const box = el('input', { type: 'checkbox', name: 'chiefEnabled' });
-  box.checked = GAME_PARAMS.chiefEnabled ?? false;
+/** Une case cochée selon la configuration de la vie jouée (fiche 0032). */
+function lifeBox(name: 'chiefEnabled' | 'hereditaryChief'): HTMLInputElement {
+  const box = el('input', { type: 'checkbox', name });
+  box.checked = LIFE_PARAMS[name] ?? false;
   return box;
 }
 
@@ -74,14 +75,14 @@ function renderSetup(): void {
       {},
       el('legend', {}, 'Le village'),
       el('label', {}, 'Graine du hasard ', el('input', { type: 'number', name: 'seed', value: String(settings?.seed ?? 42) })),
-      el('label', {}, 'Villageois au départ ', el('input', { type: 'number', name: 'size', min: '5', max: '120', value: String(settings?.size ?? 30) })),
+      el('label', {}, 'Villageois au départ ', el('input', { type: 'number', name: 'size', min: '5', max: '120', value: String(settings?.size ?? LIFE_SIZE) })),
       el('label', {}, 'Population ', compo),
       el('label', {}, `${PARAM_SPECS.lakeCapacityPerVillager.label.fr} `, presetSelect('lakeCapacityPerVillager', DEFAULT_PARAMS.lakeCapacityPerVillager)),
       el('p', { class: 'help' }, PARAM_SPECS.lakeCapacityPerVillager.help.fr),
       el('details', { class: 'help' }, el('summary', {}, 'Ce que change la taille du lac'), el('p', {}, PARAM_SPECS.lakeCapacityPerVillager.note?.fr ?? '')),
-      el('label', {}, `${PARAM_SPECS.leanYearProbability.label.fr} `, presetSelect('leanYearProbability', GAME_PARAMS.leanYearProbability ?? 0)),
+      el('label', {}, `${PARAM_SPECS.leanYearProbability.label.fr} `, presetSelect('leanYearProbability', LIFE_PARAMS.leanYearProbability ?? 0)),
       el('p', { class: 'help' }, `${PARAM_SPECS.leanYearProbability.help.fr} Une mauvaise année dure ${DEFAULT_PARAMS.leanYearSeasons} saisons ; on y prend ${Math.round(DEFAULT_PARAMS.leanYearSeverity * 100)} % de poisson en moins. La fréquence proposée est un choix du prototype, pas une fréquence observée.`),
-      el('label', {}, `${PARAM_SPECS.arrivalProbability.label.fr} `, presetSelect('arrivalProbability', GAME_PARAMS.arrivalProbability ?? 0)),
+      el('label', {}, `${PARAM_SPECS.arrivalProbability.label.fr} `, presetSelect('arrivalProbability', LIFE_PARAMS.arrivalProbability ?? 0)),
       el('p', { class: 'help' }, `À chaque arrivée, ${DEFAULT_PARAMS.arrivalSize} personnes venues d’ailleurs s’installent. Elles sont tirées comme les villageois de départ : le moteur ne leur prête aucun trait particulier.`),
     ),
     el(
@@ -90,15 +91,17 @@ function renderSetup(): void {
       el('legend', {}, 'Règles du village'),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'sanctionsEnabled' }), ` ${PARAM_SPECS.sanctionsEnabled.label.fr}`),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'lakeSanctionsEnabled' }), ` ${PARAM_SPECS.lakeSanctionsEnabled.label.fr}`),
-      el('label', { class: 'check' }, chiefBox(), ` ${PARAM_SPECS.chiefEnabled.label.fr}`),
+      el('label', { class: 'check' }, lifeBox('chiefEnabled'), ` ${PARAM_SPECS.chiefEnabled.label.fr}`),
       el('p', { class: 'help' }, `${PARAM_SPECS.chiefEnabled.help.fr} Mandat : ${DEFAULT_PARAMS.chiefTermYears} ans.`),
+      el('label', { class: 'check' }, lifeBox('hereditaryChief'), ` ${PARAM_SPECS.hereditaryChief.label.fr}`),
+      el('p', { class: 'help' }, `${PARAM_SPECS.hereditaryChief.help.fr} Passation à ${DEFAULT_PARAMS.chiefHandoverAge} ans.`),
       el('p', { class: 'help' }, `${PARAM_SPECS.dueRate.label.fr} sans chef : ${Math.round(DEFAULT_PARAMS.dueRate * 100)} % du surplus. ${PARAM_SPECS.dueRate.help.fr}`),
     ),
     el(
       'fieldset',
       {},
       el('legend', {}, 'Ce que chacun voit'),
-      el('label', {}, `${PARAM_SPECS.observedNeighbors.label.fr} `, presetSelect('observedNeighbors', GAME_PARAMS.observedNeighbors ?? 0)),
+      el('label', {}, `${PARAM_SPECS.observedNeighbors.label.fr} `, presetSelect('observedNeighbors', LIFE_PARAMS.observedNeighbors ?? 0)),
       el('p', { class: 'help' }, PARAM_SPECS.observedNeighbors.help.fr),
     ),
     el('button', { type: 'submit', class: 'primary' }, 'Commencer une vie'),
@@ -106,12 +109,15 @@ function renderSetup(): void {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const f = new FormData(form);
+    // La vie jouée de la fiche 0032 (le joueur né enfant du chef, des enfants au départ), puis les réglages du formulaire.
     const params: Partial<SimParams> = {
+      ...LIFE_PARAMS,
       lakeCapacityPerVillager: Number(f.get('lakeCapacityPerVillager')),
       observedNeighbors: Number(f.get('observedNeighbors')),
       leanYearProbability: Number(f.get('leanYearProbability')),
       arrivalProbability: Number(f.get('arrivalProbability')),
       chiefEnabled: f.get('chiefEnabled') === 'on',
+      hereditaryChief: f.get('hereditaryChief') === 'on',
       sanctionsEnabled: f.get('sanctionsEnabled') === 'on',
       lakeSanctionsEnabled: f.get('lakeSanctionsEnabled') === 'on',
     };
@@ -183,7 +189,7 @@ function renderSide(s: LifeSession): void {
     el('dt', {}, 'Le dû'),
     el('dd', {}, `${Math.round(s.sim.state.due * 100)} % du surplus`),
   );
-  const sections: HTMLElement[] = [el('section', {}, el('h2', {}, `Chapitre ${s.chapter + 1} sur ${PACING.chapterAges.length}`), status)];
+  const sections: HTMLElement[] = [el('section', {}, el('h2', {}, s.chapter < 0 ? 'Enfance' : `Chapitre ${s.chapter + 1} sur ${PACING.chapterAges.length}`), status)];
 
   if (conduct) {
     const kids = el('div', { class: 'stances' });
@@ -203,7 +209,7 @@ function renderSide(s: LifeSession): void {
         {},
         el('h2', {}, 'Ta ligne de conduite'),
         el('p', { class: 'help' }, 'Elle s’applique chaque saison, jusqu’à ce que tu la changes. Les valeurs à droite sont ce que reçoit le moteur : un choix du prototype, pas une donnée observée.'),
-        ...(s.chief?.isPlayer && v ? [el('p', { class: 'help' }, 'Tu es chef : tu ne pêches pas et tu ne portes rien au grenier. Ta ligne de conduite reprendra à la fin de ton mandat.')] : []),
+        ...(s.chief?.isPlayer && v ? [el('p', { class: 'help' }, 'Tu es chef : tu ne pêches pas et tu ne portes rien au grenier. Ta ligne de conduite reprendra quand tu ne seras plus chef.')] : []),
         el('strong', {}, 'Au grenier, porter'),
         el('p', { class: 'help' }, 'Une part de ton surplus : ce qui reste de ta prise une fois ton foyer nourri.'),
         stanceRadios('share', SHARE_STANCES, conduct.share, 'du surplus', (value) => s.setConduct({ share: value })),
@@ -227,7 +233,7 @@ function renderSide(s: LifeSession): void {
       el(
         'p',
         { class: 'help' },
-        `Ces réglages du prototype ne touchent pas le moteur, mais ils décident quand on te demande ton avis. Chapitres à ${PACING.chapterAges.join(', ')} ans, d’un an chacun (le premier va jusqu’à la fin de ta première année adulte). ` +
+        `Ces réglages du prototype ne touchent pas le moteur, mais ils décident quand on te demande ton avis. Chapitres à ${PACING.chapterAges.join(', ')} ans, d’un an chacun (le premier va jusqu’à la fin de ta première année adulte). Si tu nais enfant, ton enfance passe d’un trait jusqu’au premier chapitre. ` +
           `Un même moment ne revient pas avant : faim et sanction ${c.hunger / 4} ans, enfant ${c.childOffer / 4} ans, voisin qui verse peu ou qui a faim ${c.cheater / 4} an. ` +
           `Un voisin est signalé après ${PACING.cheaterStreak} saisons de suite à porter au grenier nettement moins que le dû, ou à pêcher nettement plus que les autres.`,
       ),

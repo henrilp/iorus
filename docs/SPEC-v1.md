@@ -127,9 +127,9 @@ Le réglage dit « I/Us » côté joueur. Dans le jeu, aucun libellé politique.
 
 La fiche [0020](decisions/0020-une-vie-puis-l-histoire.md) propose de remplacer l'observateur par une vie jouée. Elle est à l'essai sur la page `jeu/`, à côté du village regardé : l'accueil propose « Vivre une vie » ou « Régler un village et le regarder » (décision [0030](decisions/0030-une-vie-a-pied.md)).
 
-- Le joueur commence à 15 ans chez un parent, se déplace au clavier ou au clic dans le village vu de dessus, parle aux villageois, porte sa récolte au grenier et pêche à l'étang. Le geste fixe sa décision ; le moteur calcule le résultat.
+- Le joueur naît enfant du chef d'un petit village (douze adultes, des enfants, aucun nouveau venu : la configuration de la vie jouée, proposition [0032](decisions/0032-une-vie-enfant-du-chef.md)) ; son enfance passe d'un trait, et à 15 ans il se déplace au clavier ou au clic dans le village vu de dessus, parle aux villageois, porte sa récolte au grenier et pêche à l'étang. Le geste fixe sa décision ; le moteur calcule le résultat.
 - Les maisons sont posées dans l'ordre de l'anneau du moteur : les voisins que chacun observe sont les maisons d'à côté.
-- Cinq chapitres (15, 25, 35, 45, 55 ans) ; entre deux, le temps file et seules des cartes l'arrêtent. À la mort, une chronique de ce qui reste.
+- Cinq chapitres (15, 25, 35, 45, 55 ans) ; entre deux, le temps file et seules des cartes l'arrêtent. Selon la coutume du village, la place du chef passe au joueur à 30 ans, ou plus tôt si son parent meurt : deux cartes lui font alors fixer le dû et les sanctions. À la mort, une chronique de ce qui reste.
 - Le rythme (durée d'une saison à pied, nombre de lancers, chapitres) est affiché dans l'aide du jeu.
 
 La fiche [0032](decisions/0032-une-vie-enfant-du-chef.md) propose une autre forme, pas encore construite : une vie entière en une trentaine de minutes, en temps continu, le joueur né enfant du chef dans un village d'une douzaine d'adultes, sans but annoncé.
@@ -162,7 +162,7 @@ Tous les paramètres sont visibles avec leur statut. En revanche, aucun chiffre 
 
 À côté du jeu (`jeu/`), `index.html` est un labo de mise au point du moteur, sans graphismes, publié sur GitHub Pages. Il a trois onglets : les réglages essentiels ; tous les paramètres, avec recherche, valeur par défaut, statut, justification et règles qui les utilisent ; les règles du moteur, dans l'ordre, avec leurs formules et une figure de la règle de comportement. Un bandeau signale tout paramètre modifié par rapport aux valeurs par défaut. Le futur « Comment ça marche ? » du jeu lira les mêmes registres.
 
-À côté, `vie/index.html` est un prototype en texte de la proposition [0020](decisions/0020-une-vie-puis-l-histoire.md) : on y vit une vie au village en cinq chapitres, en choisissant sa ligne de conduite et en répondant aux moments décrits dans [MOMENTS.md](MOMENTS.md). Le moteur accepte pour cela les choix du joueur ([0022](decisions/0022-le-joueur-conduit-son-villageois.md)) et, en option, un voisinage ([0023](decisions/0023-voisinage-en-option.md)) des sécheresses ([0024](decisions/0024-secheresse-en-option.md)), des nouveaux venus ([0025](decisions/0025-nouveaux-venus-en-option.md)) et un chef qui décide des sanctions ([0026](decisions/0026-le-chef.md)).
+À côté, `vie/index.html` est un prototype en texte de la proposition [0020](decisions/0020-une-vie-puis-l-histoire.md) : on y vit une vie au village en cinq chapitres, né enfant du chef comme dans le jeu, en choisissant sa ligne de conduite et en répondant aux moments décrits dans [MOMENTS.md](MOMENTS.md). Le moteur accepte pour cela les choix du joueur ([0022](decisions/0022-le-joueur-conduit-son-villageois.md)) et, en option, un voisinage ([0023](decisions/0023-voisinage-en-option.md)) des sécheresses ([0024](decisions/0024-secheresse-en-option.md)), des nouveaux venus ([0025](decisions/0025-nouveaux-venus-en-option.md)) et un chef qui décide des sanctions ([0026](decisions/0026-le-chef.md)).
 
 ## Technique
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_PARAMS, replay } from '../../sim';
+import { GAME_PARAMS, LIFE_PARAMS, LIFE_SIZE, replay } from '../../sim';
 import { PHASES } from './choreography';
 import {
   HOUSE_SIZE,
@@ -330,5 +330,40 @@ describe('une vie à pied', () => {
     }
     expect(s.phase).toBe('over');
     expect(s.cards[0]?.id).toBe('epilogue');
+  });
+});
+
+describe('une vie à pied née enfant du chef (fiche 0032)', () => {
+  const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
+
+  it('la vie s’ouvre à la naissance ; l’enfance passe d’un trait jusqu’au premier chapitre', () => {
+    const s = new WalkSession(LIFE);
+    expect(s.phase).toBe('between');
+    expect(s.chapter).toBe(-1);
+    const opening = s.cards[0]!;
+    expect(opening.title.key).toBe('life.open.birthTitle');
+    expect(opening.lines.some((l) => l.key === 'life.open.chiefParent')).toBe(true);
+    expect(s.sim.state.chief?.id).toBe(s.parentId);
+    s.resolve(opening.choices.at(-1));
+    expect(s.phase).toBe('chapter');
+    expect(s.chapter).toBe(0);
+    expect(Math.floor(s.ageYears)).toBe(LIFE_PACING.chapterAges[0]);
+    expect(s.cards[0]?.id).toBe('chapter');
+  });
+
+  it('le joueur reçoit la place de son parent : les cartes du chef arrivent, entre deux chapitres', () => {
+    const s = new WalkSession(LIFE);
+    const seen: string[] = [];
+    let guard = 0;
+    while (s.phase !== 'over' && guard++ < 400) {
+      if (s.cards.length > 0) {
+        const card = s.cards[0]!;
+        seen.push(card.id);
+        s.resolve(card.choices.find((c) => c.id === 'epilogue') ?? card.choices.at(-1));
+      } else s.tick(LIFE_PACING.seasonMs);
+    }
+    expect(s.phase).toBe('over');
+    expect(seen).toContain('chief');
+    expect(seen).toContain('chiefRules');
   });
 });

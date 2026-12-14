@@ -2,7 +2,7 @@
  * L'accueil du jeu : vivre une vie à pied (fiche 0030), ou régler un village et le regarder (fiche 0019).
  */
 import { tr } from '../../i18n';
-import { GAME_PARAMS, type Composition } from '../../sim';
+import { LIFE_PARAMS, LIFE_SIZE, type Composition } from '../../sim';
 import type { LifeSettings } from '../core/walk';
 import { el } from './dom';
 
@@ -25,7 +25,8 @@ export function defaultLife(): LifeChoice {
     seed: Math.floor(Math.random() * 1_000_000),
     village: 'mix',
     settings() {
-      return { seed: this.seed, size: 30, composition: VILLAGES[this.village], params: { ...GAME_PARAMS } };
+      // La vie jouée de la fiche 0032 : un petit village, le joueur né enfant du chef.
+      return { seed: this.seed, size: LIFE_SIZE, composition: VILLAGES[this.village], params: { ...LIFE_PARAMS } };
     },
   };
 }

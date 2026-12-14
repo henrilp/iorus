@@ -49,7 +49,10 @@ export const LIFE_PACING = {
    * en barque, vers le grenier (fiche 0031). À remesurer en jouant.
    */
   seasonMs: 60_000,
-  /** Âges de début des chapitres. Le premier dure jusqu'à la fin de la première année adulte. */
+  /**
+   * Âges de début des chapitres. Le premier dure jusqu'à la fin de la première année adulte. Un joueur né plus jeune
+   * que le premier chapitre voit son enfance passer d'un trait jusque-là (fiche 0032).
+   */
   chapterAges: [15, 25, 35, 45, 55],
   /** Durée d'un chapitre adulte, en années. */
   chapterYears: 1,
@@ -227,8 +230,18 @@ export class WalkSession {
     this.map = this.buildMap();
     this.lakeBefore = this.lakeNow = this.lakeLevel();
     this.granaryBefore = this.granaryNow = this.sim.state.granary;
+    // Né enfant (fiche 0032) : l'enfance passe d'un trait jusqu'au premier chapitre, une fois l'ouverture lue.
+    if (this.bornChild) {
+      this.chapter = -1;
+      this.phase = 'between';
+    }
     this.computeForecast();
     this.cards.push(this.openingCard());
+  }
+
+  /** Vrai si le joueur commence sa vie plus jeune que le premier chapitre : son enfance passe d'un trait. */
+  get bornChild(): boolean {
+    return this.p.playerStartAge < LIFE_PACING.chapterAges[0];
   }
 
   // --- Lecture ---
@@ -827,7 +840,7 @@ export class WalkSession {
     if (e && e.chiefId === this.playerId) {
       this.push({
         id: 'chief',
-        title: { key: 'life.card.chiefTitle' },
+        title: { key: e.path === 'heir' ? 'life.card.chiefTitleHeir' : 'life.card.chiefTitle' },
         lines: [
           { key: `life.card.chief.${e.path}` as TextKey, vars: { k: p.chiefCandidates } },
           ...[this.chiefTerm('life.card.chiefTerm')].filter((l): l is Line => l !== null),
@@ -858,16 +871,25 @@ export class WalkSession {
   private openingCard(): Card {
     const parent = this.byId(this.parentId);
     const p = this.p;
+    const name = parent ? villagerName(parent.id) : '—';
+    const n = this.sim.state.villagers.length;
+    const born = this.bornChild;
+    const chief = this.sim.state.chief;
+    const parentChief = parent !== undefined && chief?.id === parent.id;
+    const lines: Line[] = [
+      born ? { key: 'life.open.born', vars: { parent: name, n } } : { key: 'life.open.home', vars: { parent: name, n } },
+    ];
+    // Le parent du joueur n'est chef dès la naissance que si la place passe aux enfants (fiche 0032).
+    if (parentChief && p.hereditaryChief) lines.push({ key: 'life.open.chiefParent', vars: { parent: name, age: p.chiefHandoverAge } });
+    lines.push(p.playerStartAge < p.adultAge ? { key: 'life.open.later', vars: { age: p.adultAge } } : { key: 'life.open.now' });
+    lines.push({ key: 'life.open.granary', vars: { due: pct(this.due) } });
+    if (born) lines.push({ key: 'life.open.childhood', vars: { age: LIFE_PACING.chapterAges[0] } });
+    lines.push({ key: 'life.open.goal' });
     return {
       id: 'opening',
-      title: { key: 'life.open.title', vars: { age: this.ageYears } },
-      lines: [
-        { key: 'life.open.home', vars: { parent: parent ? villagerName(parent.id) : '—', n: this.sim.state.villagers.length } },
-        p.playerStartAge < p.adultAge ? { key: 'life.open.later', vars: { age: p.adultAge } } : { key: 'life.open.now' },
-        { key: 'life.open.granary', vars: { due: pct(this.due) } },
-        { key: 'life.open.goal' },
-      ],
-      choices: [{ id: 'go', label: { key: 'life.open.go' } }],
+      title: born ? { key: 'life.open.birthTitle' } : { key: 'life.open.title', vars: { age: this.ageYears } },
+      lines,
+      choices: [{ id: 'go', label: { key: born ? 'life.open.grow' : 'life.open.go' } }],
     };
   }
 
@@ -931,7 +953,7 @@ export class WalkSession {
     const v = this.player!;
     const lines: Line[] = [];
     if (this.decade.length > 0) lines.push(...this.decade.slice(-8));
-    else lines.push({ key: 'life.chapter.quiet' });
+    else lines.push({ key: k === 0 ? 'life.chapter.quietChildhood' : 'life.chapter.quiet' });
     lines.push({
       key: 'life.chapter.state',
       vars: { wealth: Math.round(v.wealth), n: this.sim.state.villagers.length, lake: pct(this.lakeLevel()), granary: Math.round(this.sim.state.granary), due: pct(this.due) },

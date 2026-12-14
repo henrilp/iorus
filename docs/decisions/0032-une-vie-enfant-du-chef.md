@@ -233,3 +233,17 @@ Hors dépôt, avec le moteur et `LIFE_PARAMS`, 200 graines, village mélangé. L
 | H5 | **−20,70** | 2,90 |
 
 H3 et H6 à H9 tiennent dans les deux. Sans nouveaux venus, F1, H1, H4 et H5 tiennent de nouveau ; F2 et H2 cassent toujours, comme dans la configuration du jeu, ce qui rejoint la question ouverte du voisinage ([0029](0029-configuration-du-jeu.md)). Sur 20 graines, la marge de H5 reste fragile (sur 100, elle cassait dans la configuration du jeu, voir [0033](0033-alea-par-cle.md)). Aucun seuil n'a été changé.
+
+## Branchement sur le jeu et la vie en texte (2026-12-14)
+
+La vie à pied du jeu et la vie en texte prennent maintenant `LIFE_PARAMS` et `LIFE_SIZE` : le joueur naît enfant du chef, dans un village de 12 adultes et 8 enfants, sans nouveaux venus. Le village regardé de l'observateur garde la configuration du jeu (0029), nouveaux venus compris.
+
+C'est un branchement provisoire, en attendant le temps continu (étape 5) :
+
+- **Les chapitres ne changent pas** (15, 25, 35, 45 et 55 ans). La vie s'ouvre sur « Ta naissance », qui dit que le parent est le chef et que la place reviendra au joueur à 30 ans, selon la coutume. L'enfance passe ensuite d'un trait jusqu'au premier chapitre, comme les dix années entre deux chapitres. Ce premier chapitre ne compare rien avec l'enfance : le joueur était trop jeune pour voir.
+- **La passation tombe entre deux chapitres**, à 30 ans. Les deux cartes du chef (le dû, puis les sanctions) arrêtent alors le temps, comme le faisaient déjà les cartes graves. Leur titre devient « La place de ton parent » quand la place vient du parent.
+- **Les textes ne parlent plus de mandat** pour dire que le chef ne pêche pas, puisque la place peut ne pas en avoir.
+- **Le prototype en texte** part de la même configuration, avec une case pour la chefferie héréditaire et 12 villageois au départ ; ses autres réglages restent modifiables.
+
+Sur 40 graines, les deux vies vont jusqu'à la chronique, et le joueur reçoit la place dans toutes. Le geste au lac et au grenier ne compte donc que de 15 à 30 ans, et seuls deux chapitres (15 et 25 ans) se jouent avant la chefferie : c'est la faiblesse attendue de ce branchement, que le temps continu doit corriger.
+

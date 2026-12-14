@@ -26,8 +26,8 @@ export const GAME_CHECK_PARAMS: Partial<SimParams> = { ...GAME_PARAMS, chiefEnab
 
 /**
  * La vie jouée de la fiche 0032 : le joueur naît enfant du chef, dans un village d'une douzaine d'adultes, avec des
- * enfants au départ et sans nouveaux venus. Pas encore branchée sur le jeu ni sur la vie en texte, qui gardent leurs
- * chapitres à 15, 25, 35, 45 et 55 ans : elle sert aux mesures, et au prototype de la chefferie à venir.
+ * enfants au départ et sans nouveaux venus. Le jeu à pied et la vie en texte la prennent ; ils gardent leurs chapitres à
+ * 15, 25, 35, 45 et 55 ans, et l'enfance passe d'un trait jusqu'au premier (le temps continu viendra ensuite).
  */
 export const LIFE_SIZE = 12;
 
