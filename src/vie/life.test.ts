@@ -70,7 +70,7 @@ describe('une vie en texte', () => {
     const { session } = playLife(settings, 0);
     const seasons = session.log.filter((e) => e.kind === 'season').map((e) => e.text);
     expect(seasons.some((t) => /Tu as pêché .+ ; ton foyer en mange/.test(t))).toBe(true);
-    expect(seasons.some((t) => t.includes('le dû :'))).toBe(true);
+    expect(seasons.some((t) => /Au grenier : .+ pour un dû de/.test(t))).toBe(true);
   });
 
   test('des nouveaux venus sont racontés', () => {
@@ -83,8 +83,8 @@ describe('une vie en texte', () => {
     expect(session.log.some((e) => e.text.includes('devient chef') && /le dû est de|il n’y a pas de dû/.test(e.text))).toBe(true);
   });
 
-  test('le joueur chef fixe le dû, par dixièmes jusqu’au maximum, et ne pêche pas', () => {
-    expect(dueChoices(0.6)).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
+  test('le joueur chef fixe le dû, en poissons jusqu’au maximum, et ne pêche pas', () => {
+    expect(dueChoices(4)).toEqual([0, 1, 2, 3, 4]);
     // Cherche une graine où le joueur devient chef (environ une sur 25), en choisissant chaque fois le dû le plus haut.
     for (let seed = 1; seed <= 200; seed++) {
       const session = new LifeSession({ ...settings, seed, params: { ...settings.params, chiefEnabled: true } });
@@ -92,7 +92,7 @@ describe('une vie en texte', () => {
       for (let guard = 0; guard < 5000 && session.phase !== 'over' && !chose; guard++) {
         const m = session.moments[0];
         if (m?.id === 'chief-player') {
-          expect(m.choices.map((c) => c.label)).toHaveLength(7);
+          expect(m.choices.map((c) => c.label)).toHaveLength(5);
           session.resolve(m.choices.at(-1));
           chose = true;
         } else if (m) session.resolve(m.choices[1] ?? m.choices[0]);
@@ -101,13 +101,13 @@ describe('une vie en texte', () => {
         else if (session.phase === 'dead') session.epilogue();
       }
       if (!chose) continue;
-      expect(session.sim.state.due).toBe(0.6);
-      expect(session.sim.state.journal.some((j) => j.action.kind === 'rules' && j.action.due === 0.6)).toBe(true);
-      expect(session.log.some((e) => e.text.includes('en chef, tu décides que le dû est de 60 %'))).toBe(true);
+      expect(session.sim.state.due).toBe(4);
+      expect(session.sim.state.journal.some((j) => j.action.kind === 'rules' && j.action.due === 4)).toBe(true);
+      expect(session.log.some((e) => e.text.includes('en chef, tu décides que le dû est de 4 poissons'))).toBe(true);
       // Les sanctions se décident ensuite, sans toucher au dû.
       expect(session.moments[0]?.id).toBe('chief-sanctions');
       session.resolve(session.moments[0]!.choices[0]);
-      expect(session.sim.state.due).toBe(0.6);
+      expect(session.sim.state.due).toBe(4);
       // Pendant son mandat, qui vient de commencer, le joueur ne pêche pas : le grenier le nourrit.
       session.sim.step();
       if (session.player) {

@@ -33,7 +33,7 @@ export const EXCLUDED: Partial<Record<keyof SimParams, string>> = {
   arrivalSize: 'sans effet tant que les arrivées sont désactivées',
   chiefTermYears: 'sans effet tant que le village n’a pas de chef (fiche 0026)',
   chiefCandidates: 'sans effet tant que le village n’a pas de chef (fiche 0027)',
-  dueRateMax: 'sans effet tant que le village n’a pas de chef : seul un chef fixe le dû (fiche 0031)',
+  dueAmountMax: 'sans effet tant que le village n’a pas de chef : seul un chef fixe le dû (fiches 0031 et 0035)',
 };
 
 export interface CheckOutcome {
@@ -82,7 +82,7 @@ export const ACTIVE_WITH: Partial<Record<keyof SimParams, keyof SimParams>> = {
   arrivalSize: 'arrivalProbability',
   chiefTermYears: 'chiefEnabled',
   chiefCandidates: 'chiefEnabled',
-  dueRateMax: 'chiefEnabled',
+  dueAmountMax: 'chiefEnabled',
   chiefHandoverAge: 'chiefEnabled',
   initialChildren: 'initialChildren',
 };

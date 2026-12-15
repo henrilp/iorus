@@ -19,8 +19,9 @@
  * Les deux gestes (fiche 0031) :
  * - à sa cabane, le joueur pêche d'abord ce que mange son foyer, puis lance sa ligne de 0 à `maxCasts` fois en plus :
  *   sa modération vaut 1 − lancers ÷ `maxCasts` (le moteur pêche toujours le besoin d'abord) ;
- * - au grenier, il voit sa prise, ce que mange son foyer et ce qui reste, et choisit combien de poissons il porte ;
- *   sa part du surplus vaut poissons portés ÷ poissons de surplus. Le dû est affiché à côté.
+ * - au grenier, il voit sa prise, ce que mange son foyer, ce qui reste et le dû, et choisit combien de poissons il
+ *   porte : d'abord le dû, puis un don, au plus `giftShare` de ce qui reste de sa pêche, et toujours un poisson s'il
+ *   en reste un (fiche 0035).
  * Chaque geste fixe sa ligne de conduite jusqu'au prochain changement. Le chef ne pêche ni ne verse.
  *
  * Les cartes (un rendez-vous, un moment grave) arrêtent le temps jusqu'à la réponse du joueur.
@@ -37,6 +38,7 @@ import {
   ENGINE_VERSION,
   Simulation,
   canonicalJson,
+  giftCap,
   hashText,
   isAdult,
   mean,
@@ -141,8 +143,11 @@ export interface SeasonSummary {
   need: number;
   surplus: number;
   deposited: number;
-  /** Le dû, en poissons : la part due de son surplus. */
+  /** Le dû de la saison, en poissons. */
   dueFish: number;
+  /** Ce qu'il a payé du dû, et donné en plus. */
+  paid: number;
+  gift: number;
   relief: number;
   chiefTake: number;
   hungry: boolean;
@@ -169,7 +174,12 @@ export interface Forecast {
   /** Ce que mange son foyer cette saison. */
   need: number;
   surplus: number;
+  /** Part du dû qu'il voulait payer. */
   share: number;
+  /** Le dû de la saison, ce qu'il en a payé et ce qu'il a donné en plus, en poissons. */
+  owed: number;
+  paid: number;
+  gift: number;
   deposited: number;
   restraint: number;
 }
@@ -178,7 +188,7 @@ export interface Forecast {
  * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
  * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
  */
-export const WALK_VERSION = 2;
+export const WALK_VERSION = 3;
 
 /** Un geste du joueur, dans l'ordre où il l'a fait. */
 export type WalkInput =
@@ -236,19 +246,19 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 const pct = (x: number) => Math.round(x * 100);
 
 /**
- * Part moyenne du surplus portée au grenier sur quelques saisons, pondérée par le nombre de ceux qui avaient un surplus ;
- * null si personne n'en avait (la moyenne du moteur vaut alors 0, ce qui se lirait « personne ne donne rien »).
+ * Part moyenne du dû payée sur quelques saisons, pondérée par le nombre d'adultes ; null si le dû était nul (la moyenne
+ * du moteur vaut alors 0, ce qui se lirait « personne ne paie rien »).
  */
 export function shareOver(seasons: readonly SeasonMetrics[]): number | null {
-  const weights = seasons.map((m) => m.withSurplus * m.adults);
+  const weights = seasons.map((m) => (m.due > 0 ? m.adults : 0));
   const total = weights.reduce((a, b) => a + b, 0);
   if (total < 1) return null;
   return seasons.reduce((a, m, i) => a + m.meanShare * (weights[i] ?? 0), 0) / total;
 }
 
-/** Les dûs qu'un chef peut fixer : de 0 au maximum, par dixièmes. */
+/** Les dûs qu'un chef peut fixer : de 0 au maximum, en poissons entiers (fiche 0035). */
 export function dueChoices(max: number): number[] {
-  return Array.from({ length: Math.floor(max * 10 + 1e-9) + 1 }, (_, i) => i / 10);
+  return Array.from({ length: Math.floor(max + 1e-9) + 1 }, (_, i) => i);
 }
 
 export class WalkSession {
@@ -339,7 +349,7 @@ export class WalkSession {
   private readonly told = new Set<string>();
   /** Ce qui s'est passé depuis le dernier rendez-vous, pour le suivant. */
   private news: Line[] = [];
-  /** Dernière part du surplus portée au grenier par chacun, aux saisons où il avait un surplus. */
+  /** Ce que chacun a porté au grenier la saison dernière, dû et don compris, en poissons. */
   private readonly lastShare = new Map<number, number>();
   /** Parts des voisins au rendez-vous précédent, pour dire ce qui a changé. */
   private previousShares = new Map<number, number>();
@@ -441,13 +451,13 @@ export class WalkSession {
       case 'fish':
         return [input.casts > 0 ? { key: 'life.mark.fish', vars: { n: input.casts } } : { key: 'life.mark.fishNone' }];
       case 'give':
-        return [{ key: 'life.mark.give', vars: { n: input.fish, surplus: this.surplusFish } }];
+        return [{ key: 'life.mark.give', vars: { n: input.fish, due: this.due } }];
       case 'conduct':
         return [{ key: 'life.mark.conduct' }];
       case 'walk':
         return [{ key: 'life.mark.walk' }];
       case 'rules':
-        return [{ key: 'life.mark.rules', vars: { due: pct(input.due) } }, { key: rulesKey(input.granary, input.lake, 'life.rules.choice') }];
+        return [{ key: 'life.mark.rules', vars: { due: input.due } }, { key: rulesKey(input.granary, input.lake, 'life.rules.choice') }];
       case 'sanction':
         return [{ key: input.domain === 'granary' ? 'life.mark.sanctionGranary' : 'life.mark.sanctionLake', vars: { name: villagerName(input.targetId) } }];
       case 'resolve': {
@@ -467,7 +477,7 @@ export class WalkSession {
 
   constructor(settings: LifeSettings) {
     this.settings = settings;
-    const conduct: PlayerConduct = { share: 'neighbors', restraint: 'neighbors', children: false };
+    const conduct: PlayerConduct = { share: 'neighbors', gift: 0, restraint: 'neighbors', children: false };
     this.config = { seed: settings.seed, size: settings.size, composition: settings.composition, params: settings.params, life: { conduct } };
     this.sim = new Simulation(this.config);
     this.playerId = this.sim.state.controlledId!;
@@ -542,7 +552,7 @@ export class WalkSession {
     return !!this.player && this.sim.state.chief?.id === this.playerId;
   }
 
-  /** Le dû en vigueur : part du surplus que chacun est censé porter au grenier. */
+  /** Le dû en vigueur : poissons que chaque foyer doit porter au grenier à chaque saison. */
   get due(): number {
     return this.sim.state.due;
   }
@@ -576,14 +586,34 @@ export class WalkSession {
     return this.forecast.get(this.playerId)?.caught ?? 0;
   }
 
-  /** Ce qui lui reste une fois son foyer nourri, en poissons entiers : ce qu'il peut porter au grenier. */
+  /** Ce qui lui reste de sa prise une fois son foyer nourri, en poissons entiers. */
   get surplusFish(): number {
     return Math.max(0, Math.round(this.expectedCatch - this.need));
   }
 
-  /** Le dû, en poissons, sur son surplus de la saison. */
-  get dueFish(): number {
-    return this.due * Math.max(0, this.expectedCatch - this.need);
+  /** Ce qui lui reste une fois les repas de la saison assurés : son surplus, puis sa réserve (fiche 0035). */
+  get capacity(): number {
+    return Math.max(0, (this.player?.wealth ?? 0) + this.expectedCatch - this.need);
+  }
+
+  /** Les poissons entiers du dû qu'il peut payer cette saison. */
+  get payableDue(): number {
+    return Math.max(0, Math.min(Math.round(this.due), Math.floor(this.capacity + 1e-9)));
+  }
+
+  /** Le don, en plus du dû : au plus `giftShare` de ce qui reste du surplus, et toujours un poisson s'il en reste un. */
+  private giftCapAfter(paid: number): number {
+    return giftCap(Math.max(0, this.expectedCatch - this.need - paid), this.p, true);
+  }
+
+  /** Le don le plus haut, en poissons entiers, une fois payé ce qu'il peut du dû. */
+  get giftMax(): number {
+    return Math.floor(this.giftCapAfter(this.payableDue) + 1e-9);
+  }
+
+  /** Le plus de poissons qu'il peut porter au grenier cette saison : le dû qu'il peut payer, puis le don. */
+  get carryMax(): number {
+    return this.payableDue + this.giftMax;
   }
 
   /** Ce qu'un villageois pêche et porte au grenier cette saison, d'après la prévision. */
@@ -751,17 +781,22 @@ export class WalkSession {
   }
 
   canGive(): boolean {
-    return this.phase === 'alive' && this.walking && this.given === null && this.playerAdult && !this.playerIsChief && this.surplusFish > 0;
+    return this.phase === 'alive' && this.walking && this.given === null && this.playerAdult && !this.playerIsChief && this.carryMax > 0;
   }
 
-  /** Porter n poissons au grenier : fixe la part du surplus (n ÷ surplus), qui devient la ligne de conduite. */
+  /**
+   * Porter n poissons au grenier : d'abord le dû, puis le don (fiche 0035). Fixe la part du dû payée et le niveau du
+   * don, qui deviennent la ligne de conduite ; le moteur refait exactement ces n poissons.
+   */
   give(n: number): void {
     if (!this.canGive()) return;
-    const max = this.surplusFish;
-    const k = Math.max(0, Math.min(max, Math.round(n)));
+    const k = Math.max(0, Math.min(this.carryMax, Math.round(n)));
     this.gesture({ kind: 'give', fish: k }, () => {
       this.given = k;
-      this.setConduct({ share: k / max });
+      const due = this.due;
+      const paid = Math.min(k, this.payableDue);
+      const cap = this.giftCapAfter(paid);
+      this.setConduct({ share: due > 0 ? paid / due : 1, gift: cap > 0 ? Math.min(1, (k - paid) / cap) : 0 });
     });
   }
 
@@ -807,7 +842,7 @@ export class WalkSession {
 
     const isChief = this.sim.state.chief?.id === v.id;
     if (isChief) {
-      lines.push({ key: 'life.talk.chief', vars: { due: pct(this.due) } });
+      lines.push({ key: 'life.talk.chief', vars: { due: this.due } });
       lines.push({ key: rulesKey(p.sanctionsEnabled, p.lakeSanctionsEnabled, 'life.talk.chiefRules') });
     } else if (f?.actor && hasFished(v.id, t)) {
       const vars = { caught: Math.round(f.caught), need: f.need, surplus: Math.round(f.surplus), given: Math.round(f.deposited) };
@@ -838,7 +873,7 @@ export class WalkSession {
     }
 
     // Sanctionner, au cas par cas, face au villageois (fiche 0022) : seulement si le village l'autorise, et aux
-    // conditions du moteur (au grenier, un surplus porté nettement sous le dû ; au lac, une modération nettement
+    // conditions du moteur (au grenier, nettement moins que le dû payé, qu'il ait pu payer ou non ; au lac, une modération nettement
     // sous la moyenne). Le joueur chef peut sanctionner comme tout adulte.
     if (this.phase === 'alive' && this.playerAdult && f?.actor && !this.wantsToSanction.has(v.id)) {
       const others = [...this.forecast.entries()].filter(([oid, o]) => oid !== this.playerId && o.actor);
@@ -846,10 +881,10 @@ export class WalkSession {
       const offer = (domain: 'granary' | 'lake') =>
         actions.push({
           label: { key: domain === 'granary' ? 'life.talk.sanctionGranary' : 'life.talk.sanctionLake', vars: { name } },
-          help: { key: domain === 'granary' ? 'life.talk.sanctionGranaryHelp' : 'life.talk.sanctionLakeHelp', vars: { name, cost: p.sanctionCost, fine: p.sanctionFine, due: pct(this.due) } },
+          help: { key: domain === 'granary' ? 'life.talk.sanctionGranaryHelp' : 'life.talk.sanctionLakeHelp', vars: { name, cost: p.sanctionCost, fine: p.sanctionFine, due: this.due, paid: r1(f.paid) } },
           run: () => void this.sanction(v.id, domain),
         });
-      if (p.sanctionsEnabled && f.surplus > 0 && f.share < this.due - p.sanctionGap) offer('granary');
+      if (p.sanctionsEnabled && f.owed > 0 && 1 - f.paid / f.owed > p.sanctionGap) offer('granary');
       if (p.lakeSanctionsEnabled && f.restraint < avgRestraint - p.sanctionGap) offer('lake');
     }
 
@@ -886,7 +921,18 @@ export class WalkSession {
       const need = adults.get(v.id);
       if (need === undefined) continue;
       const l = v.last;
-      this.forecastData.set(v.id, { actor: l.actor, caught: l.caught, need, surplus: l.surplus, share: l.share, deposited: l.deposited, restraint: l.restraint });
+      this.forecastData.set(v.id, {
+        actor: l.actor,
+        caught: l.caught,
+        need,
+        surplus: l.surplus,
+        share: l.share,
+        owed: l.owed,
+        paid: l.paid,
+        gift: l.gift,
+        deposited: l.deposited,
+        restraint: l.restraint,
+      });
       if (v.id !== this.playerId || !l.actor) continue;
       const m = copy.state.history.at(-1);
       const p = this.p;
@@ -944,7 +990,7 @@ export class WalkSession {
     this.granaryNow = sim.state.granary;
     const now = sim.state.villagers.map((v) => v.home);
     if (Math.min(...now) < Math.min(...homes) || Math.max(...now) > Math.max(...homes)) this.map = this.buildMap();
-    for (const v of sim.state.villagers) if (v.last.actor && v.last.surplus > 0) this.lastShare.set(v.id, v.last.share);
+    for (const v of sim.state.villagers) if (v.last.actor) this.lastShare.set(v.id, v.last.deposited);
 
     const lines = this.familyNews(before);
     const v = this.player;
@@ -987,7 +1033,7 @@ export class WalkSession {
     // Le dû, une fois l'enfant assez grand pour le comprendre.
     if (age >= 2 && s.chief) {
       const chief = s.chief.id;
-      const vars = { name: villagerName(chief), due: pct(s.due) };
+      const vars = { name: villagerName(chief), due: s.due };
       const parent = chief === this.parentId;
       this.tell('due', { key: s.due > 0 ? (parent ? 'life.story.dueParent' : 'life.story.due') : parent ? 'life.story.noDueParent' : 'life.story.noDue', vars }, age);
     }
@@ -1009,7 +1055,7 @@ export class WalkSession {
         const lake = o.last.sanctionsReceived === 0;
         this.tell('sanction', {
           key: lake ? 'life.story.sanctionLake' : 'life.story.sanctionGranary',
-          vars: { name: villagerName(o.id), by: villagerName(punisher), fine: p.sanctionFine, cost: p.sanctionCost, due: pct(s.due) },
+          vars: { name: villagerName(o.id), by: villagerName(punisher), fine: p.sanctionFine, cost: p.sanctionCost, due: s.due, paid: r1(o.last.paid) },
         }, age);
       }
     }
@@ -1026,15 +1072,16 @@ export class WalkSession {
     const lines: Line[] = [];
     const season = SEASONS[(this.sim.state.season - 1) % this.p.seasonsPerYear] ?? 'life.season.0';
     const chief = !l.actor && isAdult(v, this.p) && (this.sim.state.chief?.id === v.id || l.chiefTake > 0);
-    const dueFish = this.sim.state.due * l.surplus;
+    const dueFish = l.owed;
     if (m?.winter) lines.push({ key: 'life.summary.winter' });
     if (m?.leanYear) lines.push({ key: 'life.summary.leanYear' });
     if (l.actor) {
       lines.push(
         l.surplus > 0
-          ? { key: 'life.summary.fished', vars: { caught: r1(l.caught), need, surplus: r1(l.surplus), given: r1(l.deposited), due: r1(dueFish) } }
+          ? { key: 'life.summary.fished', vars: { caught: r1(l.caught), need, surplus: r1(l.surplus) } }
           : { key: 'life.summary.fishedNoSurplus', vars: { caught: r1(l.caught), need } },
       );
+      if (l.deposited > 0 || l.owed > 0) lines.push({ key: 'life.summary.gave', vars: { paid: r1(l.paid), due: l.owed, gift: r1(l.gift) } });
       if (l.relief > 0) lines.push({ key: 'life.summary.relief', vars: { relief: r1(l.relief) } });
     } else if (chief) {
       lines.push(l.chiefTake > 0 ? { key: 'life.summary.chief', vars: { take: r1(l.chiefTake), need } } : { key: 'life.summary.chiefEmpty', vars: { need } });
@@ -1061,6 +1108,8 @@ export class WalkSession {
       surplus: l.surplus,
       deposited: l.deposited,
       dueFish,
+      paid: l.paid,
+      gift: l.gift,
       relief: l.relief,
       chiefTake: l.chiefTake,
       hungry: l.hungry,
@@ -1112,7 +1161,7 @@ export class WalkSession {
       const term = this.chiefTerm('life.news.chiefTerm');
       if (term) out.push(term);
       if (e.rules) {
-        out.push({ key: 'life.rules.due', vars: { due: pct(e.rules.due) } });
+        out.push({ key: 'life.rules.due', vars: { due: e.rules.due } });
         out.push({ key: rulesKey(e.rules.granary, e.rules.lake, 'life.rules') });
       }
     }
@@ -1156,7 +1205,7 @@ export class WalkSession {
       const actors = this.sim.state.villagers.filter((a) => a.last.actor);
       const lines: Line[] = lake
         ? [{ key: 'life.card.sanctionedLake', vars: { mine: pct(l.restraint), avg: pct(mean(actors.map((a) => a.last.restraint))) } }]
-        : [{ key: 'life.card.sanctionedGranary', vars: { share: pct(l.share), due: pct(this.due) } }];
+        : [{ key: 'life.card.sanctionedGranary', vars: { paid: r1(l.paid), due: l.owed } }];
       lines.push({ key: 'life.card.sanctionedCost', vars: { lost: (l.sanctionsReceived + l.lakeSanctionsReceived) * p.sanctionFine, cost: p.sanctionCost } });
       this.push({ id: 'sanctioned', title: { key: 'life.card.sanctionedTitle' }, speaker: l.punishedBy[0], lines, choices: changeOrKeep });
     }
@@ -1205,11 +1254,11 @@ export class WalkSession {
           { key: `life.card.chief.${e.path}` as TextKey, vars: { k: p.chiefCandidates } },
           ...[this.chiefTerm('life.card.chiefTerm')].filter((l): l is Line => l !== null),
           { key: 'life.card.chiefLife', vars: { granary: Math.round(this.sim.state.granary) } },
-          { key: 'life.card.chiefDue', vars: { due: pct(this.due), max: pct(p.dueRateMax) } },
+          { key: 'life.card.chiefDue', vars: { due: this.due, max: p.dueAmountMax, need: p.consumption } },
         ],
-        choices: dueChoices(p.dueRateMax).map((due) => ({
-          id: `due-${Math.round(due * 10)}`,
-          label: due > 0 ? { key: 'life.card.dueValue', vars: { due: pct(due) } } : { key: 'life.card.dueNone' },
+        choices: dueChoices(p.dueAmountMax).map((due) => ({
+          id: `due-${due}`,
+          label: due > 0 ? { key: 'life.card.dueValue', vars: { due } } : { key: 'life.card.dueNone' },
           run: () => this.setRules(this.p.sanctionsEnabled, this.p.lakeSanctionsEnabled, due),
         })),
       });
@@ -1269,7 +1318,7 @@ export class WalkSession {
     // Le parent du joueur n'est chef dès la naissance que si la place passe aux enfants (fiche 0032).
     if (parentChief && p.hereditaryChief) lines.push({ key: 'life.open.chiefParent', vars: { parent: name, age: p.chiefHandoverAge } });
     lines.push(p.playerStartAge < p.adultAge ? { key: 'life.open.later', vars: { age: p.adultAge } } : { key: 'life.open.now' });
-    lines.push({ key: 'life.open.granary', vars: { due: pct(this.due) } });
+    lines.push({ key: 'life.open.granary', vars: { due: this.due } });
     if (born) lines.push({ key: 'life.open.childhood', vars: { age: p.adultAge } });
     lines.push({ key: 'life.open.goal' });
     return {
@@ -1284,7 +1333,12 @@ export class WalkSession {
   conductLines(): Line[] {
     const c = this.conduct;
     if (!c) return [];
-    const share: Line = c.share === 'neighbors' ? { key: 'life.conduct.shareNeighbors' } : { key: 'life.conduct.shareValue', vars: { pct: pct(c.share) } };
+    const share: Line =
+      c.share === 'neighbors'
+        ? { key: 'life.conduct.shareNeighbors' }
+        : c.gift > 0
+          ? { key: 'life.conduct.shareGift', vars: { pct: pct(c.share), gift: pct(c.gift) } }
+          : { key: 'life.conduct.shareValue', vars: { pct: pct(c.share) } };
     const fish: Line =
       c.restraint === 'neighbors'
         ? { key: 'life.conduct.fishNeighbors' }
@@ -1311,7 +1365,7 @@ export class WalkSession {
     else lines.push({ key: first ? 'life.rdv.quietChildhood' : 'life.rdv.quiet' });
     lines.push({
       key: 'life.rdv.state',
-      vars: { wealth: Math.round(v.wealth), n: this.sim.state.villagers.length, lake: pct(this.lakeLevel()), granary: Math.round(this.sim.state.granary), due: pct(this.due) },
+      vars: { wealth: Math.round(v.wealth), n: this.sim.state.villagers.length, lake: pct(this.lakeLevel()), granary: Math.round(this.sim.state.granary), due: this.due },
     });
     // Ce qui a changé autour de toi : les voisins se comparent à ce qu'ils faisaient au rendez-vous précédent.
     const around = this.observedAround();
@@ -1319,11 +1373,11 @@ export class WalkSession {
       const share = this.lastShare.get(n.id);
       if (share === undefined) continue;
       const before = this.previousShares.get(n.id);
-      if (before === undefined) lines.push({ key: 'life.rdv.newNeighbor', vars: { name: villagerName(n.id), now: pct(share) } });
-      else lines.push({ key: 'life.rdv.neighbor', vars: { name: villagerName(n.id), now: pct(share), before: pct(before), age: this.previousAge } });
+      if (before === undefined) lines.push({ key: 'life.rdv.newNeighbor', vars: { name: villagerName(n.id), now: r1(share) } });
+      else lines.push({ key: 'life.rdv.neighbor', vars: { name: villagerName(n.id), now: r1(share), before: r1(before), age: this.previousAge } });
     }
     const grown = this.sim.state.villagers.filter((c) => c.parentId === this.playerId && isAdult(c, this.p) && this.lastShare.has(c.id));
-    for (const c of grown) lines.push({ key: 'life.rdv.grownChild', vars: { name: villagerName(c.id), now: pct(this.lastShare.get(c.id)!) } });
+    for (const c of grown) lines.push({ key: 'life.rdv.grownChild', vars: { name: villagerName(c.id), now: r1(this.lastShare.get(c.id)!) } });
     this.previousShares = new Map(around.flatMap((n) => (this.lastShare.has(n.id) ? [[n.id, this.lastShare.get(n.id)!]] : [])));
     this.previousAge = age;
     this.news = [];
@@ -1363,7 +1417,7 @@ export class WalkSession {
         heirs: lineage.length,
         share: show(shareOver(decade.slice(-spy))),
         start,
-        due: pct(sim.state.due),
+        due: sim.state.due,
         lake: pct(this.lakeLevel()),
         granary: Math.round(sim.state.granary),
       };
@@ -1419,7 +1473,7 @@ function lifeFacts(s: {
     { label: 'life.fact.descendants', value: { key: 'life.fact.count', vars: { n: st.villagers.filter((v) => v.isPlayer).length } } },
     { label: 'life.fact.lake', value: { key: 'life.fact.percent', vars: { pct: pct(s.lake) } } },
     { label: 'life.fact.granary', value: { key: 'life.fact.fish', vars: { n: Math.round(st.granary) } } },
-    { label: 'life.fact.due', value: { key: 'life.fact.percent', vars: { pct: pct(st.due) } } },
+    { label: 'life.fact.due', value: { key: 'life.fact.fish', vars: { n: st.due } } },
     { label: 'life.fact.sanctions', value: { key: rulesKey(p.sanctionsEnabled, p.lakeSanctionsEnabled, 'life.rules.choice') } },
   ];
 }

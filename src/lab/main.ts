@@ -62,7 +62,8 @@ document
 document
   .querySelector('#simple-sanctions')!
   .append(
-    ...simpleSetting('dueRate', 'input', 'Ce que change le dû'),
+    ...simpleSetting('dueAmount', 'input', 'Ce que change le dû'),
+    ...simpleSetting('giftShare', 'input'),
     ...simpleSetting('sanctionsEnabled', 'input'),
     ...simpleSetting('lakeSanctionsEnabled', 'input'),
   );

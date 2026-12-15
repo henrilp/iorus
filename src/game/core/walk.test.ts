@@ -162,7 +162,7 @@ describe('une vie à pied', () => {
       const forecast = new Map([...s.sim.state.villagers].map((v) => [v.id, s.forecastOf(v.id)]));
       const expected = s.catchFor(n);
       s.fish(n);
-      s.give(Math.floor(s.surplusFish / 2));
+      s.give(Math.floor(s.carryMax / 2));
       endSeason(s);
       const me = s.sim.state.villagers.find((v) => v.id === s.playerId);
       if (me?.last.actor) expect(me.last.caught).toBeCloseTo(expected, 9);
@@ -187,29 +187,41 @@ describe('une vie à pied', () => {
     expect(s.catchFor(0)).toBeLessThan(1.5 * s.need);
   });
 
-  it('les lancers fixent la modération, les poissons portés la part du surplus : la ligne de conduite suit', () => {
+  it('les lancers fixent la modération, les poissons portés le dû puis le don : la ligne de conduite suit', () => {
     const s = new WalkSession(SETTINGS);
     closeCards(s);
     s.fish(4);
     expect(s.canFish()).toBe(false);
     expect(s.conduct?.restraint).toBeCloseTo(1 - 4 / LIFE_PACING.maxCasts, 10);
-    const surplus = s.surplusFish;
-    expect(surplus).toBeGreaterThan(0);
-    s.give(Math.round(surplus / 2));
+    const due = s.due;
+    const payable = s.payableDue;
+    const max = s.carryMax;
+    expect(due).toBeGreaterThan(0);
+    // Le dû d'abord, puis au moins un poisson de don s'il reste du surplus (fiche 0035).
+    expect(payable).toBe(due);
+    expect(s.giftMax).toBeGreaterThanOrEqual(1);
+    expect(max).toBe(payable + s.giftMax);
+    s.give(max);
     expect(s.canGive()).toBe(false);
     endSeason(s);
     const me = s.player!;
     expect(me.last.restraint).toBeCloseTo(1 - 4 / LIFE_PACING.maxCasts, 10);
-    expect(me.last.share).toBeCloseTo(Math.round(surplus / 2) / surplus, 10);
-    expect(s.conduct?.share).toBeCloseTo(Math.round(surplus / 2) / surplus, 10);
+    // Le moteur refait exactement les poissons portés : le dû entier, et le reste en don.
+    expect(me.last.paid).toBeCloseTo(due, 10);
+    expect(me.last.gift).toBeCloseTo(max - due, 10);
+    // Le don devient un niveau, entre 0 et 1, du don le plus haut (que les poissons entiers n'atteignent pas toujours).
+    expect(s.conduct?.share).toBe(1);
+    expect(s.conduct?.gift).toBeGreaterThan(0);
+    expect(s.conduct?.gift).toBeLessThanOrEqual(1);
     expect(s.summary?.lines.some((l) => l.key === 'life.summary.fished')).toBe(true);
+    expect(s.summary?.lines.some((l) => l.key === 'life.summary.gave')).toBe(true);
   });
 
   it('le lac baisse pendant la pêche, le grenier monte à chaque dépôt : à la fin, ce que le moteur calcule', () => {
     const s = new WalkSession(SETTINGS);
     closeCards(s);
     s.fish(3);
-    s.give(Math.round(s.surplusFish / 2));
+    s.give(Math.round(s.carryMax / 2));
     const lake0 = s.lakeShown(0);
     const granary0 = s.granaryShown(0);
     expect(lake0).toBeCloseTo(s.lakeLevel(), 12);
@@ -318,7 +330,7 @@ describe('une vie à pied', () => {
   });
 
   it('le joueur chef fixe le dû puis les sanctions, et ne pêche pas pendant son mandat', () => {
-    expect(dueChoices(0.6)).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
+    expect(dueChoices(4)).toEqual([0, 1, 2, 3, 4]);
     for (let seed = 1; seed <= 80; seed++) {
       const s = new WalkSession({ ...SETTINGS, seed });
       let guard = 0;
@@ -328,14 +340,14 @@ describe('une vie à pied', () => {
       }
       const card = s.cards[0];
       if (card?.id !== 'chief') continue;
-      expect(card.choices).toHaveLength(7);
+      expect(card.choices).toHaveLength(5);
       s.resolve(card.choices.at(-1)!);
-      expect(s.sim.state.due).toBe(0.6);
+      expect(s.sim.state.due).toBe(4);
       expect(s.cards[0]?.id).toBe('chiefRules');
       s.resolve(s.cards[0]!.choices.find((c) => c.id === 'lake')!);
       expect(s.p.sanctionsEnabled).toBe(false);
       expect(s.p.lakeSanctionsEnabled).toBe(true);
-      expect(s.sim.state.due).toBe(0.6);
+      expect(s.sim.state.due).toBe(4);
       expect(s.playerIsChief).toBe(true);
       expect(s.canFish()).toBe(false);
       expect(s.canGive()).toBe(false);

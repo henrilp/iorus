@@ -58,7 +58,7 @@ function play(settings: LifeSettings, style: number, steps = 1): WalkSession {
     }
     if (s.playerAdult && turn % 5 === style) s.walkThisSeason();
     if (s.canFish()) s.fish((turn * 3 + style) % (LIFE_PACING.maxCasts + 1));
-    if (s.canGive()) s.give(Math.round((s.surplusFish * ((turn + style) % 4)) / 3));
+    if (s.canGive()) s.give(Math.round((s.carryMax * ((turn + style) % 4)) / 3));
     if (style === 2) {
       for (const v of s.adults()) {
         const action = s.talk(v.id)?.actions[0];

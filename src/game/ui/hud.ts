@@ -54,7 +54,7 @@ export function renderHud(root: HTMLElement, session: GameSession, actions: HudA
       tr('hud.population', { n: pop }),
       tr('hud.lake', { pct: formatNumber(lake * 100, 0) }),
       tr('hud.granary', { n: formatNumber(granary, 0) }),
-      tr('hud.due', { pct: formatNumber(due * 100, 0) }),
+      tr('hud.due', { n: formatNumber(due, 0) }),
     ].join(' · ');
     for (const { speed, button } of speedButtons) {
       button.setAttribute('aria-pressed', String(session.speed === speed));

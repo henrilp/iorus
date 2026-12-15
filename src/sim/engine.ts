@@ -1,4 +1,4 @@
-import { clamp01, fishingEffort, granaryShare, lakeRestraint, sanctionProbability } from './behavior';
+import { clamp01, dueCompliance, fishingEffort, giftCap, granaryWillingness, lakeRestraint, sanctionProbability } from './behavior';
 import { bins10, gini, mean } from './metrics';
 import { DEFAULT_PARAMS, type SimParams } from './params';
 import { hashKey, Rng } from './rng';
@@ -49,7 +49,11 @@ const emptyLast = (): LastActions => ({
   caught: 0,
   surplus: 0,
   share: 0,
+  owed: 0,
+  paid: 0,
+  gift: 0,
   deposited: 0,
+  payable: 0,
   relief: 0,
   chiefTake: 0,
   sanctionsGiven: 0,
@@ -60,7 +64,31 @@ const emptyLast = (): LastActions => ({
 });
 
 /** Totaux d'une saison, comptés avant le retrait des morts. */
-const emptyCounts = () => ({ sanctions: 0, lakeSanctions: 0, reliefHouseholds: 0, reliefUncovered: 0, deposited: 0, relief: 0, chiefTake: 0 });
+const emptyCounts = () => ({ sanctions: 0, lakeSanctions: 0, reliefHouseholds: 0, reliefUncovered: 0, deposited: 0, gifts: 0, relief: 0, chiefTake: 0 });
+
+/** La part du dû qu'il a payée, telle que les autres la voient ; quand le dû est nul, celle qu'il voulait payer. */
+const paidShare = (v: Villager): number => (v.last.owed > 0 ? v.last.paid / v.last.owed : v.last.share);
+
+/** Ce qui restait de son surplus une fois le dû payé : là-dessus se prend le don. */
+const leftAfterDue = (v: Villager): number => Math.max(0, v.last.surplus - v.last.paid);
+
+/** Son don rapporté au don le plus haut d'un villageois (`giftShare` de ce qui restait), entre 0 et 1. */
+const giftLevel = (v: Villager, p: SimParams): number => Math.min(1, v.last.gift / (p.giftShare * leftAfterDue(v)));
+
+/** Ceux dont on peut voir le don : il leur restait du surplus, et le don existe. */
+const couldGive = (v: Villager, p: SimParams): boolean => p.giftShare > 0 && leftAfterDue(v) > 0;
+
+/**
+ * Son écart au dû, tel que les autres le voient, entre −1 et 1 : payer le dû est la norme (0) ; ce qu'il n'a pas payé
+ * de ce qu'il pouvait payer compte en moins, rapporté à ce qu'il pouvait payer ; son don compte en plus, rapporté au
+ * don le plus haut.
+ */
+const dueGap = (v: Villager, p: SimParams): number => {
+  const short = v.last.payable > 0 ? Math.max(0, v.last.payable - v.last.paid) / v.last.payable : 0;
+  return (couldGive(v, p) ? giftLevel(v, p) : 0) - short;
+};
+/** Ceux dont on peut juger l'écart au dû : ils pouvaient payer une part du dû, ou donner. */
+const judged = (v: Villager, p: SimParams): boolean => v.last.payable > 0 || couldGive(v, p);
 
 /** Le village de pêcheurs au bord d'un lac (fiche 0031). Les règles, dans l'ordre, sont décrites dans rules.ts. */
 export class Simulation {
@@ -92,7 +120,7 @@ export class Simulation {
       lakeStock: lakeCapacity,
       lakeCapacity,
       granary: 0,
-      due: params.dueRate,
+      due: params.dueAmount,
       nextId: 0,
       history: [],
       extinct: false,
@@ -193,7 +221,7 @@ export class Simulation {
       if (s.chief?.id !== s.controlledId) return false;
       p.sanctionsEnabled = action.granary;
       p.lakeSanctionsEnabled = action.lake;
-      s.due = Math.min(p.dueRateMax, Math.max(0, action.due));
+      s.due = Math.min(p.dueAmountMax, Math.max(0, action.due));
     } else if (action.kind === 'heir') {
       const heir = s.villagers.find((v) => v.id === action.heirId);
       if (s.chief?.id !== s.controlledId || !heir || heir.parentId !== s.controlledId) return false;
@@ -307,8 +335,8 @@ export class Simulation {
     for (const v of adults) {
       v.yearIncome += this.incomes.get(v.id) ?? 0;
       v.yearSeasons += 1;
-      if (v.last.actor && v.last.surplus > 0) {
-        v.yearShare += v.last.share;
+      if (v.last.actor) {
+        v.yearShare += v.last.deposited;
         v.yearShareSeasons += 1;
       }
     }
@@ -385,21 +413,47 @@ export class Simulation {
     s.lakeStock = Math.max(0, s.lakeStock);
   }
 
-  /** 3. Le dépôt : on mange d'abord ; une part du surplus va au grenier. La peur d'une sanction pousse vers le dû. */
+  /**
+   * 3. Le dépôt (fiche 0035). Le dû est un nombre de poissons par foyer, payé sur ce qui reste une fois les repas de
+   * la saison assurés : le surplus, puis la réserve. De lui-même, chacun en paie son envie fois ce qui lui reste, au
+   * plus le dû ; la peur le pousse vers le dû entier. Puis il donne, selon la même envie, au plus `giftShare` de ce qui
+   * reste de son surplus.
+   */
   private deposit(actors: Villager[], deps: Map<number, Villager[]>): void {
     const s = this.state;
     const p = s.params;
+    const due = s.due;
     for (const v of actors) {
       const conduct = this.conductOf(v);
-      const share = conduct
-        ? chosen(conduct.share, v.beliefShare)
-        : granaryShare(v, s.due, p, this.rng.at(DRAW.share, v.rngKey, s.season));
-      const surplus = Math.max(0, v.last.caught - this.need(v, deps));
+      const need = this.need(v, deps);
+      const surplus = Math.max(0, v.last.caught - need);
+      const capacity = Math.max(0, v.wealth + v.last.caught - need);
+      let share: number;
+      let giftLevel: number;
+      if (conduct && conduct.share !== 'neighbors') {
+        share = clamp01(conduct.share);
+        giftLevel = clamp01(conduct.gift);
+      } else if (conduct) {
+        // « Comme mes voisins » : il fait ce que ferait un villageois dont l'envie serait ce qu'il croit des autres, sans peur.
+        share = dueCompliance(v.beliefShare, capacity, due, 0, p);
+        giftLevel = clamp01(v.beliefShare);
+      } else {
+        const willingness = granaryWillingness(v, p, this.rng.at(DRAW.share, v.rngKey, s.season));
+        share = dueCompliance(willingness, capacity, due, v.fearGranary, p);
+        giftLevel = willingness;
+      }
+      const paid = Math.min(share * due, capacity);
+      const gift = giftLevel * giftCap(Math.max(0, surplus - paid), p, !!conduct);
       v.last.share = share;
       v.last.surplus = surplus;
-      v.last.deposited = share * surplus;
+      v.last.owed = due;
+      v.last.paid = paid;
+      v.last.gift = gift;
+      v.last.deposited = paid + gift;
+      v.last.payable = Math.min(due, capacity);
       s.granary += v.last.deposited;
       this.counts.deposited += v.last.deposited;
+      this.counts.gifts += gift;
       v.wealth += v.last.caught - v.last.deposited;
     }
   }
@@ -416,8 +470,9 @@ export class Simulation {
   }
 
   /**
-   * 4. Sanctions informelles dans un domaine. Au grenier, le fautif a un surplus et en verse nettement moins que le
-   * dû ; au lac, il se modère nettement moins que la moyenne de ceux qui pêchent.
+   * 4. Sanctions informelles dans un domaine. Au grenier, le fautif a payé nettement moins que le dû, qu'il ait pu
+   * payer ou non, l'écart compté en part du dû (fiche 0035) ; au lac, il se modère nettement moins que la moyenne de
+   * ceux qui pêchent.
    * Les sanctions sont graduées : un fautif reçoit au plus une amende par tranche de `sanctionGap` sous la norme
    * (fiche 0021).
    */
@@ -425,8 +480,8 @@ export class Simulation {
     const s = this.state;
     const p = s.params;
     const avgRestraint = mean(actors.map((v) => v.last.restraint));
-    const gap = (v: Villager) => (domain === 'granary' ? s.due - v.last.share : avgRestraint - v.last.restraint);
-    const targets = actors.filter((v) => (domain === 'lake' || v.last.surplus > 0) && gap(v) > p.sanctionGap);
+    const gap = (v: Villager) => (domain === 'granary' ? 1 - paidShare(v) : avgRestraint - v.last.restraint);
+    const targets = actors.filter((v) => (domain === 'lake' || v.last.owed > 0) && gap(v) > p.sanctionGap);
     const remaining = new Map(targets.map((t) => [t.id, Math.floor(gap(t) / p.sanctionGap)]));
     let count = 0;
     const punish = (punisher: Villager, target: Villager) => {
@@ -546,8 +601,8 @@ export class Simulation {
   }
 
   /**
-   * 6. Les croyances : chacun observe ce que versent ceux qui avaient un surplus, et la modération de ceux qui
-   * pêchent, parmi ses voisins le long de la rive, ou dans tout le village si le voisinage est désactivé
+   * 6. Les croyances : chacun observe l'écart des autres au dû (payer le dû est la norme ; ce qu'ils n'ont pas payé de
+   * ce qu'ils pouvaient payer compte en moins, leur don en plus) et la modération de ceux qui pêchent, parmi ses voisins le long de la rive, ou dans tout le village si le voisinage est désactivé
    * ou plus grand que le village (fiche 0023).
    */
   private updateBeliefs(actors: Villager[]): void {
@@ -558,15 +613,15 @@ export class Simulation {
     const local = p.observedNeighbors > 0 && p.observedNeighbors < n - 1;
     for (const v of actors) {
       const seen = local ? this.neighborsAmong(v.id, actors, p.observedNeighbors) : actors.filter((o) => o.id !== v.id);
-      const givers = seen.filter((o) => o.last.surplus > 0);
-      if (givers.length > 0) v.beliefShare = (1 - lr) * v.beliefShare + lr * mean(givers.map((o) => o.last.share));
+      const judging = seen.filter((o) => judged(o, p));
+      if (judging.length > 0) v.beliefShare = clamp01((1 - lr) * v.beliefShare + lr * mean(judging.map((o) => dueGap(o, p))));
       v.beliefRestraint = (1 - lr) * v.beliefRestraint + lr * mean(seen.map((o) => o.last.restraint));
     }
   }
 
   /**
    * Les traits du villageois du joueur ne décident de rien pour lui : ils sont tenus à jour à partir de ce qu'il fait.
-   * Disposition : moyenne de sa part du surplus versée (aux saisons où il en avait un) et de sa modération au lac,
+   * Disposition : moyenne de la part du dû qu'il a choisi de payer (aux saisons où le dû n'était pas nul) et de sa modération au lac,
    * sur toutes les saisons où il a pêché. Influençabilité : part de ses choix « comme mes voisins ».
    * Ce sont eux que ses enfants héritent et que les autres imitent. Ses saisons de chef ne comptent pas.
    */
@@ -577,7 +632,7 @@ export class Simulation {
     const r = this.record;
     r.seasons += 1;
     r.restraint += v.last.restraint;
-    if (v.last.surplus > 0) {
+    if (v.last.owed > 0) {
       r.share += v.last.share;
       r.shareSeasons += 1;
     }
@@ -614,7 +669,7 @@ export class Simulation {
     if (s.chief && deadIds.has(s.chief.id)) {
       s.lastChiefId = s.chief.id;
       s.chief = null;
-      s.due = p.dueRate;
+      s.due = p.dueAmount;
     }
     // Héritage : la réserve va aux enfants vivants, sinon elle est perdue.
     for (const d of dead) {
@@ -681,10 +736,10 @@ export class Simulation {
   /**
    * Le chef (fiches 0026, 0027 et 0031). À la fin de l'année, si la place est libre (pas encore de chef, chef mort ou
    * mandat fini), on tire au hasard l'un des trois chemins, puis le chef parmi les premiers de ce chemin : les plus
-   * âgés, ceux qui ont le plus gagné dans l'année, ou ceux qui ont versé en moyenne la plus grande part de leur
-   * surplus au grenier dans l'année.
+   * âgés, ceux qui ont le plus gagné dans l'année, ou ceux qui ont apporté le plus au grenier dans l'année, dû et don
+   * compris, en moyenne par saison.
    * Un chef qui n'est pas le joueur décide aussitôt des règles : il autorise chaque domaine de sanctions avec une
-   * probabilité égale à sa disposition, et fixe le dû à sa disposition fois `dueRateMax`, arrondi au dixième, sans
+   * probabilité égale à sa disposition, et fixe le dû à sa disposition fois `dueAmountMax`, arrondi au poisson, sans
    * regarder son propre repas. Le joueur, lui, décide quand il veut pendant son mandat.
    */
   private chooseChief(): void {
@@ -699,7 +754,7 @@ export class Simulation {
     const elected = this.elect(draw);
     if (!elected) {
       s.chief = null;
-      s.due = p.dueRate;
+      s.due = p.dueAmount;
       return;
     }
     this.installChief(elected.chief, elected.path, null, draw);
@@ -791,7 +846,7 @@ export class Simulation {
       rules = {
         granary: draw.chance(chief.disposition),
         lake: draw.chance(chief.disposition),
-        due: Math.round(chief.disposition * p.dueRateMax * 10) / 10,
+        due: Math.round(chief.disposition * p.dueAmountMax),
       };
       p.sanctionsEnabled = rules.granary;
       p.lakeSanctionsEnabled = rules.lake;
@@ -880,6 +935,8 @@ export class Simulation {
     const adults = s.villagers.filter((v) => this.isAdult(v));
     const actors = adults.filter((v) => v.last.actor);
     const givers = actors.filter((v) => v.last.surplus > 0);
+    const owing = actors.filter((v) => v.last.owed > 0);
+    const giving = actors.filter((v) => couldGive(v, p));
     const lake = s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
     return {
       season: s.season,
@@ -898,9 +955,11 @@ export class Simulation {
       meanEffort: mean(actors.map((v) => v.last.effort)),
       meanRestraint: mean(actors.map((v) => v.last.restraint)),
       withSurplus: actors.length > 0 ? givers.length / actors.length : 0,
-      meanShare: mean(givers.map((v) => v.last.share)),
-      belowDue: givers.length > 0 ? givers.filter((v) => v.last.share < s.due - p.sanctionGap).length / givers.length : 0,
+      meanShare: mean(owing.map(paidShare)),
+      belowDue: owing.length > 0 ? owing.filter((v) => 1 - paidShare(v) > p.sanctionGap).length / owing.length : 0,
       deposited: this.counts.deposited,
+      gifts: this.counts.gifts,
+      meanGiftLevel: mean(giving.map((v) => giftLevel(v, p))),
       relief: this.counts.relief,
       chiefTake: this.counts.chiefTake,
       reliefHouseholds: this.counts.reliefHouseholds,

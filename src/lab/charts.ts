@@ -11,12 +11,9 @@ interface Series {
 
 const SERIES: Series[] = [
   {
-    title: 'Part du surplus portée au grenier',
-    explanation: 'Le surplus est ce qui reste de la prise une fois le foyer nourri. Orange : part moyenne du surplus portée au grenier, chez ceux qui en ont un (1 : tout ; 0 : rien) ; la courbe s’interrompt aux saisons où personne n’a de surplus. Pointillés : le dû en vigueur, fixé par le chef s’il y en a un.',
-    lines: [
-      { label: 'part moyenne', color: '#c9822b', value: (m) => (m.withSurplus > 0 ? m.meanShare : NaN) },
-      { label: 'dû', color: '--muted', value: (m) => m.due, dashed: true },
-    ],
+    title: 'Part du dû payée',
+    explanation: 'Le dû est un nombre de poissons que chaque foyer doit porter au grenier à chaque saison (fiche 0035). Orange : part moyenne du dû payée par ceux qui pêchent (1 : tout le dû ; 0 : rien) ; la courbe s’interrompt aux saisons où le dû est nul. Ce que chacun donne en plus du dû n’y compte pas.',
+    lines: [{ label: 'part du dû payée', color: '#c9822b', value: (m) => (m.due > 0 ? m.meanShare : NaN) }],
     max: 1,
   },
   {
@@ -36,7 +33,7 @@ const SERIES: Series[] = [
   },
   {
     title: 'Grenier',
-    explanation: 'Poissons gardés au grenier à la fin de chaque saison. Il reçoit ce que chacun y porte, nourrit le chef et secourt ceux à qui il manque de quoi manger ; il ne rend rien d’autre.',
+    explanation: 'Poissons gardés au grenier à la fin de chaque saison. Il reçoit le dû et les dons, nourrit le chef et secourt ceux à qui il manque de quoi manger ; il ne rend rien d’autre.',
     lines: [{ label: 'grenier', color: '#c9822b', value: (m) => m.granary }],
   },
   {

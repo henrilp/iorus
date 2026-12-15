@@ -1,13 +1,14 @@
 /**
  * Outil de robustesse : quels résultats du modèle tiennent quand on fait varier les hypothèses ?
  * Lancé par `pnpm robustness` (voir scripts/robustness.mjs), qui écrit le rapport Markdown
- * sur la sortie standard et la progression sur la sortie d'erreur.
+ * sur la sortie standard, partie par partie dès que chacune est finie (un arrêt en cours de route ne perd que
+ * la partie en cours), et la progression sur la sortie d'erreur.
  *
  * Options :
  *   --params a,b      ne balayer que ces paramètres
  *   --factors 0.5,2   facteurs appliqués aux valeurs par défaut (défaut : 0.5,0.75,1.5,2)
  *   --seeds 10        nombre de graines (défaut : 5, comme les tests ; au moins GAME_MIN_SEEDS pour la configuration du jeu)
- *   --only sweep|game|life|lake ne produire qu'une partie du rapport
+ *   --only sweep,game ne produire que ces parties du rapport (une ou plusieurs, séparées par des virgules)
  *                    (sweep : valeurs par défaut du moteur ; game : configuration du jeu et voisinage, fiche 0029 ;
  *                    life : configuration de la vie jouée, fiche 0032 ;
  *                    lake : le lac seul et les indicateurs du village mélangé, fiche 0031)
@@ -50,9 +51,12 @@ function parseArgs(args: string[]) {
     params: get('params')?.split(',') as (keyof SimParams)[] | undefined,
     factors: get('factors')?.split(',').map(Number) ?? DEFAULT_FACTORS,
     seeds: Array.from({ length: seedCount }, (_, i) => i + 1),
-    only: get('only') as 'sweep' | 'game' | 'life' | 'lake' | undefined,
+    only: get('only')?.split(',') as Part[] | undefined,
   };
 }
+
+type Part = 'sweep' | 'game' | 'life' | 'lake';
+const PARTS: Part[] = ['sweep', 'game', 'life', 'lake'];
 
 /** F1, F2… pour les faits, H1, H2… pour les hypothèses, dans l'ordre de `ALL_CHECKS`. */
 function checkCodes(): string[] {
@@ -210,22 +214,36 @@ function neighborReport(seeds: number[], progress: (message: string) => void): s
   return lines;
 }
 
-/** Produit le rapport. `progress` reçoit des messages d'avancement (le module reste sans dépendance à Node). */
-export function main(argv: string[], progress: (message: string) => void = () => {}): string {
+/**
+ * Produit le rapport. `write` reçoit chaque partie dès qu'elle est finie, `progress` des messages d'avancement
+ * (le module reste sans dépendance à Node).
+ */
+export function main(argv: string[], write: (part: string) => void, progress: (message: string) => void = () => {}): void {
   const opts = parseArgs(argv);
+  const unknown = opts.only?.filter((part) => !PARTS.includes(part));
+  if (unknown?.length) throw new Error(`--only : partie inconnue ${unknown.join(', ')} (attendu : ${PARTS.join(', ')})`);
+  const wanted = (part: Part) => opts.only === undefined || opts.only.includes(part);
   const started = Date.now();
-  const lines: string[] = ['# Robustesse du modèle', ''];
+  let lines: string[] = ['# Robustesse du modèle', ''];
+  /** Écrit ce qui est prêt, pour qu'un arrêt ne perde que la partie en cours. */
+  const flush = () => {
+    write(lines.join('\n') + '\n');
+    lines = [];
+  };
   lines.push(
     `Graines : ${opts.seeds.length}, et au moins ${GAME_MIN_SEEDS} pour la configuration du jeu et celle de la vie jouée. Les vérifications sont exactement celles des tests (src/checks/), avec les mêmes seuils.`,
     '',
   );
 
-  if (opts.only === undefined || opts.only === 'sweep') {
+  flush();
+
+  if (wanted('sweep')) {
     const params = opts.params ?? sweepableParams();
     const variations = sweep(params, opts.factors, opts.seeds, (done, total) => {
       progress(`\rbalayage : ${done}/${total}${done === total ? '\n' : ''}`);
     });
     lines.push(...sweepReport(variations, opts.factors, opts.seeds));
+    flush();
   }
   // La configuration du jeu et celle de la vie jouée se vérifient sur au moins GAME_MIN_SEEDS graines.
   const configSeeds =
@@ -240,7 +258,7 @@ export function main(argv: string[], progress: (message: string) => void = () =>
       (done, total) => progress(`\r${label} : ${done}/${total}${done === total ? '\n' : ''}`),
       base,
     );
-  if (opts.only === undefined || opts.only === 'game') {
+  if (wanted('game')) {
     const base = GAME_CHECK_PARAMS;
     const variations = configSweep(base, 'configuration du jeu');
     const intro = [
@@ -252,9 +270,11 @@ export function main(argv: string[], progress: (message: string) => void = () =>
       '',
     ];
     lines.push(...sweepReport(variations, opts.factors, configSeeds, base, 'Avec la configuration du jeu', intro));
+    flush();
     lines.push(...neighborReport(configSeeds, progress));
+    flush();
   }
-  if (opts.only === undefined || opts.only === 'life') {
+  if (wanted('life')) {
     const base = LIFE_CHECK_PARAMS;
     const variations = configSweep(base, 'configuration de la vie jouée');
     const intro = [
@@ -266,10 +286,11 @@ export function main(argv: string[], progress: (message: string) => void = () =>
       '',
     ];
     lines.push(...sweepReport(variations, opts.factors, configSeeds, base, 'Avec la configuration de la vie jouée', intro));
+    flush();
   }
-  if (opts.only === undefined || opts.only === 'lake') {
+  if (wanted('lake')) {
     lines.push(...lakeReport(opts.seeds, progress));
+    flush();
   }
   progress(`terminé en ${Math.round((Date.now() - started) / 1000)} s\n`);
-  return lines.join('\n');
 }

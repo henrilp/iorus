@@ -269,7 +269,7 @@ export class WalkScene extends Phaser.Scene {
     this.player.root.setScale(session.playerAdult ? 1 : 0.85);
     this.player.mark.setY(-30 + Math.sin(this.time.now / 250));
     // Le panier, une fois la pêche faite, jusqu'au grenier.
-    const carrying = session.casts !== null && session.given === null && session.surplusFish > 0;
+    const carrying = session.casts !== null && session.given === null && session.carryMax > 0;
     this.player.carried.setVisible(carrying);
   }
 

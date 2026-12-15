@@ -34,10 +34,12 @@ export interface SimParams {
   leanYearSeverity: number;
 
   // Le grenier
-  /** Le dû : part du surplus que chacun est censé porter au grenier, quand aucun chef ne l'a fixé. */
-  dueRate: number;
-  /** Le dû le plus haut qu'un chef peut fixer. */
-  dueRateMax: number;
+  /** Le dû : poissons que chaque foyer doit porter au grenier à chaque saison, quand aucun chef ne l'a fixé (fiche 0035). */
+  dueAmount: number;
+  /** Le dû le plus haut qu'un chef peut fixer, en poissons par foyer et par saison. */
+  dueAmountMax: number;
+  /** Part la plus haute de ce qui reste du surplus, une fois le dû payé, qu'un villageois très généreux donne en plus. */
+  giftShare: number;
 
   // Comportement
   /**
@@ -125,8 +127,9 @@ export const DEFAULT_PARAMS: SimParams = {
   leanYearSeasons: 4,
   leanYearSeverity: 0.5,
 
-  dueRate: 0.3,
-  dueRateMax: 0.6,
+  dueAmount: 1,
+  dueAmountMax: 4,
+  giftShare: 0.1,
 
   conditionalSlope: 0.9,
   beliefLearningRate: 0.4,

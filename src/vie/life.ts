@@ -32,8 +32,8 @@ export const PACING = {
   /** Délai minimal, en saisons, avant qu'un même moment revienne. */
   cooldown: { hunger: 8, sanctioned: 8, childOffer: 20, cheater: 4, hungryNeighbor: 4 },
   /**
-   * Saisons de suite en faute avant qu'un voisin soit signalé : au grenier, sous le dû moins l'écart toléré
-   * (comptées aux saisons où il avait un surplus) ; au lac, nettement moins modéré que la moyenne.
+   * Saisons de suite en faute avant qu'un voisin soit signalé : au grenier, nettement moins que le dû payé (comptées
+   * aux saisons où il y avait un dû) ; au lac, nettement moins modéré que la moyenne.
    */
   cheaterStreak: 2,
   /** Nombre de voisins dont on parle quand le voisinage du moteur est désactivé. */
@@ -44,16 +44,20 @@ export const PACING = {
 
 export type Stance<T> = { label: string; value: T };
 
+/** Au grenier, la part du dû payée et le don en plus, de 0 à 1 (fiche 0035). */
+export type GranaryStance = { label: string; share: number | 'neighbors'; gift: number };
+
 /**
  * Les mots de la ligne de conduite et la valeur que reçoit le moteur (choix du prototype, affichés à côté des mots).
- * Au grenier, une part du surplus : ce qui reste de la prise une fois le foyer nourri. Au lac, une modération : on
- * pêche toujours d'abord ce que mange son foyer, la modération ne porte que sur l'effort au-delà (fiche 0031).
+ * Au grenier, la part du dû payée et le don en plus (fiche 0035). Au lac, une modération : on pêche toujours d'abord
+ * ce que mange son foyer, la modération ne porte que sur l'effort au-delà (fiche 0031).
  */
-export const SHARE_STANCES: Stance<number | 'neighbors'>[] = [
-  { label: 'presque rien', value: 0.1 },
-  { label: 'un peu', value: 0.3 },
-  { label: 'comme mes voisins', value: 'neighbors' },
-  { label: 'beaucoup', value: 0.7 },
+export const SHARE_STANCES: GranaryStance[] = [
+  { label: 'rien', share: 0, gift: 0 },
+  { label: 'la moitié du dû', share: 0.5, gift: 0 },
+  { label: 'comme mes voisins', share: 'neighbors', gift: 0 },
+  { label: 'le dû', share: 1, gift: 0 },
+  { label: 'le dû et un peu plus', share: 1, gift: 1 },
 ];
 export const RESTRAINT_STANCES: Stance<number | 'neighbors'>[] = [
   { label: 'tout ce que je peux', value: 0 },
@@ -141,8 +145,8 @@ function chiefPathText(path: ChiefPath, k: number): string {
       return k > 1 ? `${among} qui ont le plus gagné cette année` : 'la personne qui a le plus gagné cette année';
     case 'mostGenerous':
       return k > 1
-        ? `${among} qui ont porté au grenier la plus grande part de leur surplus cette année`
-        : 'la personne qui a porté au grenier la plus grande part de son surplus cette année';
+        ? `${among} qui ont le plus apporté au grenier cette année`
+        : 'la personne qui a le plus apporté au grenier cette année';
     case 'heir':
       return 'à la suite de son parent, selon la coutume du village';
   }
@@ -158,12 +162,20 @@ export function rulesText(granary: boolean, lake: boolean): string {
 
 /** Le dû, dit en une phrase. */
 export function dueText(due: number): string {
-  return due > 0 ? `le dû est de ${pct(due)} du surplus` : 'il n’y a pas de dû';
+  return due > 0 ? `le dû est de ${plural(due, 'poisson')} par foyer et par saison` : 'il n’y a pas de dû';
 }
 
-/** Les dûs qu'un chef peut fixer : de 0 au maximum, par dixièmes. */
+/** Les dûs qu'un chef peut fixer : de 0 au maximum, en poissons entiers (fiche 0035). */
 export function dueChoices(max: number): number[] {
-  return Array.from({ length: Math.floor(max * 10 + 1e-9) + 1 }, (_, i) => i / 10);
+  return Array.from({ length: Math.floor(max + 1e-9) + 1 }, (_, i) => i);
+}
+
+/** La conduite au grenier, dite avec les mots des postures quand elle en est une. */
+export function granaryLabel(c: { share: number | 'neighbors'; gift: number }): string {
+  const known = SHARE_STANCES.find((x) => x.share === c.share && (x.share === 'neighbors' || Math.abs(x.gift - c.gift) < 1e-9));
+  if (known) return known.label;
+  if (c.share === 'neighbors') return 'comme mes voisins';
+  return `${pct(c.share)} du dû` + (c.gift > 0 ? `, et un don (${pct(c.gift)} du plus haut)` : '');
 }
 
 export function stanceLabel(stances: Stance<number | 'neighbors'>[], value: number | 'neighbors'): string {
@@ -182,17 +194,17 @@ interface Snapshot {
   lake: number;
   granary: number;
   due: number;
-  /** Part moyenne du surplus portée au grenier sur la dernière année ; null si presque personne n'avait de surplus. */
+  /** Part moyenne du dû payée sur la dernière année ; null si le dû était nul. */
   meanShare: number | null;
   shares: Map<number, number>;
 }
 
 /**
- * Part moyenne du surplus portée au grenier sur quelques saisons, pondérée par le nombre de ceux qui avaient un surplus ;
- * null si personne n'en avait (la moyenne du moteur vaut alors 0, ce qui se lirait « personne ne donne rien »).
+ * Part moyenne du dû payée sur quelques saisons, pondérée par le nombre d'adultes ; null si le dû était nul (la moyenne
+ * du moteur vaut alors 0, ce qui se lirait « personne ne paie rien »).
  */
 function shareOver(seasons: SeasonMetrics[]): number | null {
-  const weights = seasons.map((m) => m.withSurplus * m.adults);
+  const weights = seasons.map((m) => (m.due > 0 ? m.adults : 0));
   const total = weights.reduce((a, b) => a + b, 0);
   if (total < 1) return null;
   return seasons.reduce((a, m, i) => a + m.meanShare * (weights[i] ?? 0), 0) / total;
@@ -218,7 +230,7 @@ export class LifeSession {
   private readonly lastShown = new Map<string, number>();
   private readonly shareStreak = new Map<number, number>();
   private readonly lakeStreak = new Map<number, number>();
-  /** Parts du surplus portées au grenier sur les quatre dernières saisons avec un surplus, par villageois. */
+  /** Poissons portés au grenier (dû et don) sur les quatre dernières saisons où il a pêché, par villageois. */
   private readonly recentShares = new Map<number, number[]>();
   private snapshot: Snapshot | null = null;
   private decade: string[] = [];
@@ -242,7 +254,7 @@ export class LifeSession {
   /** Une vie sur ces réglages ; avec `resume`, elle reprend au point de reprise d'une vie précédente. */
   constructor(settings: LifeSettings, resume?: Checkpoint) {
     this.settings = settings;
-    const conduct: PlayerConduct = { share: 'neighbors', restraint: 'neighbors', children: false };
+    const conduct: PlayerConduct = { share: 'neighbors', gift: 0, restraint: 'neighbors', children: false };
     this.sim = new Simulation({ ...settings, life: { conduct } });
     this.start = resume ? 'handover' : 'birth';
     this.playerId = this.sim.state.controlledId!;
@@ -365,7 +377,7 @@ export class LifeSession {
     const l = n.last;
     if (!l.actor) return this.sim.state.chief?.id === n.id ? 'chef, ne pêche pas' : 'n’a pas pêché';
     const parts = [`a pêché ${fmt(l.caught)}`];
-    parts.push(l.surplus > 0 ? `a porté ${fmt(l.deposited)} au grenier sur un surplus de ${fmt(l.surplus)}` : 'sans surplus');
+    parts.push(`a porté ${fmt(l.deposited)} au grenier pour un dû de ${fmt(l.owed)}`);
     if (l.relief > 0) parts.push(`secouru par le grenier : ${fmt(l.relief)}`);
     return parts.join(', ');
   }
@@ -396,7 +408,7 @@ export class LifeSession {
     if (!this.sim.act({ kind: 'conduct', conduct: next })) return;
     if (quiet) return;
     const age = Math.floor(this.ageYears);
-    if (change.share !== undefined) this.note('choice', `À ${age} ans, tu choisis de porter ${toYou(stanceLabel(SHARE_STANCES, next.share))} de ton surplus au grenier.`);
+    if (change.share !== undefined || change.gift !== undefined) this.note('choice', `À ${age} ans, tu choisis de porter au grenier ${toYou(granaryLabel(next))}.`);
     if (change.restraint !== undefined) this.note('choice', `À ${age} ans, tu choisis de pêcher ${toYou(stanceLabel(RESTRAINT_STANCES, next.restraint))}.`);
     if (change.children !== undefined)
       this.note('choice', next.children ? `À ${age} ans, tu veux des enfants.` : `À ${age} ans, tu ne veux pas d’enfant.`);
@@ -468,20 +480,20 @@ export class LifeSession {
     const start = this.snapshotNow();
     for (let d = 1; d <= PACING.epilogueDecades && !sim.state.extinct; d++) {
       const decade = sim.runYears(10);
-      // Les parts se comparent sur une année entière : en hiver, beaucoup n'ont pas de surplus.
+      // Les parts se comparent sur une année entière.
       const share = shareOver(decade.slice(-this.p.seasonsPerYear));
       const lineage = sim.state.villagers.filter((v) => v.isPlayer);
-      const givers = lineage.filter((v) => v.last.actor && v.last.surplus > 0);
+      const givers = lineage.filter((v) => v.last.actor);
       const lineageText =
         lineage.length === 0
           ? 'plus aucun de tes descendants n’est en vie'
           : `${plural(lineage.length, 'descendant')} en vie` +
-            (givers.length > 0 ? `, qui portent au grenier en moyenne ${pct(mean(givers.map((v) => v.last.share)))} de leur surplus` : '');
+            (givers.length > 0 ? `, qui portent au grenier en moyenne ${fmt(mean(givers.map((v) => v.last.deposited)))} poissons par saison` : '');
       const starved = decade.reduce((a, m) => a + m.starved, 0);
       const village =
         share === null
-          ? 'Au village, presque personne n’a de surplus à porter au grenier'
-          : `Au village, on porte en moyenne ${pct(share)} de son surplus au grenier` + (start.meanShare !== null ? ` (${pct(start.meanShare)} à ta mort)` : '');
+          ? 'Au village, il n’y a pas de dû'
+          : `Au village, on paie en moyenne ${pct(share)} du dû` + (start.meanShare !== null ? ` (${pct(start.meanShare)} à ta mort)` : '');
       this.note(
         'epilogue',
         `${d * 10} ans après ta mort : ${sim.state.villagers.length} villageois, ${lineageText}. ` +
@@ -576,9 +588,9 @@ export class LifeSession {
       }
     }
 
-    // Mêmes critères que les sanctions du moteur : au grenier, celui qui a un surplus et en porte moins que le dû moins
-    // l'écart toléré (une saison sans surplus ne compte ni pour ni contre) ; au lac, une modération nettement sous la
-    // moyenne de ceux qui pêchent. Le chef ne pêche ni ne verse : sa série s'arrête.
+    // Mêmes critères que les sanctions du moteur : au grenier, celui qui paie nettement moins que le dû, qu'il ait pu
+    // payer ou non (une saison sans dû ne compte ni pour ni contre) ; au lac, une modération nettement sous la moyenne
+    // de ceux qui pêchent. Le chef ne pêche ni ne verse : sa série s'arrête.
     const actors = s.villagers.filter((v) => v.last.actor);
     const avgRestraint = mean(actors.map((v) => v.last.restraint));
     for (const v of this.adults()) {
@@ -587,13 +599,14 @@ export class LifeSession {
         this.lakeStreak.set(v.id, 0);
         continue;
       }
-      if (v.last.surplus > 0) {
-        this.shareStreak.set(v.id, v.last.share < s.due - this.p.sanctionGap ? (this.shareStreak.get(v.id) ?? 0) + 1 : 0);
-        const list = this.recentShares.get(v.id) ?? [];
-        list.push(v.last.share);
-        if (list.length > spy) list.shift();
-        this.recentShares.set(v.id, list);
+      if (v.last.owed > 0) {
+        const short = 1 - v.last.paid / v.last.owed > this.p.sanctionGap;
+        this.shareStreak.set(v.id, short ? (this.shareStreak.get(v.id) ?? 0) + 1 : 0);
       }
+      const list = this.recentShares.get(v.id) ?? [];
+      list.push(v.last.deposited);
+      if (list.length > spy) list.shift();
+      this.recentShares.set(v.id, list);
       this.lakeStreak.set(v.id, v.last.restraint < avgRestraint - this.p.sanctionGap ? (this.lakeStreak.get(v.id) ?? 0) + 1 : 0);
     }
     for (const id of this.recentShares.keys()) if (!now.has(id)) this.recentShares.delete(id);
@@ -614,7 +627,7 @@ export class LifeSession {
       title: 'Des nouveaux venus',
       lines: [
         `${names.length} personnes venues d’ailleurs s’installent au bout du village : ${names.join(', ')}.`,
-        `Leurs maisons prolongent la rive. Comme tout le monde, elles pêcheront au lac, porteront au grenier une part de leur surplus, et le grenier les secourra s’il leur manque de quoi manger. Le village compte maintenant ${this.sim.state.villagers.length} habitants.`,
+        `Leurs maisons prolongent la rive. Comme tout le monde, elles pêcheront au lac, porteront le dû au grenier, et le grenier les secourra s’il leur manque de quoi manger. Le village compte maintenant ${this.sim.state.villagers.length} habitants.`,
       ],
       choices: [],
     });
@@ -717,12 +730,11 @@ export class LifeSession {
       );
     } else {
       const need = this.need(v);
-      const due = s.due * l.surplus;
       parts.push(
-        l.surplus > 0
-          ? `Tu as pêché ${fmt(l.caught)} ; ton foyer en mange ${fmt(need)}, il en reste ${fmt(l.surplus)}. ` +
-              `Tu en as porté ${fmt(l.deposited)} au grenier${s.due > 0 ? ` ; le dû : ${fmt(due)}` : ''}.`
-          : `Tu as pêché ${fmt(l.caught)} ; ton foyer en mange ${fmt(need)} : rien à porter au grenier.`,
+        (l.surplus > 0
+          ? `Tu as pêché ${fmt(l.caught)} ; ton foyer en mange ${fmt(need)}, il en reste ${fmt(l.surplus)}. `
+          : `Tu as pêché ${fmt(l.caught)} ; ton foyer en mange ${fmt(need)}, il ne reste rien de ta pêche. `) +
+          `Au grenier : ${fmt(l.paid)} pour un dû de ${fmt(l.owed)}${l.gift > 0 ? `, et ${fmt(l.gift)} de plus` : ''}.`,
       );
       if (l.relief > 0) parts.push(`Il te manquait de quoi manger : le grenier t’a secouru de ${fmt(l.relief)}.`);
     }
@@ -782,7 +794,7 @@ export class LifeSession {
 
   private snapshotNow(): Snapshot {
     const s = this.sim.state;
-    // Les parts se comparent sur la dernière année : en hiver, beaucoup n'ont pas de surplus.
+    // Les parts se comparent sur la dernière année.
     const year = s.history.slice(-this.p.seasonsPerYear);
     return {
       ageYears: Math.floor(this.ageYears),
@@ -812,7 +824,7 @@ export class LifeSession {
     lines.push(`Le village compte ${now.population} habitants ; il en avait ${then.population}.`);
     lines.push(`Le lac est à ${pct(now.lake)} ; il était à ${pct(then.lake)}.`);
     lines.push(`Le grenier garde ${fmt(Math.round(now.granary))} poissons ; il en gardait ${fmt(Math.round(then.granary))}.`);
-    if (now.due !== then.due) lines.push(`Le dû est passé de ${pct(then.due)} à ${pct(now.due)} du surplus.`);
+    if (now.due !== then.due) lines.push(`Le dû est passé de ${plural(then.due, 'poisson')} à ${plural(now.due, 'poisson')} par foyer.`);
     this.decade = [];
     this.push({ id: 'decade', title: childhood ? `${age} ans : ton enfance a passé` : `${age} ans : dix ans ont passé`, lines, choices: [] });
 
@@ -822,25 +834,25 @@ export class LifeSession {
       if (share === undefined) continue;
       const before = childhood ? undefined : then.shares.get(n.id);
       if (childhood) {
-        around.push(`${this.relation(n)} : « Je porte au grenier ${pct(share)} de mon surplus. »`);
+        around.push(`${this.relation(n)} : « Je porte au grenier ${fmt(share)} poissons par saison. »`);
       } else if (before !== undefined) {
         around.push(
-          `${this.relation(n)} : « Je porte au grenier ${pct(share)} de mon surplus. J’en portais ${pct(before)} quand tu avais ${then.ageYears} ans. »`,
+          `${this.relation(n)} : « Je porte au grenier ${fmt(share)} poissons par saison. J’en portais ${fmt(before)} quand tu avais ${then.ageYears} ans. »`,
         );
       } else {
         const parent = this.byId(n.parentId);
         const origin = parent ? `, enfant de ${villagerName(parent.id)},` : '';
-        around.push(`${villagerName(n.id)}${origin} vit maintenant près de chez toi : « Je porte au grenier ${pct(share)} de mon surplus. »`);
+        around.push(`${villagerName(n.id)}${origin} vit maintenant près de chez toi : « Je porte au grenier ${fmt(share)} poissons par saison. »`);
       }
     }
     if (childhood && now.meanShare !== null) {
-      around.push(`Au village, on porte en moyenne ${pct(now.meanShare)} de son surplus au grenier.`);
+      around.push(`Au village, on paie en moyenne ${pct(now.meanShare)} du dû.`);
     } else if (now.meanShare !== null && then.meanShare !== null) {
       around.push(
-        `Au village, on porte en moyenne ${pct(now.meanShare)} de son surplus au grenier ; c’était ${pct(then.meanShare)} quand tu avais ${then.ageYears} ans.`,
+        `Au village, on paie en moyenne ${pct(now.meanShare)} du dû ; c’était ${pct(then.meanShare)} quand tu avais ${then.ageYears} ans.`,
       );
     } else if (now.meanShare === null) {
-      around.push('Au village, presque personne n’a eu de surplus à porter au grenier cette année.');
+      around.push('Au village, il n’y a pas eu de dû cette année.');
     }
     this.push({ id: 'around', title: childhood ? 'Autour de toi' : 'Ce qui a changé autour de toi', lines: around, choices: [] });
 
@@ -850,9 +862,9 @@ export class LifeSession {
         const lines2 = grown.map((c) => {
           const ns = this.sim.neighbors(c.id, 2).filter((n) => isAdult(n, this.p));
           const near = ns.map((n) => this.recentShares.get(n.id)).filter((x): x is number[] => !!x && x.length > 0);
-          const range = near.length > 0 ? ` Autour de moi, on en porte ${near.map((x) => pct(mean(x))).join(' et ')}.` : '';
+          const range = near.length > 0 ? ` Autour de moi, on en porte ${near.map((x) => fmt(mean(x))).join(' et ')}.` : '';
           const own = this.recentShares.get(c.id);
-          const mine = own && own.length > 0 ? `Je porte au grenier ${pct(mean(own))} de mon surplus.` : 'Je n’ai pas eu de surplus cette année.';
+          const mine = own && own.length > 0 ? `Je porte au grenier ${fmt(mean(own))} poissons par saison.` : 'Je n’ai pas pêché cette année.';
           return `${villagerName(c.id)} : « ${mine}${range} »`;
         });
         this.push({ id: 'children', title: 'Tes enfants adultes', lines: lines2, choices: [] });
@@ -910,7 +922,7 @@ export class LifeSession {
     if (parent && this.sim.state.chief?.id === parent.id && p.hereditaryChief)
       lines.push(`${name} est le chef du village. Selon la coutume, la place passe à ses enfants : elle te reviendra quand tu auras ${p.chiefHandoverAge} ans, ou plus tôt si ${name} meurt avant.`);
     lines.push(
-      `Chaque saison, les adultes pêchent depuis leur cabane, nourrissent leur foyer, et portent au grenier commun une part de ce qui leur reste. Le grenier garde ce qu’on y porte ; il nourrit ceux à qui il manque de quoi manger, et ne rend rien d’autre.${chief} Aujourd’hui, ${dueText(this.sim.state.due)}.`,
+      `Chaque saison, les adultes pêchent depuis leur cabane, nourrissent leur foyer, et portent au grenier commun le dû, un nombre de poissons fixé par le chef, parfois un peu plus. Le grenier garde ce qu’on y porte ; il nourrit ceux à qui il manque de quoi manger, et ne rend rien d’autre.${chief} Aujourd’hui, ${dueText(this.sim.state.due)}.`,
       own,
     );
     if (born) lines.push(`Ton enfance va passer d’un trait. Le premier chapitre commence à tes ${PACING.chapterAges[0]} ans.`);
@@ -940,21 +952,21 @@ export class LifeSession {
       ].filter(Boolean),
       choices: RESTRAINT_STANCES.map((st) => ({ label: `Pêcher ${st.label}`, run: () => this.setConduct({ restraint: st.value }) })),
     });
-    const giver = [fisher, ...around].find((n) => n && n.last.surplus > 0);
-    const shares = around.filter((n) => n.last.surplus > 0).map((n) => Math.round(n.last.share * 100));
-    const range = shares.length > 1 ? ` Les voisins, entre ${Math.min(...shares)} et ${Math.max(...shares)} %.` : '';
+    const giver = [fisher, ...around].find((n) => n && n.last.actor);
+    const given = around.map((n) => n.last.deposited);
+    const range = given.length > 1 ? ` Les voisins, entre ${fmt(Math.min(...given))} et ${fmt(Math.max(...given))}.` : '';
     this.push({
       id: 'first-deposit',
       title: 'Le grenier',
       speaker: giver ? this.relation(giver) : undefined,
       lines: [
         giver
-          ? `« Cette saison, il me restait ${fmt(giver.last.surplus)} une fois mon foyer nourri. J’en ai porté ${fmt(giver.last.deposited)} au grenier, ${pct(giver.last.share)}.${range} »`
+          ? `« Cette saison, il me restait ${fmt(giver.last.surplus)} une fois mon foyer nourri. J’ai porté ${fmt(giver.last.deposited)} au grenier, pour un dû de ${fmt(giver.last.owed)}.${range} »`
           : '',
-        `Ce qui reste de ta prise une fois ton foyer nourri, tu le gardes ou tu en portes une part au grenier. Aujourd’hui, ${dueText(this.sim.state.due)}. Le grenier garde ${fmt(Math.round(this.sim.state.granary))} poissons.`,
-        'Quelle part de ton surplus vas-tu porter au grenier ?',
+        `Chaque foyer doit porter au grenier le dû, sur ce qui reste une fois le foyer nourri, puis sur sa réserve ; on peut donner un peu plus, sur ce qui reste de sa pêche. Aujourd’hui, ${dueText(this.sim.state.due)}. Le grenier garde ${fmt(Math.round(this.sim.state.granary))} poissons.`,
+        'Que vas-tu porter au grenier ?',
       ].filter(Boolean),
-      choices: SHARE_STANCES.map((st) => ({ label: `Porter ${st.label}`, run: () => this.setConduct({ share: st.value }) })),
+      choices: SHARE_STANCES.map((st) => ({ label: `Porter ${st.label}`, run: () => this.setConduct({ share: st.share, gift: st.gift }) })),
     });
     return true;
   }
@@ -979,10 +991,10 @@ export class LifeSession {
             ? `Tu deviens chef à la suite de ton parent, selon la coutume du village. Ta place passera à l’aîné de tes enfants, ou à celui que tu désigneras, quand il aura ${p.chiefHandoverAge} ans.`
             : `Le sort te désigne ${chiefPathText(chief.path, p.chiefCandidates)}. Tu deviens chef${this.chiefTermText('tu')}.`,
           `Tant que tu es chef, tu ne pêches pas et tu ne portes rien au grenier : le grenier nourrit ton foyer, avant de secourir les autres. S’il est vide, tu manges sur ta réserve. Il garde aujourd’hui ${fmt(Math.round(st.granary))} poissons.`,
-          `Tu fixes le dû : la part de son surplus que chacun est censé porter au grenier, de 0 à ${pct(p.dueRateMax)}. Le dû n’oblige à rien : il sert de repère aux sanctions du grenier. Aujourd’hui, ${dueText(st.due)}.`,
+          `Tu fixes le dû : le nombre de poissons que chaque foyer doit porter au grenier à chaque saison, de 0 à ${p.dueAmountMax}. Un adulte en mange ${fmt(p.consumption)} par saison. Il se paie sur ce qui reste une fois le foyer nourri, puis sur la réserve, même quand la pêche est mauvaise. Sans sanctions, rien n’oblige à le payer en entier. Aujourd’hui, ${dueText(st.due)}.`,
         ],
-        choices: dueChoices(p.dueRateMax).map((due) => ({
-          label: due > 0 ? `Le dû : ${pct(due)} du surplus` : 'Pas de dû',
+        choices: dueChoices(p.dueAmountMax).map((due) => ({
+          label: due > 0 ? `Le dû : ${plural(due, 'poisson')}` : 'Pas de dû',
           run: () => this.setRules(this.p.sanctionsEnabled, this.p.lakeSanctionsEnabled, due),
         })),
       });
@@ -990,7 +1002,7 @@ export class LifeSession {
         id: 'chief-sanctions',
         title: 'Les sanctions',
         lines: [
-          `Tu décides aussi quelles sanctions sont autorisées. Une sanction coûte ${fmt(p.sanctionCost)} à qui la donne et fait perdre ${fmt(p.sanctionFine)} à qui la reçoit. Au grenier, elle vise qui a un surplus et en porte nettement moins que le dû ; au lac, qui se modère nettement moins que les autres. Aujourd’hui, ${rulesText(p.sanctionsEnabled, p.lakeSanctionsEnabled)}.`,
+          `Tu décides aussi quelles sanctions sont autorisées. Une sanction coûte ${fmt(p.sanctionCost)} à qui la donne et fait perdre ${fmt(p.sanctionFine)} à qui la reçoit. Au grenier, elle vise qui porte nettement moins que le dû, qu’il ait pu payer ou non ; au lac, qui se modère nettement moins que les autres. Aujourd’hui, ${rulesText(p.sanctionsEnabled, p.lakeSanctionsEnabled)}.`,
           'Ce que tu décides restera jusqu’au chef suivant, qui décidera à son tour. Tu peux changer d’avis tant que tu es chef, depuis le panneau des règles.',
         ],
         choices: (
@@ -1014,7 +1026,7 @@ export class LifeSession {
       ];
       if (v.last.actor) {
         lines.push(`Tu as pêché ${fmt(v.last.caught)} ; ton foyer en mange ${fmt(this.need(v))}. Ta réserve : ${fmt(v.wealth)}.`);
-        lines.push(`Tu portes ${this.conductText('share')} de ton surplus au grenier et tu pêches ${this.conductText('restraint')}.`);
+        lines.push(`Tu portes au grenier ${this.conductText('share')} et tu pêches ${this.conductText('restraint')}.`);
       }
       this.push({
         id: 'lean-year',
@@ -1024,11 +1036,11 @@ export class LifeSession {
         // On ne propose pas ce que le joueur fait déjà ; le chef, qui ne pêche pas, n'a rien à changer ici.
         choices: v.last.actor
           ? [
-              { label: 'Porter presque rien au grenier', change: { share: 0.1 } },
+              { label: 'Ne rien porter au grenier', change: { share: 0, gift: 0 } },
               { label: 'Pêcher tout ce que je peux', change: { restraint: 0 } },
-              { label: 'Porter beaucoup au grenier', change: { share: 0.7 } },
+              { label: 'Porter le dû et un peu plus', change: { share: 1, gift: 1 } },
             ]
-              .filter(({ change }) => Object.entries(change).some(([k, val]) => this.conduct?.[k as 'share' | 'restraint'] !== val))
+              .filter(({ change }) => Object.entries(change).some(([k, val]) => this.conduct?.[k as 'share' | 'gift' | 'restraint'] !== val))
               .map(({ label, change }) => ({ label, run: () => this.setConduct(change) }))
               .concat([{ label: 'Ne rien changer', run: () => undefined }])
           : [],
@@ -1047,12 +1059,12 @@ export class LifeSession {
           `Tu as eu faim ${plural(v.hungerSeasons, 'saison')} de suite. Après ${p.starvationSeasons} saisons de faim d’affilée, on meurt.`,
           isChief
             ? `Tu es chef : tu ne pêches pas, le grenier te nourrit tant qu’il a de quoi. Aujourd’hui, ${dueText(this.sim.state.due)} ; tu peux le changer depuis le panneau des règles.`
-            : `Tu portes ${this.conductText('share')} de ton surplus au grenier et tu pêches ${this.conductText('restraint')}.`,
+            : `Tu portes au grenier ${this.conductText('share')} et tu pêches ${this.conductText('restraint')}.`,
         ],
         choices: isChief
           ? []
           : [
-              { label: 'Porter presque rien au grenier', run: () => this.setConduct({ share: 0.1 }) },
+              { label: 'Ne rien porter au grenier', run: () => this.setConduct({ share: 0, gift: 0 }) },
               { label: 'Pêcher tout ce que je peux', run: () => this.setConduct({ restraint: 0 }) },
               { label: 'Ne rien changer', run: () => undefined },
             ],
@@ -1066,7 +1078,7 @@ export class LifeSession {
       const granary = v.last.sanctionsReceived > 0;
       const actors = this.sim.state.villagers.filter((a) => a.last.actor);
       const what = granary
-        ? `Tu as porté au grenier ${pct(v.last.share)} de ton surplus ; le dû est de ${pct(this.sim.state.due)}.`
+        ? `Tu as porté au grenier ${fmt(v.last.paid)}, pour un dû de ${fmt(v.last.owed)}.`
         : `Tu as pêché bien plus que les autres : ta modération est de ${pct(v.last.restraint)}, celle des autres de ${pct(mean(actors.map((a) => a.last.restraint)))} en moyenne.`;
       this.push({
         id: 'sanctioned',
@@ -1118,7 +1130,7 @@ export class LifeSession {
   private conductText(which: 'share' | 'restraint'): string {
     const c = this.conduct;
     if (!c) return '';
-    return toYou(which === 'share' ? stanceLabel(SHARE_STANCES, c.share) : stanceLabel(RESTRAINT_STANCES, c.restraint));
+    return toYou(which === 'share' ? granaryLabel(c) : stanceLabel(RESTRAINT_STANCES, c.restraint));
   }
 
   /** Après une saison de chapitre : un moment grave d'abord, sinon au plus un moment lié à ce que le joueur voit. */
@@ -1150,8 +1162,8 @@ export class LifeSession {
         const name = villagerName(cheat.id);
         // « Moi aussi » n'est proposé que si le joueur n'en est pas déjà là.
         const choices: Choice[] = [];
-        if (granary && v.last.actor && this.conduct?.share !== 0.1) {
-          choices.push({ label: 'Porter presque rien au grenier moi aussi', run: () => this.setConduct({ share: 0.1 }) });
+        if (granary && v.last.actor && this.conduct?.share !== 0) {
+          choices.push({ label: 'Ne rien porter au grenier moi aussi', run: () => this.setConduct({ share: 0, gift: 0 }) });
         }
         if (!granary && v.last.actor && this.conduct?.restraint !== 0) {
           choices.push({ label: 'Pêcher tout ce que je peux moi aussi', run: () => this.setConduct({ restraint: 0 }) });
@@ -1168,9 +1180,8 @@ export class LifeSession {
             },
           });
         }
-        const recent = this.recentShares.get(cheat.id) ?? [cheat.last.share];
         const line = granary
-          ? `« ${name} porte au grenier moins que le dû depuis plusieurs saisons : ${pct(mean(recent.slice(-PACING.cheaterStreak)))} de son surplus, quand le dû est de ${pct(this.sim.state.due)}. »`
+          ? `« ${name} paie moins que le dû depuis plusieurs saisons : ${fmt(cheat.last.paid)} cette saison, quand le dû est de ${fmt(cheat.last.owed)}. »`
           : `« ${name} pêche bien plus que les autres depuis plusieurs saisons : ${fmt(cheat.last.caught)} cette saison. Sa modération est de ${pct(cheat.last.restraint)}, celle des autres de ${pct(avgRestraint)} en moyenne. »`;
         this.push({
           id: 'cheater',
@@ -1188,7 +1199,8 @@ export class LifeSession {
     if (hungry && this.ready('hungry-neighbor', c.hungryNeighbor)) {
       const m = this.sim.state.history.at(-1);
       const choices: Choice[] = [];
-      if (v.last.actor && this.conduct?.share !== 0.7) choices.push({ label: 'Porter beaucoup au grenier', run: () => this.setConduct({ share: 0.7 }) });
+      if (v.last.actor && !(this.conduct?.share === 1 && this.conduct.gift === 1))
+        choices.push({ label: 'Porter le dû et un peu plus', run: () => this.setConduct({ share: 1, gift: 1 }) });
       if (choices.length > 0) choices.push({ label: 'Ne rien changer', run: () => undefined });
       this.push({
         id: 'hungry-neighbor',

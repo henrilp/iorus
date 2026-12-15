@@ -10,7 +10,10 @@ export interface Villager {
    * Fixée à la naissance (héritée du parent avec une petite variation).
    */
   influence: number;
-  /** Part de son surplus que le villageois croit que les autres portent au grenier. */
+  /**
+   * Ce que le villageois croit de la générosité des autres au grenier, entre 0 et 1 : la moyenne de leur écart au dû,
+   * où payer le dû vaut 0, ne pas le payer alors qu'on pouvait compte en moins, et le don en plus (fiche 0035).
+   */
   beliefShare: number;
   /** Modération que le villageois croit que les autres ont au lac (1 = personne ne pêche au-delà de son besoin). */
   beliefRestraint: number;
@@ -29,9 +32,9 @@ export interface Villager {
   yearIncome: number;
   /** Saisons passées adulte depuis le début de l'année, pour ramener le revenu à une moyenne par saison. */
   yearSeasons: number;
-  /** Parts du surplus versées dans l'année, aux saisons où il avait un surplus (pour désigner le plus généreux). */
+  /** Poissons apportés au grenier dans l'année, dû et don compris (pour désigner le plus généreux). */
   yearShare: number;
-  /** Nombre de ces saisons. */
+  /** Saisons où il a pêché dans l'année. */
   yearShareSeasons: number;
   parentId: number | null;
   /**
@@ -62,10 +65,18 @@ export interface LastActions {
   caught: number;
   /** Ce qui reste de la prise une fois le foyer nourri pour la saison. */
   surplus: number;
-  /** Part du surplus choisie. */
+  /** Part du dû qu'il voulait payer, entre 0 et 1. */
   share: number;
-  /** Poissons portés au grenier. */
+  /** Le dû de la saison, en poissons. */
+  owed: number;
+  /** Poissons du dû qu'il a payés : sa conformité fois le dû, au plus ce qui lui restait une fois les repas assurés. */
+  paid: number;
+  /** Poissons donnés en plus du dû, pris sur ce qui restait du surplus. */
+  gift: number;
+  /** Poissons portés au grenier : le dû payé et le don. */
   deposited: number;
+  /** Ce qu'il pouvait payer du dû : le dû, au plus ce qui lui restait une fois les repas assurés. */
+  payable: number;
   /** Secours reçu du grenier pour son foyer. */
   relief: number;
   /** Ce que le grenier a donné au foyer du chef. */
@@ -98,8 +109,16 @@ export type PlayerProfile = Traits;
  * « neighbors » : faire comme il croit que font ses voisins, c'est-à-dire suivre sa croyance.
  */
 export interface PlayerConduct {
-  /** Part du surplus portée au grenier, entre 0 et 1, ou « comme mes voisins ». */
+  /**
+   * Part du dû qu'il paie, entre 0 et 1, ou « comme mes voisins » : il paie et donne alors comme un villageois dont
+   * l'envie serait ce qu'il croit de la générosité des autres, sans peur (et `gift` est ignoré).
+   */
   share: number | 'neighbors';
+  /**
+   * Don en plus du dû, entre 0 (rien) et 1 (le plus haut : `giftShare` de ce qui reste du surplus, et au moins un
+   * poisson s'il en reste un).
+   */
+  gift: number;
   /**
    * Modération au lac, entre 0 (pêcher le plus possible) et 1 (ne pêcher que le besoin de son foyer),
    * ou « comme mes voisins ». Comme pour les autres, le besoin du foyer est pêché d'abord.
@@ -115,7 +134,7 @@ export type SanctionDomain = 'granary' | 'lake';
 export type PlayerAction =
   | { kind: 'conduct'; conduct: PlayerConduct }
   | { kind: 'sanction'; targetId: number; domain: SanctionDomain }
-  /** Seulement s'il est chef : les sanctions autorisées au village et le dû (borné par `dueRateMax`). */
+  /** Seulement s'il est chef : les sanctions autorisées au village et le dû (borné par `dueAmountMax`). */
   | { kind: 'rules'; granary: boolean; lake: boolean; due: number }
   /** Seulement s'il est chef, avec la chefferie héréditaire : celui de ses enfants qui lui succédera. */
   | { kind: 'heir'; heirId: number };
@@ -194,10 +213,17 @@ export interface SeasonMetrics {
   meanRestraint: number;
   /** Part de ceux qui pêchent qui ont un surplus. */
   withSurplus: number;
-  /** Part moyenne du surplus portée au grenier, chez ceux qui en ont un. */
+  /** Part moyenne du dû payée par ceux qui pêchent, quand le dû n'est pas nul (sinon 0). */
   meanShare: number;
-  /** Part de ceux qui ont un surplus qui en versent moins que le dû moins l'écart de sanction. */
+  /** Part de ceux qui pêchent qui paient nettement moins que le dû (écart au-delà de l'écart de sanction). */
   belowDue: number;
+  /** Poissons donnés en plus du dû cette saison, tous foyers confondus. */
+  gifts: number;
+  /**
+   * Niveau moyen du don, chez ceux à qui il restait du surplus une fois le dû payé : leur don rapporté au plus haut
+   * possible (`giftShare` de ce reste), entre 0 et 1 ; 0 si personne ne pouvait donner.
+   */
+  meanGiftLevel: number;
   deposited: number;
   relief: number;
   chiefTake: number;
@@ -233,7 +259,7 @@ export interface SimState {
   lakeCapacity: number;
   /** Poissons gardés au grenier, d'une saison et d'une année sur l'autre. */
   granary: number;
-  /** Le dû : part du surplus que chacun est censé porter au grenier. Fixé par le chef, sinon `dueRate`. */
+  /** Le dû : poissons que chaque foyer doit porter au grenier à chaque saison. Fixé par le chef, sinon `dueAmount`. */
   due: number;
   nextId: number;
   history: SeasonMetrics[];

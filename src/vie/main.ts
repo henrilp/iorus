@@ -2,6 +2,7 @@
  * Page du prototype « une vie », en texte. Toute la logique est dans life.ts ; ici, seulement l'affichage.
  */
 import { DEFAULT_PARAMS, LIFE_PARAMS, LIFE_SIZE, PARAM_SPECS, type Composition, type SimParams } from '../sim';
+import type { PlayerConduct } from '../sim/types';
 import { LifeSession, PACING, RESTRAINT_STANCES, SHARE_STANCES, dueChoices, type LifeRecord, type LifeSettings, type Stance } from './life';
 
 const setupEl = document.querySelector<HTMLElement>('#setup')!;
@@ -98,7 +99,8 @@ function renderSetup(): void {
       el('p', { class: 'help' }, `${PARAM_SPECS.chiefEnabled.help.fr} Mandat : ${DEFAULT_PARAMS.chiefTermYears} ans.`),
       el('label', { class: 'check' }, lifeBox('hereditaryChief'), ` ${PARAM_SPECS.hereditaryChief.label.fr}`),
       el('p', { class: 'help' }, `${PARAM_SPECS.hereditaryChief.help.fr} Passation à ${DEFAULT_PARAMS.chiefHandoverAge} ans.`),
-      el('p', { class: 'help' }, `${PARAM_SPECS.dueRate.label.fr} sans chef : ${Math.round(DEFAULT_PARAMS.dueRate * 100)} % du surplus. ${PARAM_SPECS.dueRate.help.fr}`),
+      el('p', { class: 'help' }, `${PARAM_SPECS.dueAmount.label.fr} sans chef : ${DEFAULT_PARAMS.dueAmount} poisson(s) par foyer et par saison. ${PARAM_SPECS.dueAmount.help.fr}`),
+      el('p', { class: 'help' }, `${PARAM_SPECS.giftShare.label.fr} : au plus ${Math.round(DEFAULT_PARAMS.giftShare * 100)} % de ce qui reste de la pêche une fois le dû payé. ${PARAM_SPECS.giftShare.help.fr}`),
     ),
     el(
       'fieldset',
@@ -182,6 +184,23 @@ function renderComparison(): HTMLElement {
 
 // --- La vie ---
 
+/** Les postures au grenier : la part du dû payée et le don (fiche 0035). */
+function granaryRadios(current: PlayerConduct, onPick: (share: number | 'neighbors', gift: number) => void): HTMLElement {
+  const box = el('div', { class: 'stances' });
+  SHARE_STANCES.forEach((st, i) => {
+    const input = el('input', { type: 'radio', name: 'share', value: String(i) });
+    input.checked = st.share === current.share && (st.share === 'neighbors' || st.gift === current.gift);
+    input.disabled = !session?.player;
+    input.addEventListener('change', () => {
+      onPick(st.share, st.gift);
+      render();
+    });
+    const value = st.share === 'neighbors' ? 'ce que tu crois qu’ils font' : `${num.format(st.share * 100)} % du dû${st.gift > 0 ? ', don le plus haut' : ''}`;
+    box.append(el('label', {}, input, ` ${st.label}`, el('span', { class: 'value' }, value)));
+  });
+  return box;
+}
+
 function stanceRadios(name: string, stances: Stance<number | 'neighbors'>[], current: number | 'neighbors', unit: string, onPick: (v: number | 'neighbors') => void): HTMLElement {
   const box = el('div', { class: 'stances' });
   stances.forEach((st, i) => {
@@ -227,7 +246,7 @@ function renderSide(s: LifeSession): void {
     el('dt', {}, 'Grenier'),
     el('dd', {}, `${num.format(Math.round(s.sim.state.granary))} poissons`),
     el('dt', {}, 'Le dû'),
-    el('dd', {}, `${Math.round(s.sim.state.due * 100)} % du surplus`),
+    el('dd', {}, `${s.sim.state.due} poisson(s) par foyer et par saison`),
   );
   const sections: HTMLElement[] = [el('section', {}, el('h2', {}, s.chapter < 0 ? 'Enfance' : `Chapitre ${s.chapter + 1} sur ${PACING.chapterAges.length}`), status)];
 
@@ -251,8 +270,8 @@ function renderSide(s: LifeSession): void {
         el('p', { class: 'help' }, 'Elle s’applique chaque saison, jusqu’à ce que tu la changes. Les valeurs à droite sont ce que reçoit le moteur : un choix du prototype, pas une donnée observée.'),
         ...(s.chief?.isPlayer && v ? [el('p', { class: 'help' }, 'Tu es chef : tu ne pêches pas et tu ne portes rien au grenier. Ta ligne de conduite reprendra quand tu ne seras plus chef.')] : []),
         el('strong', {}, 'Au grenier, porter'),
-        el('p', { class: 'help' }, 'Une part de ton surplus : ce qui reste de ta prise une fois ton foyer nourri.'),
-        stanceRadios('share', SHARE_STANCES, conduct.share, 'du surplus', (value) => s.setConduct({ share: value })),
+        el('p', { class: 'help' }, 'Le dû, un nombre de poissons, se paie sur ce qui reste une fois ton foyer nourri, puis sur ta réserve. Le don se prend sur ce qui reste de ta pêche.'),
+        granaryRadios(conduct, (share, gift) => s.setConduct({ share, gift })),
         el('strong', {}, 'Au lac, pêcher'),
         el('p', { class: 'help' }, 'Tu pêches toujours d’abord ce que mange ton foyer ; la modération porte sur l’effort au-delà.'),
         stanceRadios('restraint', RESTRAINT_STANCES, conduct.restraint, 'de modération', (value) => s.setConduct({ restraint: value })),
@@ -295,8 +314,8 @@ function renderRules(s: LifeSession): HTMLElement {
   }
   const canChange = !!chief?.isPlayer && !!s.player;
   const due = el('select', { name: 'due' });
-  for (const value of dueChoices(p.dueRateMax)) {
-    const option = el('option', { value: String(value) }, value > 0 ? `${Math.round(value * 100)} % du surplus` : 'pas de dû');
+  for (const value of dueChoices(p.dueAmountMax)) {
+    const option = el('option', { value: String(value) }, value > 0 ? `${value} poisson(s) par foyer` : 'pas de dû');
     if (Math.abs(value - s.sim.state.due) < 1e-9) option.selected = true;
     due.append(option);
   }

@@ -30,10 +30,31 @@ function deter(base: number, norm: number, fear: number, params: SimParams): num
   return base + Math.max(0, norm - base) * fearFactor;
 }
 
-/** Part du surplus portée au grenier. La peur des sanctions pousse vers le dû. */
-export function granaryShare(v: Villager, due: number, params: SimParams, rng: Rng): number {
-  const base = conditionalChoice(v.disposition, v.influence, v.beliefShare, params);
-  return clamp01(deter(base, due, v.fearGranary, params) + rng.normal(0, params.behaviorNoise));
+/**
+ * L'envie de donner au grenier (fiche 0035) : sa disposition et ce qu'il croit que les autres paient du dû, dosés par
+ * son influençabilité, avec un peu d'imprévu. C'est la part de son surplus qu'il donnerait de lui-même.
+ */
+export function granaryWillingness(v: Villager, params: SimParams, rng: Rng): number {
+  return clamp01(conditionalChoice(v.disposition, v.influence, v.beliefShare, params) + rng.normal(0, params.behaviorNoise));
+}
+
+/**
+ * La part du dû qu'il paie. De lui-même, il en paie son envie fois ce qui lui reste une fois les repas de la saison
+ * assurés (le surplus, puis la réserve), au plus le dû ; la peur des sanctions du grenier le pousse vers le dû entier.
+ */
+export function dueCompliance(willingness: number, capacity: number, due: number, fear: number, params: SimParams): number {
+  const own = due > 0 ? Math.min(1, (willingness * capacity) / due) : 0;
+  return clamp01(deter(own, 1, fear, params));
+}
+
+/**
+ * Le don le plus haut, pris sur ce qui reste du surplus une fois le dû payé. Le joueur porte des poissons entiers :
+ * il peut toujours en donner un s'il lui en reste un, même quand `giftShare` du reste fait moins d'un poisson.
+ */
+export function giftCap(left: number, params: SimParams, player: boolean): number {
+  if (params.giftShare <= 0 || left <= 0) return 0;
+  const cap = params.giftShare * left;
+  return player ? Math.max(cap, Math.min(1, left)) : cap;
 }
 
 /** Modération au lac : 1 = ne pêche que le besoin de son foyer, 0 = pêche le plus possible. */

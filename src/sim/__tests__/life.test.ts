@@ -9,7 +9,7 @@ import { DEFAULT_PARAMS } from '../params';
 import { LIFE_PARAMS, LIFE_SIZE } from '../gameConfig';
 import type { PlayerConduct, SimConfig } from '../types';
 
-const conduct: PlayerConduct = { share: 0.3, restraint: 0.4, children: true };
+const conduct: PlayerConduct = { share: 0.3, gift: 0, restraint: 0.4, children: true };
 const config: SimConfig = {
   seed: 11,
   size: 30,
@@ -54,7 +54,7 @@ describe('une vie jouée', () => {
 
   test('ce qu’il décide ne change ni le nombre ni l’ordre des tirages', () => {
     const a = new Simulation(config);
-    const b = new Simulation({ ...config, life: { conduct: { share: 1, restraint: 1, children: true } } });
+    const b = new Simulation({ ...config, life: { conduct: { share: 1, gift: 0, restraint: 1, children: true } } });
     a.step();
     b.step();
     const others = (sim: Simulation) =>
@@ -64,8 +64,8 @@ describe('une vie jouée', () => {
 
   test('changer de conduite ne rebat pas le hasard du reste de la partie (fiche 0033)', () => {
     const params = { ...config.params, leanYearProbability: 0.1, chiefEnabled: true };
-    const a = new Simulation({ ...config, params, life: { conduct: { share: 0, restraint: 0, children: true } } });
-    const b = new Simulation({ ...config, params, life: { conduct: { share: 1, restraint: 1, children: false } } });
+    const a = new Simulation({ ...config, params, life: { conduct: { share: 0, gift: 0, restraint: 0, children: true } } });
+    const b = new Simulation({ ...config, params, life: { conduct: { share: 1, gift: 0, restraint: 1, children: false } } });
     const lifespans = (sim: Simulation, seen: Map<number, number>) => {
       for (const v of sim.state.villagers) seen.set(v.rngKey, v.lifespanYears);
     };
@@ -96,10 +96,14 @@ describe('une vie jouée', () => {
   test('« comme mes voisins » suit sa croyance', () => {
     const sim = new Simulation(config);
     untilAdult(sim);
-    sim.act({ kind: 'conduct', conduct: { share: 'neighbors', restraint: 'neighbors', children: true } });
+    sim.act({ kind: 'conduct', conduct: { share: 'neighbors', gift: 0, restraint: 'neighbors', children: true } });
     const belief = sim.controlled!.beliefShare;
     sim.step();
-    expect(sim.controlled!.last.share).toBeCloseTo(belief, 12);
+    const l = sim.controlled!.last;
+    // Il donne comme un villageois dont l'envie serait sa croyance, sans peur.
+    const left = Math.max(0, l.surplus - l.paid);
+    if (left > 0) expect(l.gift).toBeCloseTo(belief * Math.max(DEFAULT_PARAMS.giftShare * left, Math.min(1, left)), 12);
+    expect(l.share).toBeGreaterThan(0);
   });
 
   test('ses traits sont estimés à partir de ce qu’il fait', () => {
@@ -112,7 +116,7 @@ describe('une vie jouée', () => {
   });
 
   test('s’il refuse les enfants, il n’en a pas', () => {
-    const rich = { ...config, params: {}, life: { conduct: { share: 0, restraint: 0, children: false } } };
+    const rich = { ...config, params: {}, life: { conduct: { share: 0, gift: 0, restraint: 0, children: false } } };
     const sim = new Simulation(rich);
     const id = sim.state.controlledId!;
     for (let i = 0; i < 40 * spy && sim.controlled; i++) {
@@ -123,7 +127,7 @@ describe('une vie jouée', () => {
 
   test('s’il accepte, la règle commune lui donne des enfants, quelle que soit sa réserve', () => {
     // Sans sanctions : un joueur qui garde tout et ne cède jamais à la peur serait ruiné par les amendes.
-    const rich = { ...config, params: {}, life: { conduct: { share: 0, restraint: 0, children: true } } };
+    const rich = { ...config, params: {}, life: { conduct: { share: 0, gift: 0, restraint: 0, children: true } } };
     const sim = new Simulation(rich);
     const id = sim.state.controlledId!;
     let children = 0;
@@ -181,12 +185,12 @@ describe('une vie jouée', () => {
   test('graine, réglages et journal redonnent exactement la même vie', () => {
     const sim = new Simulation(config);
     untilAdult(sim);
-    sim.act({ kind: 'conduct', conduct: { share: 'neighbors', restraint: 0.1, children: false } });
+    sim.act({ kind: 'conduct', conduct: { share: 'neighbors', gift: 0, restraint: 0.1, children: false } });
     sim.run(6);
     const target = sim.state.villagers.find((v) => v.id !== sim.state.controlledId && isAdult(v, sim.state.params))!;
     sim.act({ kind: 'sanction', targetId: target.id, domain: 'granary' });
     sim.run(3);
-    sim.act({ kind: 'conduct', conduct: { share: 0.7, restraint: 0.8, children: true } });
+    sim.act({ kind: 'conduct', conduct: { share: 0.7, gift: 0, restraint: 0.8, children: true } });
     sim.run(40);
     const again = replay(config, sim.state.journal, sim.state.season);
     expect(again.state).toEqual(sim.state);
@@ -353,14 +357,14 @@ describe('chef', () => {
         const ages = adults.map((v) => v.ageSeasons).sort((a, b) => b - a);
         expect(chief.ageSeasons).toBeGreaterThanOrEqual(ages[k - 1]! - 1);
       }
-      // Un chef non joueur fixe les règles, et le dû par dixièmes, sans dépasser le maximum. (Sa disposition a pu
-      // bouger depuis, par l'imitation de la même fin d'année.)
+      // Un chef non joueur fixe les règles, et le dû en poissons entiers, sans dépasser le maximum. (Sa disposition a
+      // pu bouger depuis, par l'imitation de la même fin d'année.)
       expect(e.rules).not.toBeNull();
       expect(sim.state.params.sanctionsEnabled).toBe(e.rules!.granary);
       expect(sim.state.params.lakeSanctionsEnabled).toBe(e.rules!.lake);
-      expect(e.rules!.due * 10).toBeCloseTo(Math.round(e.rules!.due * 10), 9);
+      expect(Number.isInteger(e.rules!.due)).toBe(true);
       expect(e.rules!.due).toBeGreaterThanOrEqual(0);
-      expect(e.rules!.due).toBeLessThanOrEqual(DEFAULT_PARAMS.dueRateMax);
+      expect(e.rules!.due).toBeLessThanOrEqual(DEFAULT_PARAMS.dueAmountMax);
       expect(sim.state.due).toBe(e.rules!.due);
       dues.add(e.rules!.due);
       paths.add(e.path);
@@ -396,8 +400,8 @@ describe('chef', () => {
   });
 
   test('sans chef, le dû est celui du réglage ; à la mort du chef, il y revient', () => {
-    const sim = new Simulation({ ...base, params: { chiefEnabled: true, dueRate: 0.2 } });
-    expect(sim.state.due).toBe(0.2);
+    const sim = new Simulation({ ...base, params: { chiefEnabled: true, dueAmount: 2 } });
+    expect(sim.state.due).toBe(2);
     sim.runYears(1);
     const chiefId = sim.state.chief!.id;
     // On fait mourir le chef de vieillesse à la saison suivante.
@@ -405,21 +409,21 @@ describe('chef', () => {
     chief.lifespanYears = chief.ageSeasons / spy;
     sim.step();
     expect(sim.state.chief).toBeNull();
-    expect(sim.state.due).toBe(0.2);
+    expect(sim.state.due).toBe(2);
   });
 
   test('le joueur chef décide des règles et du dû, borné, et seulement s’il est chef', () => {
     const sim = new Simulation({ ...config, params: { chiefEnabled: true } });
-    expect(sim.act({ kind: 'rules', granary: true, lake: true, due: 0.4 })).toBe(false);
+    expect(sim.act({ kind: 'rules', granary: true, lake: true, due: 2 })).toBe(false);
     // On force le joueur à la place de chef pour vérifier qu'il décide lui-même.
     untilAdult(sim);
     sim.state.chief = { id: sim.state.controlledId!, path: 'highestIncome', until: sim.state.season + 40 };
-    expect(sim.act({ kind: 'rules', granary: true, lake: false, due: 0.4 })).toBe(true);
+    expect(sim.act({ kind: 'rules', granary: true, lake: false, due: 2 })).toBe(true);
     expect(sim.state.params.sanctionsEnabled).toBe(true);
     expect(sim.state.params.lakeSanctionsEnabled).toBe(false);
-    expect(sim.state.due).toBe(0.4);
-    expect(sim.act({ kind: 'rules', granary: false, lake: false, due: 0.9 })).toBe(true);
-    expect(sim.state.due).toBe(DEFAULT_PARAMS.dueRateMax);
+    expect(sim.state.due).toBe(2);
+    expect(sim.act({ kind: 'rules', granary: false, lake: false, due: 9 })).toBe(true);
+    expect(sim.state.due).toBe(DEFAULT_PARAMS.dueAmountMax);
   });
 });
 
@@ -428,7 +432,7 @@ describe('une vie née enfant du chef (fiche 0032)', () => {
     seed,
     size: LIFE_SIZE,
     composition: config.composition,
-    life: { conduct: { share: 'neighbors', restraint: 'neighbors', children: true } },
+    life: { conduct: { share: 'neighbors', gift: 0, restraint: 'neighbors', children: true } },
     params: LIFE_PARAMS,
   });
   const ageOf = (sim: Simulation, v: { ageSeasons: number }) => v.ageSeasons / sim.state.params.seasonsPerYear;

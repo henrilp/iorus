@@ -66,7 +66,7 @@ function renderBehaviorFigure(): HTMLElement {
   fig.className = 'behavior-figure';
   const cap = document.createElement('figcaption');
   cap.textContent =
-    'La règle en image : part du surplus portée au grenier (verticale) selon ce qu’on croit que portent les autres (horizontale), pour cinq dispositions et l’influençabilité choisie ci-dessous, sans peur ni imprévisibilité. À gauche : ce qu’on donne quand personne ne donne.';
+    'La règle en image : l’envie de donner au grenier (verticale) selon ce qu’on croit de la générosité des autres (horizontale : 0 si l’on croit qu’ils paient le dû sans rien donner de plus, ou moins), pour cinq dispositions et l’influençabilité choisie ci-dessous, sans peur ni imprévisibilité. À gauche : ce qu’on donne quand on croit que personne ne fait plus que le dû. Elle dit la part de son surplus qu’on paierait du dû, et le don en plus.';
   const influenceLabel = document.createElement('label');
   const influenceOut = document.createElement('output');
   const influenceInput = document.createElement('input');

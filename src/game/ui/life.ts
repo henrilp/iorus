@@ -30,13 +30,16 @@ export interface LifeHooks {
 
 type Panel = 'talk' | 'granary' | 'cabin' | 'conduct' | 'neighbors' | 'rules' | 'help' | 'sleep';
 
-/** Les mots de la ligne de conduite et la valeur que reçoit le moteur, affichée à côté (fiche 0022). */
-const SHARE_STANCES: { key: TextKey; value: number | 'neighbors' }[] = [
-  { key: 'life.stance.share.little', value: 0.1 },
-  { key: 'life.stance.share.some', value: 0.3 },
-  { key: 'life.stance.neighbors', value: 'neighbors' },
-  { key: 'life.stance.share.half', value: 0.5 },
-  { key: 'life.stance.share.much', value: 0.7 },
+/**
+ * Les mots de la ligne de conduite au grenier et ce que reçoit le moteur (fiches 0022 et 0035) : la part du dû payée,
+ * et le don en plus, de 0 à 1 (1 : le plus haut).
+ */
+const SHARE_STANCES: { key: TextKey; share: number | 'neighbors'; gift: number }[] = [
+  { key: 'life.stance.share.none', share: 0, gift: 0 },
+  { key: 'life.stance.share.half', share: 0.5, gift: 0 },
+  { key: 'life.stance.neighbors', share: 'neighbors', gift: 0 },
+  { key: 'life.stance.share.due', share: 1, gift: 0 },
+  { key: 'life.stance.share.duePlus', share: 1, gift: 1 },
 ];
 /** Une part (0 à 1) en pourcentage entier. */
 const pct = (x: number) => Math.round(x * 100);
@@ -228,7 +231,7 @@ export class LifeUI {
   private hasTodo(): boolean {
     const s = this.session;
     if (!s.walking || !s.playerAdult || s.playerIsChief || s.given !== null) return false;
-    return s.casts === null || s.surplusFish > 0;
+    return s.casts === null || s.carryMax > 0;
   }
 
   private renderPrompt(): void {
@@ -286,8 +289,8 @@ export class LifeUI {
   /** Le compteur part de ce que ferait la ligne de conduite (la prévision du moteur pour le joueur). */
   private openGranary(): void {
     const s = this.session;
-    const share = s.forecastOf(s.playerId)?.share ?? 0;
-    this.pending = Math.round(share * s.surplusFish);
+    const given = s.forecastOf(s.playerId)?.deposited ?? 0;
+    this.pending = Math.min(s.carryMax, Math.round(given));
     this.open('granary');
   }
 
@@ -352,18 +355,20 @@ export class LifeUI {
   private granaryPanel(): Node[] {
     const s = this.session;
     const surplus = s.surplusFish;
-    const count = el('output', { class: 'life-count' }, `${this.pending} / ${surplus}`);
-    const minus = this.button('life.granary.less', () => this.adjust(-1, surplus));
-    const plus = this.button('life.granary.more', () => this.adjust(1, surplus));
+    const max = s.carryMax;
+    const count = el('output', { class: 'life-count' }, `${this.pending} / ${max}`);
+    const minus = this.button('life.granary.less', () => this.adjust(-1, max));
+    const plus = this.button('life.granary.more', () => this.adjust(1, max));
     const ok = this.button('life.granary.give', () => this.confirmGive(), { class: 'primary', 'data-focus': '' });
     ok.textContent = tr('life.granary.give', { n: this.pending });
     const out: Node[] = [
       el('h3', {}, tr('life.granary.title')),
-      el('p', {}, tr('life.granary.catch', { caught: Math.round(s.expectedCatch), need: s.need, surplus })),
-      el('p', {}, s.due > 0 ? tr('life.granary.due', { due: pct(s.due), fish: formatNumber(s.dueFish) }) : tr('life.granary.noDue')),
+      el('p', {}, tr('life.granary.catch', { caught: Math.round(s.expectedCatch), need: s.need, surplus, wealth: Math.round(s.player?.wealth ?? 0) })),
+      el('p', {}, s.due > 0 ? tr('life.granary.due', { due: s.due }) : tr('life.granary.noDue')),
+      el('p', {}, s.due > 0 && s.payableDue < s.due ? tr('life.granary.cannotPay', { payable: s.payableDue, due: s.due }) : tr('life.granary.max', { max, gift: s.giftMax })),
       el('p', {}, tr('life.granary.question')),
       el('div', { class: 'life-row life-stepper' }, minus, count, plus),
-      el('p', { class: 'help' }, tr('life.granary.rule', { granary: Math.round(s.granaryShown(s.progress)), share: formatNumber(surplus > 0 ? this.pending / surplus : 0, 2) })),
+      el('p', { class: 'help' }, tr('life.granary.rule', { granary: Math.round(s.granaryShown(s.progress)) })),
     ];
     // Ce que font les voisins cette saison, s'ils sont déjà passés (moment 2 de MOMENTS.md).
     const seen = this.neighborGifts();
@@ -385,9 +390,9 @@ export class LifeUI {
       .map((v) => {
         const f = s.forecastOf(v.id);
         // Seulement ceux qui sont déjà passés : le joueur voit ce qu'ils ont porté, pas ce qu'ils vont porter.
-        if (!f?.actor || f.surplus < 0.5 || !hasGiven(s.map, v.home, s.progress)) return null;
+        if (!f?.actor || !hasGiven(s.map, v.home, s.progress)) return null;
         const rel = s.relation(v);
-        return tr('life.granary.neighbor', { name: rel ? line(rel) : villagerName(v.id), given: Math.round(f.deposited), surplus: Math.round(f.surplus) });
+        return tr('life.granary.neighbor', { name: rel ? line(rel) : villagerName(v.id), given: formatNumber(f.deposited), due: f.owed });
       })
       .filter((x): x is string => x !== null);
   }
@@ -456,10 +461,10 @@ export class LifeUI {
     } else if (chief) out.push(el('p', {}, tr('life.rulesPanel.chief', { name: villagerName(chief.id) })));
     else out.push(el('p', {}, tr('life.rulesPanel.noChief')));
     const rules = p.sanctionsEnabled && p.lakeSanctionsEnabled ? 'both' : p.sanctionsEnabled ? 'granary' : p.lakeSanctionsEnabled ? 'lake' : 'none';
-    out.push(el('p', {}, tr('life.rules.due', { due: pct(s.due) })), el('p', {}, tr(`life.rules.${rules}`)));
+    out.push(el('p', {}, tr('life.rules.due', { due: s.due })), el('p', {}, tr(`life.rules.${rules}`)));
     if (s.playerIsChief) {
-      const dues = dueChoices(p.dueRateMax).map((due) => {
-        const label = due > 0 ? tr('life.card.dueValue', { due: pct(due) }) : tr('life.card.dueNone');
+      const dues = dueChoices(p.dueAmountMax).map((due) => {
+        const label = due > 0 ? tr('life.card.dueValue', { due }) : tr('life.card.dueNone');
         const b = el('button', { type: 'button', 'aria-pressed': Math.abs(due - s.due) < 1e-9 ? 'true' : 'false' }, label);
         b.addEventListener('click', () => {
           s.setRules(p.sanctionsEnabled, p.lakeSanctionsEnabled, due);
@@ -476,7 +481,7 @@ export class LifeUI {
         return b;
       });
       out.push(
-        el('fieldset', {}, el('legend', {}, tr('life.rulesPanel.due')), el('div', { class: 'life-choices' }, ...dues), el('p', { class: 'help' }, tr('life.card.chiefDue', { due: pct(s.due), max: pct(p.dueRateMax) }))),
+        el('fieldset', {}, el('legend', {}, tr('life.rulesPanel.due')), el('div', { class: 'life-choices' }, ...dues), el('p', { class: 'help' }, tr('life.card.chiefDue', { due: s.due, max: p.dueAmountMax, need: p.consumption }))),
         el('fieldset', {}, el('legend', {}, tr('life.rulesPanel.sanctions')), el('div', { class: 'life-choices' }, ...choices), el('p', { class: 'help' }, tr('life.card.chiefRules', { cost: p.sanctionCost, fine: p.sanctionFine }))),
       );
     }
@@ -492,7 +497,19 @@ export class LifeUI {
       s.setConduct(change);
       this.renderPanel();
     };
-    const group = (title: TextKey, stances: typeof SHARE_STANCES, current: number | 'neighbors', set: (v: number | 'neighbors') => void, show: (v: number) => string) => {
+    // Au grenier, chaque choix fixe la part du dû et le don (fiche 0035).
+    const granary = () => {
+      const same = (x: (typeof SHARE_STANCES)[number]) => x.share === c.share && (x.share === 'neighbors' || Math.abs(x.gift - c.gift) < 1e-9);
+      const buttons = SHARE_STANCES.map((x) => {
+        const b = el('button', { type: 'button', 'aria-pressed': same(x) ? 'true' : 'false' }, tr(x.key));
+        b.addEventListener('click', () => choose({ share: x.share, gift: x.gift }));
+        return b;
+      });
+      if (!SHARE_STANCES.some(same) && typeof c.share === 'number')
+        buttons.push(el('button', { type: 'button', 'aria-pressed': 'true' }, tr('life.conduct.gesture', { value: tr('life.conduct.pctGift', { n: pct(c.share), gift: pct(c.gift) }) })));
+      return el('fieldset', {}, el('legend', {}, tr('life.conduct.share')), el('div', { class: 'life-choices' }, ...buttons));
+    };
+    const group = (title: TextKey, stances: typeof RESTRAINT_STANCES, current: number | 'neighbors', set: (v: number | 'neighbors') => void, show: (v: number) => string) => {
       const known = stances.some((x) => x.value === current);
       const buttons = stances.map((x) => {
         const label = x.value === 'neighbors' ? tr(x.key) : `${tr(x.key)} (${show(x.value)})`;
@@ -503,7 +520,6 @@ export class LifeUI {
       if (!known && typeof current === 'number') buttons.push(el('button', { type: 'button', 'aria-pressed': 'true' }, tr('life.conduct.gesture', { value: show(current) })));
       return el('fieldset', {}, el('legend', {}, tr(title)), el('div', { class: 'life-choices' }, ...buttons));
     };
-    const share = (v: number) => tr('life.conduct.pct', { n: pct(v) });
     const casts = (v: number) => tr('life.conduct.casts', { n: formatNumber((1 - v) * LIFE_PACING.maxCasts), max: LIFE_PACING.maxCasts });
     const kids = el(
       'fieldset',
@@ -522,7 +538,7 @@ export class LifeUI {
     return [
       el('h3', {}, tr('life.conduct.title')),
       el('p', { class: 'help' }, tr('life.conduct.help')),
-      group('life.conduct.share', SHARE_STANCES, c.share, (v) => choose({ share: v }), share),
+      granary(),
       group('life.conduct.fish', RESTRAINT_STANCES, c.restraint, (v) => choose({ restraint: v }), casts),
       kids,
       el('div', { class: 'life-row' }, this.button('life.close', () => this.close(), { 'data-focus': '' })),
@@ -539,8 +555,8 @@ export class LifeUI {
     };
     const share = (id: number) => {
       const v = s.byId(id);
-      return v && v.last.actor && v.last.surplus > 0
-        ? tr('life.neighbors.share', { given: formatNumber(v.last.deposited), surplus: formatNumber(v.last.surplus) })
+      return v && v.last.actor
+        ? tr('life.neighbors.share', { given: formatNumber(v.last.deposited), due: v.last.owed })
         : tr('life.neighbors.noShare');
     };
     if (k <= 0) return [el('h3', {}, tr('life.neighbors.title')), el('p', {}, tr('life.neighbors.all'))];
@@ -769,7 +785,7 @@ export class LifeUI {
     if (this.panel === null) return;
     // Entrée ou Espace sur un bouton : le bouton s'en charge déjà.
     if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
-    const surplus = this.session.surplusFish;
+    const surplus = this.session.carryMax;
     if (e.key === 'Escape') {
       e.preventDefault();
       this.close();

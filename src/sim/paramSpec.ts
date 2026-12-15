@@ -284,38 +284,55 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
     step: 1,
     status: 'hypothese',
   },
-  dueRate: {
+  dueAmount: {
     group: 'economy',
     label: { fr: 'Le dû', en: 'The due' },
     help: {
-      fr: 'Part de son surplus (ce qui reste de la prise une fois le foyer nourri) que chacun est censé porter au grenier. Un chef la fixe pendant son mandat ; sans chef, elle vaut ce réglage. Le dû n’oblige à rien : il sert de norme aux sanctions du grenier et n’agit que par la peur d’être sanctionné.',
-      en: 'Share of one’s surplus (what remains of the catch once the household is fed) that everyone is expected to bring to the granary. A chief sets it during their term; without a chief, it is this setting. The due compels nothing: it is the norm of the granary sanctions and only acts through the fear of being punished.',
+      fr: 'Poissons que chaque foyer doit porter au grenier à chaque saison, le même nombre pour tous. Il se paie sur ce qui reste une fois les repas de la saison assurés : le surplus, puis la réserve. Un chef le fixe pendant son mandat ; sans chef, il vaut ce réglage. Chacun en paie une part selon son envie ; la peur des sanctions pousse à le payer en entier. Est en faute celui qui paie nettement moins que le dû, qu’il ait pu payer ou non.',
+      en: 'Fish every household must bring to the granary each season, the same number for all. It is paid from what remains once the season’s meals are secured: the surplus, then the reserve. A chief sets it during their term; without a chief, it is this setting. Everyone pays a share of it according to their willingness; fear of sanctions pushes them to pay it in full. Whoever pays clearly less than the due is at fault, whether they could pay or not.',
     },
-    unit: FRACTION,
+    unit: FOOD,
     min: 0,
-    max: 1,
-    step: 0.1,
+    max: 8,
+    step: 1,
     status: 'hypothese',
     note: {
-      fr: 'Un dû modéré, sans source. Son effet change de sens avec la natalité (mesuré, avec sanctions, fiche 0031) : à 0,04 par an, un dû de 0,6 réduit les morts de faim (10 à 4 par partie) ; à 0,05, il les double (36 à 72) et tous les villages essayés disparaissent. Dans un village qui ne dépasse pas ce que le lac nourrit, le grenier protège ; dans un village qui dépasse, il nourrit le dépassement. Sans sanctions, le dû ne change rien.',
-      en: 'A moderate due, without source. Its effect reverses with the birth rate (measured, with sanctions, decision 0031): at 0.04 per year, a due of 0.6 reduces starvation deaths (10 to 4 per game); at 0.05, it doubles them (36 to 72) and every village tried dies out. In a village that does not outgrow what the lake feeds, the granary protects; in a village that outgrows it, it feeds the overshoot. Without sanctions, the due changes nothing.',
+      fr: 'Sans source. Un dû fixe par foyer plutôt qu’une part du surplus (fiche 0035) : personne dans un village ne connaît la prise et les repas des autres, alors qu’un nombre de poissons se vérifie à vue, et il pèse dans les mauvaises saisons. Valeur à choisir par la mesure du grenier, du secours et des morts de faim.',
+      en: 'Without source. A fixed due per household rather than a share of the surplus (decision 0035): nobody in a village knows the others’ catch and meals, whereas a number of fish can be checked at a glance, and it weighs in bad seasons. Value to be chosen by measuring the granary, relief and starvation deaths.',
     },
   },
-  dueRateMax: {
+  dueAmountMax: {
     group: 'economy',
     label: { fr: 'Dû maximal', en: 'Maximum due' },
     help: {
-      fr: 'Le dû le plus haut qu’un chef peut fixer. Un chef non joueur fixe sa disposition × ce maximum, arrondi au dixième ; le joueur chef choisit entre 0 et ce maximum, par dixièmes. Sans chef, sans effet.',
-      en: 'The highest due a chief can set. A non-player chief sets their disposition × this maximum, rounded to a tenth; the player as chief chooses between 0 and this maximum, by tenths. Without a chief, no effect.',
+      fr: 'Le dû le plus haut qu’un chef peut fixer, en poissons par foyer et par saison. Un chef non joueur fixe sa disposition × ce maximum, arrondi au poisson ; le joueur chef choisit entre 0 et ce maximum. Sans chef, sans effet.',
+      en: 'The highest due a chief can set, in fish per household and per season. A non-player chief sets their disposition × this maximum, rounded to the fish; the player as chief chooses between 0 and this maximum. Without a chief, no effect.',
+    },
+    unit: FOOD,
+    min: 0,
+    max: 8,
+    step: 1,
+    status: 'hypothese',
+    note: {
+      fr: 'Sans source. Un adulte mange 8 poissons par saison : le maximum doit laisser au chef un dû qui pèse vraiment, y compris un dû qui affame (fiche 0035).',
+      en: 'Without source. An adult eats 8 fish per season: the maximum must leave the chief a due that really weighs, including one that starves (decision 0035).',
+    },
+  },
+  giftShare: {
+    group: 'economy',
+    label: { fr: 'Don au grenier', en: 'Gift to the granary' },
+    help: {
+      fr: 'Part la plus haute de ce qui reste du surplus, une fois le dû payé, que l’on donne au grenier en plus du dû. Chacun en donne une part selon la même envie que pour le dû ; la peur ne pousse pas le don, et ne pas donner n’est jamais une faute. Le don ne se prend jamais sur la réserve. Le joueur peut toujours donner un poisson s’il lui en reste un.',
+      en: 'Highest share of what remains of the surplus, once the due is paid, that one gives to the granary on top of the due. Everyone gives part of it with the same willingness as for the due; fear does not push the gift, and not giving is never an offence. The gift is never taken from the reserve. The player can always give one fish if one remains.',
     },
     unit: FRACTION,
     min: 0,
     max: 1,
-    step: 0.1,
+    step: 0.05,
     status: 'hypothese',
     note: {
-      fr: '0,6 reste à la portée du chef, même si ce choix peut être fatal à une natalité de 0,05 : c’est une conséquence visible, pas un résultat truqué (fiche 0031).',
-      en: '0.6 stays within the chief’s reach, even though this choice can be fatal at a birth rate of 0.05: it is a visible consequence, not a rigged result (decision 0031).',
+      fr: 'Sans source. Le grenier sert au secours : les généreux peuvent donner un peu plus que le dû, mais pas beaucoup plus (choix d’Henri, fiche 0035). Sans plafond, chacun versait environ la moitié de son surplus et le grenier montait à des dizaines d’années de repas.',
+      en: 'Without source. The granary is there for relief: generous people can give a little more than the due, but not much more (Henri’s choice, decision 0035). Without a cap, everyone gave about half their surplus and the granary rose to decades of meals.',
     },
   },
   initialMaxAge: {
@@ -413,8 +430,8 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
     group: 'sanctions',
     label: { fr: 'Un chef pour le village', en: 'A chief for the village' },
     help: {
-      fr: 'Le village a un chef, qui fixe le dû et décide quelles sanctions sont autorisées. Il est choisi par l’un de trois chemins tiré au hasard : l’âge, le revenu de l’année ou la part du surplus versée au grenier. Pendant son mandat, il ne pêche ni ne verse : le grenier nourrit son foyer. Les deux options de sanctions ne valent alors qu’au départ ; le dû réglé vaut au départ et quand la place est libre.',
-      en: 'The village has a chief, who sets the due and decides which sanctions are allowed. They are chosen through one of three paths drawn at random: age, the year’s income or the share of surplus given to the granary. During their term, they neither fish nor give: the granary feeds their household. The two sanction options then only apply at the start; the set due applies at the start and while the place is empty.',
+      fr: 'Le village a un chef, qui fixe le dû et décide quelles sanctions sont autorisées. Il est choisi par l’un de trois chemins tiré au hasard : l’âge, le revenu de l’année ou ce qu’on a apporté au grenier dans l’année. Pendant son mandat, il ne pêche ni ne verse : le grenier nourrit son foyer. Les deux options de sanctions ne valent alors qu’au départ ; le dû réglé vaut au départ et quand la place est libre.',
+      en: 'The village has a chief, who sets the due and decides which sanctions are allowed. They are chosen through one of three paths drawn at random: age, the year’s income or what one brought to the granary during the year. During their term, they neither fish nor give: the granary feeds their household. The two sanction options then only apply at the start; the set due applies at the start and while the place is empty.',
     },
     status: 'hypothese',
     note: {
@@ -536,8 +553,8 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
     group: 'sanctions',
     label: { fr: 'Écart toléré', en: 'Tolerated gap' },
     help: {
-      fr: 'On ne peut être sanctionné que si l’on est sous la norme d’au moins cet écart : au grenier, sa part du surplus sous le dû ; au lac, sa modération sous la moyenne de ceux qui pêchent (0,1 = 10 points). Il sert aussi à graduer les sanctions : au plus une amende par tranche de cet écart sous la norme (à 0, plus aucune limite).',
-      en: 'One can only be punished if one is below the norm by at least this gap: at the granary, one’s share of surplus below the due; at the lake, one’s restraint below the average of those who fish (0.1 = 10 points). It also grades sanctions: at most one fine per step of this gap below the norm (at 0, no limit at all).',
+      fr: 'On ne peut être sanctionné que si l’on est sous la norme d’au moins cet écart : au grenier, la part du dû qu’on n’a pas payée ; au lac, sa modération sous la moyenne de ceux qui pêchent (0,1 = 10 points). Il sert aussi à graduer les sanctions : au plus une amende par tranche de cet écart sous la norme (à 0, plus aucune limite).',
+      en: 'One can only be punished if one is below the norm by at least this gap: at the granary, the share of the due one did not pay; at the lake, one’s restraint below the average of those who fish (0.1 = 10 points). It also grades sanctions: at most one fine per step of this gap below the norm (at 0, no limit at all).',
     },
     unit: FRACTION,
     min: 0,

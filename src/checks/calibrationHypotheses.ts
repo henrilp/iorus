@@ -21,20 +21,23 @@ export const CALIBRATION_HYPOTHESES: Check[] = [
     run: (ctx) => {
       const runs = ctx.runs({ size: SIZE, composition: GENEROUS }, 50);
       return [
-        { label: 'part du surplus versée, années 40-50', value: avgOver(runs, 'meanShare', ...years(40, 50)), op: '>', threshold: 0.7 },
+        { label: 'part du dû payée, années 40-50', value: avgOver(runs, 'meanShare', ...years(40, 50)), op: '>', threshold: 0.7 },
         { label: 'lac, années 40-50', value: avgOver(runs, 'lake', ...years(40, 50)), op: '>', threshold: 0.5 },
       ];
     },
   },
   {
     id: 'passager-clandestin',
-    title: 'passager clandestin : sans sanction, la part versée décline au fil des saisons',
-    basis: 'Fehr et Gächter (2000, Tableau 3 ; 2002, p. 138), observé dans des jeux de bien public à multiplicateur, extrapolé au grenier (fiche 0031)',
+    title: 'passager clandestin : sans sanction, le don au grenier décline au fil des saisons',
+    // Reformulé avec la fiche 0035 : le dû est un nombre de poissons, que presque tout le monde paie tant qu'il est
+    // petit devant ce qu'on a ; ce qui est libre, et décline, c'est le don en plus du dû. La croyance porte sur l'écart
+    // au dû (payer le dû vaut 0, le refuser compte en moins, le don en plus). Seuil inchangé.
+    basis: 'Fehr et Gächter (2000, Tableau 3 ; 2002, p. 138), observé dans des jeux de bien public à multiplicateur, extrapolé au don au grenier (fiches 0031 et 0035)',
     run: (ctx) => {
       const runs = ctx.runs({ size: SIZE, composition: FREE_RIDERS }, 10);
-      const start = avgOver(runs, 'meanShare', 0, 4);
-      const end = avgOver(runs, 'meanShare', 36, 40);
-      return [{ label: 'part du surplus versée : année 10 − année 1', value: end - start, op: '<', threshold: -0.1 }];
+      const start = avgOver(runs, 'meanGiftLevel', 0, 4);
+      const end = avgOver(runs, 'meanGiftLevel', 36, 40);
+      return [{ label: 'niveau du don : année 10 − année 1', value: end - start, op: '<', threshold: -0.1 }];
     },
   },
   {

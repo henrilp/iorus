@@ -9,7 +9,7 @@ import type { SeasonMetrics, SimConfig } from '../sim/types';
 export const SEEDS = [1, 2, 3, 4, 5];
 export const SEASONS_PER_YEAR = 4;
 
-export type Metric = keyof Pick<SeasonMetrics, 'meanShare' | 'belowDue' | 'lake' | 'meanDisposition' | 'population' | 'adults'>;
+export type Metric = keyof Pick<SeasonMetrics, 'meanShare' | 'meanGiftLevel' | 'belowDue' | 'lake' | 'meanDisposition' | 'population' | 'adults'>;
 
 /** Une condition mesurée : la vérification tient si `value` est du bon côté de `threshold`. */
 export interface Condition {
