@@ -525,3 +525,74 @@ describe('les récits de l’enfance (fiche 0032, étape 5c)', () => {
     expect(WalkSession.fromTrace(session.trace()).stories).toEqual(session.stories);
   });
 });
+
+describe('les défauts relevés en jouant une vie entière (2026-12-15)', () => {
+  const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
+  /** Une vie entière : oui aux enfants, un dû de 2 et toutes les sanctions une fois chef, « continuer » ailleurs. */
+  function live(seed: number) {
+    const s = new WalkSession({ ...LIFE, seed });
+    const seen = { childLines: [] as number[], chiefLines: [] as number[], chiefRdv: [] as { conduct: boolean; fertile: boolean; children: boolean }[], rdvDue: [] as number[] };
+    for (let guard = 0; guard < 5000 && s.phase !== 'over'; guard++) {
+      if (s.phase === 'alive' && !s.playerAdult) seen.childLines.push(s.conductLines().length);
+      if (s.phase === 'alive' && s.playerIsChief) seen.chiefLines.push(s.conductLines().length);
+      const card = s.cards[0];
+      if (!card) {
+        endSeason(s);
+        continue;
+      }
+      if (card.id === 'rendezvous' && s.playerIsChief) {
+        const age = s.player!.ageSeasons / s.p.seasonsPerYear;
+        const conduct = card.choices.find((c) => c.id === 'conduct');
+        seen.chiefRdv.push({ conduct: !!conduct, fertile: age >= s.p.fertileAgeMin && age <= s.p.fertileAgeMax, children: conduct?.label.key === 'life.rdv.children' });
+      }
+      if (card.id === 'rendezvous') {
+        const state = card.lines.find((l) => l.key === 'life.rdv.state');
+        seen.rdvDue.push(Number(state?.vars?.due) - s.due);
+      }
+      const pick = (id: string) => card.choices.find((c) => c.id === id);
+      s.resolve(pick('yes') ?? pick('due-2') ?? pick('both') ?? pick('go') ?? pick('epilogue') ?? pick('keep') ?? card.choices.at(-1)!);
+    }
+    return { session: s, ...seen };
+  }
+  const lives = Array.from({ length: 10 }, (_, i) => live(i + 1));
+
+  it('la frise ne montre pas « continuer » : le geste est gardé pour refaire la vie, sans texte', () => {
+    let go = 0;
+    for (const { session } of lives) {
+      for (const m of session.timeline()) {
+        if (m.input.kind !== 'resolve' || m.input.choice !== 'go') continue;
+        go++;
+        expect(m.text).toEqual([]);
+      }
+    }
+    expect(go).toBeGreaterThan(0);
+  });
+
+  it('les naissances d’une saison rapide arrivent tout de suite en nouvelle de la famille', () => {
+    const births = lives.flatMap(({ session }) => session.notices.flat().filter((l) => l.key === 'life.news.birth'));
+    expect(births.length).toBeGreaterThan(0);
+    for (const { session } of lives) for (const n of session.notices) expect(n[0]!.key).toBe('life.notice.title');
+  });
+
+  it('la ligne de conduite rappelée : rien pour un enfant, seulement les enfants pour le chef', () => {
+    const chiefs = lives.filter((l) => l.chiefLines.length > 0);
+    expect(chiefs.length).toBeGreaterThan(0);
+    for (const l of lives) {
+      expect(l.childLines.every((n) => n === 0)).toBe(true);
+      expect(l.chiefLines.every((n) => n === 1)).toBe(true);
+    }
+  });
+
+  it('au rendez-vous, le chef ne revoit sa conduite que pour les enfants, et seulement en âge d’en avoir', () => {
+    const rdv = lives.flatMap((l) => l.chiefRdv);
+    expect(rdv.length).toBeGreaterThan(0);
+    for (const r of rdv) {
+      expect(r.conduct).toBe(r.fertile);
+      if (r.conduct) expect(r.children).toBe(true);
+    }
+  });
+
+  it('le rendez-vous dit le dû en vigueur, même quand le chef vient de le fixer', () => {
+    for (const l of lives) expect(l.rdvDue.every((d) => d === 0)).toBe(true);
+  });
+});

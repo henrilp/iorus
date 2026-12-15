@@ -188,7 +188,7 @@ export interface Forecast {
  * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
  * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
  */
-export const WALK_VERSION = 3;
+export const WALK_VERSION = 4;
 
 /** Un geste du joueur, dans l'ordre où il l'a fait. */
 export type WalkInput =
@@ -346,6 +346,11 @@ export class WalkSession {
    * moteur. Ils ne demandent rien et n'arrêtent pas le temps : l'interface les montre en bandeau, à la suite.
    */
   readonly stories: Line[][] = [];
+  /**
+   * Les nouvelles de la famille (naissances, morts) apprises pendant une saison rapide, dans l'ordre : l'interface les
+   * montre en bandeau au moment où elles arrivent, sans arrêter le temps. Une saison à pied les donne dans son bilan.
+   */
+  readonly notices: Line[][] = [];
   private readonly told = new Set<string>();
   /** Ce qui s'est passé depuis le dernier rendez-vous, pour le suivant. */
   private news: Line[] = [];
@@ -463,8 +468,8 @@ export class WalkSession {
       case 'resolve': {
         const card = this.cards[0];
         const choice = card?.choices.find((c) => c.id === input.choice);
-        // Une carte à un seul choix (« continuer ») n'est pas un choix.
-        if (!card || !choice || card.choices.length < 2) return [];
+        // Une carte à un seul choix, ou « continuer » sans rien changer, n'est pas un choix.
+        if (!card || !choice || card.choices.length < 2 || choice.id === 'go') return [];
         return [card.title, choice.label];
       }
       default:
@@ -808,7 +813,14 @@ export class WalkSession {
 
   /** Le joueur chef : les sanctions autorisées et le dû. */
   setRules(granary: boolean, lake: boolean, due: number): void {
-    this.gesture({ kind: 'rules', granary, lake, due }, () => this.sim.act({ kind: 'rules', granary, lake, due }));
+    this.gesture({ kind: 'rules', granary, lake, due }, () => {
+      this.sim.act({ kind: 'rules', granary, lake, due });
+      // Un rendez-vous qui attend son tour derrière les cartes du chef dit le dû qu'il vient de fixer.
+      for (const card of this.cards) {
+        if (card.id !== 'rendezvous') continue;
+        for (const l of card.lines) if (l.key === 'life.rdv.state' && l.vars) l.vars.due = this.sim.state.due;
+      }
+    });
   }
 
   /** Sanctionner un villageois cette saison, au grenier ou au lac ; renvoie faux si le moteur le refuse. */
@@ -994,6 +1006,7 @@ export class WalkSession {
 
     const lines = this.familyNews(before);
     const v = this.player;
+    if (v && !this.lastWalked && lines.length > 0) this.notices.push([{ key: 'life.notice.title', vars: { age: this.ageYears } }, ...lines]);
     if (!v) {
       const b = before.get(this.playerId);
       this.deathAge = Math.floor((me?.ageSeasons ?? 0) / this.p.seasonsPerYear);
@@ -1220,8 +1233,7 @@ export class WalkSession {
     }
 
     // Plus de condition de réserve pour avoir un enfant (fiche 0031) : on demande une fois par chapitre en âge fertile.
-    const age = v.ageSeasons / p.seasonsPerYear;
-    const fertile = age >= p.fertileAgeMin && age <= p.fertileAgeMax;
+    const fertile = this.fertile(v);
     const askAgain = this.childAnswer === null || (this.childAnswer === 'later' && this.childAskedAt !== this.rendezvousCount);
     if (fertile && askAgain) {
       this.childAskedAt = this.rendezvousCount;
@@ -1329,10 +1341,21 @@ export class WalkSession {
     };
   }
 
-  /** La ligne de conduite, dite en clair, pour rappeler ce qui s'appliquera dans les saisons rapides. */
+  /** Vrai si le villageois est en âge d'avoir un enfant. */
+  private fertile(v: Villager): boolean {
+    const age = v.ageSeasons / this.p.seasonsPerYear;
+    return age >= this.p.fertileAgeMin && age <= this.p.fertileAgeMax;
+  }
+
+  /**
+   * La ligne de conduite, dite en clair, pour rappeler ce qui s'appliquera dans les saisons rapides : rien pour un
+   * enfant, seulement les enfants pour le chef, qui ne pêche ni ne porte au grenier.
+   */
   conductLines(): Line[] {
     const c = this.conduct;
-    if (!c) return [];
+    if (!c || !this.playerAdult) return [];
+    const children: Line = { key: c.children ? 'life.conduct.childrenYes' : 'life.conduct.childrenNo' };
+    if (this.playerIsChief) return [children];
     const share: Line =
       c.share === 'neighbors'
         ? { key: 'life.conduct.shareNeighbors' }
@@ -1343,7 +1366,7 @@ export class WalkSession {
       c.restraint === 'neighbors'
         ? { key: 'life.conduct.fishNeighbors' }
         : { key: 'life.conduct.fishValue', vars: { casts: Math.round((1 - c.restraint) * LIFE_PACING.maxCasts), max: LIFE_PACING.maxCasts } };
-    return [share, fish, { key: c.children ? 'life.conduct.childrenYes' : 'life.conduct.childrenNo' }];
+    return [share, fish, children];
   }
 
   /** Les voisins dont on compare la conduite d'un rendez-vous à l'autre : ceux que le joueur observe, sinon ses deux plus proches. */
@@ -1384,8 +1407,12 @@ export class WalkSession {
     this.lastRendezvousAge = age;
     this.rendezvousCount++;
     const choices: CardChoice[] = [];
-    if (this.playerIsChief) choices.push({ id: 'rules', label: { key: 'life.rdv.rules' } });
-    choices.push({ id: 'conduct', label: { key: 'life.card.changeConduct' } }, { id: 'go', label: { key: 'life.rdv.go' } });
+    if (this.playerIsChief) {
+      // Le chef ne pêche ni ne porte au grenier : de sa ligne de conduite, seuls les enfants comptent encore.
+      choices.push({ id: 'rules', label: { key: 'life.rdv.rules' } });
+      if (this.fertile(v)) choices.push({ id: 'conduct', label: { key: 'life.rdv.children' } });
+    } else choices.push({ id: 'conduct', label: { key: 'life.card.changeConduct' } });
+    choices.push({ id: 'go', label: { key: 'life.rdv.go' } });
     this.cards.push({ id: 'rendezvous', title: { key: 'life.open.title', vars: { age } }, lines, choices });
   }
 

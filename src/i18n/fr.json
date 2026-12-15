@@ -277,6 +277,7 @@
   "life.conduct.childrenNo": "Enfants : pas pour l’instant.",
   "life.conduct.title": "Ta ligne de conduite",
   "life.conduct.help": "Elle s’applique chaque saison où tu ne pêches pas ou ne vas pas toi-même au grenier, c’est-à-dire dans toutes les saisons qui passent vite. Au grenier, c’est la part du dû que tu paies, et ce que tu donnes en plus. Au lac, tu pêches toujours d’abord ce que mange ton foyer. « Comme tes voisins » : tu fais ce que tu crois qu’ils font.",
+  "life.conduct.helpChief": "Tu es le chef : tu ne pêches plus et ne portes rien au grenier, le grenier nourrit ton foyer. De ta ligne de conduite, seul le choix d’avoir des enfants compte encore.",
   "life.conduct.share": "Au grenier",
   "life.conduct.fish": "Au lac",
   "life.conduct.children": "Des enfants",
@@ -294,6 +295,7 @@
   "life.rdv.grownChild": "{name}, ton enfant : « La saison dernière, j’ai porté {now} au grenier. »",
   "life.rdv.rules": "Revoir les règles du village",
   "life.rdv.go": "Continuer",
+  "life.rdv.children": "Avoir des enfants ou non",
   "life.card.heirTitle": "Qui te succédera ?",
   "life.card.heir": "Selon la coutume, la place de chef passe à l’un de tes enfants quand il a {age} ans : l’aîné, à moins que tu n’en désignes un autre. Aujourd’hui, elle irait à {name}.",
   "life.card.heirChoice": "{name}, {age} ans",
@@ -309,6 +311,7 @@
   "life.prompt.dayOver": "La journée est finie. Rentre dormir quand tu veux : la saison attend.",
 
   "life.story.age": "{age} ans",
+  "life.notice.title": "Ta famille, à {age} ans",
   "life.story.winter": "Le premier hiver que tu vois : le lac gèle sur les bords, et la pêche donne {less} % de moins. Les foyers qui ne pêchent pas assez mangent sur leur réserve, puis sur le grenier.",
   "life.story.lean": "Une mauvaise année : le poisson se fait rare. Pendant {n} saisons, chacun pêche {less} % de moins.",
   "life.story.dueParent": "{name}, ton parent, est le chef ; c’est le chef qui fixe le dû. Aujourd’hui, chaque foyer doit porter au grenier {due} poisson(s) par saison, même quand la pêche est mauvaise.",

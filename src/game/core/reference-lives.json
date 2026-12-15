@@ -3,7 +3,7 @@
   "name": "village mêlé, graine 7",
   "trace": {
    "engine": 3,
-   "walk": 3,
+   "walk": 4,
    "settings": {
     "seed": 7,
     "size": 12,
@@ -306,7 +306,7 @@
   "name": "village de profiteurs, graine 42",
   "trace": {
    "engine": 3,
-   "walk": 3,
+   "walk": 4,
    "settings": {
     "seed": 42,
     "size": 12,
@@ -1368,7 +1368,13 @@
     },
     {
      "kind": "resolve",
-     "choice": "go"
+     "choice": "rules"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0.3
     },
     {
      "kind": "season"
@@ -1454,13 +1460,13 @@
     }
    ]
   },
-  "fingerprint": "331451acd21a76ee"
+  "fingerprint": "d7a505d6c80de4d4"
  },
  {
   "name": "sanctions autorisées, graine 3",
   "trace": {
    "engine": 3,
-   "walk": 3,
+   "walk": 4,
    "settings": {
     "seed": 3,
     "size": 12,

@@ -277,6 +277,7 @@
   "life.conduct.childrenNo": "Children: not for now.",
   "life.conduct.title": "Your line of conduct",
   "life.conduct.help": "It applies every season you do not fish or go to the granary yourself, that is, every season that passes quickly. At the granary, it is the share of the due you pay, and what you give on top. At the lake, you always catch what your household eats first. “Like my neighbours”: you do what you believe they do.",
+  "life.conduct.helpChief": "You are the chief: you no longer fish or bring anything to the granary, which feeds your household. Of your conduct, only the choice to have children still counts.",
   "life.conduct.share": "At the granary",
   "life.conduct.fish": "At the lake",
   "life.conduct.children": "Children",
@@ -294,6 +295,7 @@
   "life.rdv.grownChild": "{name}, your child: “Last season I brought {now} to the granary.”",
   "life.rdv.rules": "Review the village’s rules",
   "life.rdv.go": "Continue",
+  "life.rdv.children": "Have children or not",
   "life.card.heirTitle": "Who will succeed you?",
   "life.card.heir": "By custom, the chief’s place passes to one of your children when they turn {age}: the eldest, unless you name another. Today, it would go to {name}.",
   "life.card.heirChoice": "{name}, age {age}",
@@ -309,6 +311,7 @@
   "life.prompt.dayOver": "The day is over. Go home to sleep whenever you like: the season waits.",
 
   "life.story.age": "Age {age}",
+  "life.notice.title": "Your family, at {age}",
   "life.story.winter": "The first winter you see: the lake freezes at the edges, and fishing yields {less}% less. Households that do not catch enough eat from their reserve, then from the granary.",
   "life.story.lean": "A lean year: fish become scarce. For {n} seasons, everyone catches {less}% less.",
   "life.story.dueParent": "{name}, your parent, is the chief; the chief sets the due. Today every household must bring {due} fish to the granary each season, even when fishing is poor.",

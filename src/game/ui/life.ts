@@ -80,6 +80,7 @@ export class LifeUI {
   private toastTimer = 0;
   /** Les récits de l'enfance déjà pris dans la file, et ceux qui attendent leur tour (fiche 0032, étape 5c). */
   private storiesTaken = 0;
+  private noticesTaken = 0;
   private readonly storyQueue: string[][] = [];
   private firstGranaryShown = false;
   /** La vitesse du temps choisie (fiche 0032, étape 5) ; jamais enregistrée, elle ne change rien à la partie. */
@@ -96,6 +97,7 @@ export class LifeUI {
     this.toast.addEventListener('click', () => this.hideToast());
     // Une vie reprise à un geste a déjà vécu ses récits : on ne les remontre pas.
     this.storiesTaken = session.stories.length;
+    this.noticesTaken = session.notices.length;
     this.prompt.addEventListener('click', () => this.interact());
     document.addEventListener('keydown', this.onKey);
     this.refresh();
@@ -142,11 +144,12 @@ export class LifeUI {
     const s = this.session;
     if (this.busy()) return;
     const { place, near } = this.context;
-    // Au grenier et à la cabane, il y a du monde : le geste passe avant la conversation (un clic sur quelqu'un pour lui parler).
+    // Au grenier, à la cabane et devant chez soi, il y a du monde : le geste passe avant la conversation (un clic sur
+    // quelqu'un pour lui parler). On ne rentre dormir que d'une saison vécue à pied : les autres passent d'elles-mêmes.
     if (place === 'granary' && s.canGive()) this.openGranary();
     else if (place === 'cabin' && s.canFish()) this.openCabin();
+    else if (place === 'home' && s.walking) this.open('sleep');
     else if (near !== null) this.openTalk(near);
-    else if (place === 'home') this.open('sleep');
   }
 
   pick(id: number): void {
@@ -161,6 +164,9 @@ export class LifeUI {
     if (sum && this.session.phase === 'alive' && this.session.lastWalked) this.showToast(sum.lines.map(line));
     const stories = this.session.stories;
     for (; this.storiesTaken < stories.length; this.storiesTaken++) this.storyQueue.push(stories[this.storiesTaken]!.map(line));
+    // Les nouvelles de la famille, au moment où elles arrivent, à la suite des récits.
+    const notices = this.session.notices;
+    for (; this.noticesTaken < notices.length; this.noticesTaken++) this.storyQueue.push(notices[this.noticesTaken]!.map(line));
     if (this.toast.hidden) this.nextStory();
     this.refresh();
   }
@@ -242,6 +248,7 @@ export class LifeUI {
     if (this.busy() || s.phase !== 'alive') text = '';
     else if (place === 'granary' && s.canGive()) text = tr('life.prompt.granary') + orClick;
     else if (place === 'cabin' && s.canFish()) text = tr('life.prompt.cabin') + orClick;
+    else if (place === 'home' && s.walking) text = tr('life.prompt.home') + orClick;
     else if (near !== null) text = tr('life.prompt.talk', { name: villagerName(near) });
     else if (place === 'granary') {
       if (s.playerIsChief) text = tr('life.prompt.granaryChief');
@@ -254,8 +261,7 @@ export class LifeUI {
       else if (!s.playerAdult) text = tr('life.prompt.cabinYoung');
       else if (!s.walking) text = tr('life.prompt.fast');
       else text = tr('life.prompt.cabinDone');
-    } else if (place === 'home') text = tr('life.prompt.home');
-    else if (afloat) text = tr(s.winter ? 'life.prompt.ice' : 'life.prompt.water');
+    } else if (afloat) text = tr(s.winter ? 'life.prompt.ice' : 'life.prompt.water');
     else if (this.paused) text = tr('life.prompt.paused');
     else if (this.hasTodo()) text = tr('life.prompt.todo');
     else if (s.dayOver) text = tr('life.prompt.dayOver');
@@ -535,11 +541,12 @@ export class LifeUI {
         }),
       ),
     );
+    // Le chef ne pêche ni ne porte au grenier : de sa ligne de conduite, seuls les enfants comptent encore.
+    const chief = s.playerIsChief;
     return [
       el('h3', {}, tr('life.conduct.title')),
-      el('p', { class: 'help' }, tr('life.conduct.help')),
-      granary(),
-      group('life.conduct.fish', RESTRAINT_STANCES, c.restraint, (v) => choose({ restraint: v }), casts),
+      el('p', { class: 'help' }, tr(chief ? 'life.conduct.helpChief' : 'life.conduct.help')),
+      ...(chief ? [] : [granary(), group('life.conduct.fish', RESTRAINT_STANCES, c.restraint, (v) => choose({ restraint: v }), casts)]),
       kids,
       el('div', { class: 'life-row' }, this.button('life.close', () => this.close(), { 'data-focus': '' })),
     ];
