@@ -475,5 +475,19 @@
   "life.cabin.stop": "I stop ({n} extra casts)",
   "life.cabin.rule": "{max} extra casts means fishing as much as you can; none means catching only what your household eats. Your restraint: {restraint}. The catch falls with the lake’s level, and by {winter}% in winter.",
   "life.cabin.first": "The more people fish hard, the more the lake empties; it restocks all the better when enough fish remain.",
-  "life.cabin.keys": "E to cast, Enter to stop, Esc to leave without deciding."
+  "life.cabin.keys": "E to cast, Enter to stop, Esc to leave without deciding.",
+  "life.prompt.talk.touch": "Talk to {name}",
+  "life.prompt.granary.touch": "Bring fish to the granary",
+  "life.prompt.home.touch": "Go to sleep until next season",
+  "life.prompt.cabin.touch": "Fish from your cabin",
+  "life.prompt.orClick.touch": " · tap a villager to talk to them",
+  "life.prompt.paused.touch": "Paused: you can walk and talk, time does not pass.",
+  "life.speed.pauseHelp.touch": "While paused, you can walk and talk.",
+  "life.open.childhood.touch": "Your childhood will pass quickly: you can walk around and talk to the villagers, or pause time (Pause button, at the top). At {age}, you will fish yourself, on foot.",
+  "life.open.goal.touch": "No goal is given. Walk around, talk to the villagers: tap where to go, tap a villager to go and talk to them, and the prompt at the bottom of the screen to act. On the water, you take your boat.",
+  "life.help.move.touch": "Walk: tap where you want to go.",
+  "life.help.act.touch": "The prompt at the bottom of the screen, with a tap: talk to a nearby villager, fish from your cabin, bring fish to the granary, go to sleep at your door. Tap a villager: you walk over and talk. On the water, you are in your boat, at the same speed; the boat does not fish.",
+  "life.help.speed.touch": "Speed of time: pause, ×½, ×1, ×2, ×4. It changes nothing in your life: only your actions count. When a season lasts less than {s} seconds, the map shows the state of the village without the villagers’ day.",
+  "life.cabin.cast.touch": "Cast",
+  "life.bar.menu": "Menu"
 }

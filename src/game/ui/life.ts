@@ -5,7 +5,7 @@
  *
  * Tant qu'un panneau ou une carte est ouvert, le joueur ne bouge plus et le temps ne passe pas.
  */
-import { formatNumber, tr, type TextKey } from '../../i18n';
+import { DICTIONARIES, formatNumber, tr as trBase, type TextKey } from '../../i18n';
 import { isAdult, type PlayerConduct } from '../../sim';
 import { villagerName } from '../../vie/names';
 import type { LifeBook } from '../core/lifeBook';
@@ -54,6 +54,20 @@ const RESTRAINT_STANCES: { key: TextKey; value: number | 'neighbors' }[] = [
   { key: 'life.stance.fish.none', value: 1 },
 ];
 
+/**
+ * Sur un écran tactile (sans survol, au doigt), les textes qui parlent du clavier ont une variante « .touch » qui
+ * parle du toucher, et les rappels de touches ne s'affichent pas.
+ */
+export const TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+function touchKey(key: TextKey): TextKey {
+  if (!TOUCH) return key;
+  const k = `${key}.touch`;
+  return k in DICTIONARIES.fr ? (k as TextKey) : key;
+}
+
+const tr = (key: TextKey, vars?: Record<string, string | number>): string => trBase(touchKey(key), vars);
+
 export const line = (l: Line): string => tr(l.key, formatVars(l.vars));
 
 function formatVars(vars: Line['vars'] = {}): Record<string, string | number> {
@@ -97,6 +111,8 @@ export class LifeUI {
   private pace_ = 1;
   private paused = false;
   private firstCabinShown = false;
+  /** Sur petit écran, les boutons du bandeau se replient derrière « Menu ». */
+  private menuOpen = false;
   private readonly onKey = (e: KeyboardEvent) => this.key(e);
 
   constructor(root: HTMLElement, session: WalkSession, hooks: LifeHooks, book: LifeBook) {
@@ -228,7 +244,13 @@ export class LifeUI {
       return b;
     });
     const speed = el('span', { class: 'life-speed', role: 'group', 'aria-label': tr('life.speed.label') }, pause, ...speeds);
-    this.bar.replaceChildren(info, speed, progress, buttons);
+    const menu = el('button', { type: 'button', class: 'life-menu', 'aria-expanded': String(this.menuOpen) }, tr('life.bar.menu'));
+    menu.addEventListener('click', () => {
+      this.menuOpen = !this.menuOpen;
+      this.renderBar();
+    });
+    this.bar.classList.toggle('open', this.menuOpen);
+    this.bar.replaceChildren(info, speed, menu, progress, buttons);
   }
 
   /** Avance la jauge de la saison sans tout redessiner. */
@@ -283,6 +305,7 @@ export class LifeUI {
 
   private open(panel: Panel): void {
     this.panel = panel;
+    this.menuOpen = false;
     this.renderPanel();
     this.renderPrompt();
   }
@@ -405,7 +428,7 @@ export class LifeUI {
       el('div', { class: 'life-questions' }, ...questions),
       ...actions,
       el('div', { class: 'life-row' }, done),
-      el('p', { class: 'help life-keys' }, tr('life.speech.keys')),
+      ...(TOUCH ? [] : [el('p', { class: 'help life-keys' }, tr('life.speech.keys'))]),
     ];
   }
 
@@ -482,7 +505,8 @@ export class LifeUI {
       this.firstGranaryShown = true;
       out.push(el('p', { class: 'help' }, tr('life.granary.first')));
     }
-    out.push(el('div', { class: 'life-row' }, ok), el('p', { class: 'help' }, tr('life.granary.keys')));
+    out.push(el('div', { class: 'life-row' }, ok));
+    if (!TOUCH) out.push(el('p', { class: 'help' }, tr('life.granary.keys')));
     return out;
   }
 
@@ -548,7 +572,8 @@ export class LifeUI {
       this.firstCabinShown = true;
       out.push(el('p', { class: 'help' }, tr('life.cabin.first')));
     }
-    out.push(el('div', { class: 'life-row' }, cast, stop), el('p', { class: 'help' }, tr('life.cabin.keys')));
+    out.push(el('div', { class: 'life-row' }, cast, stop));
+    if (!TOUCH) out.push(el('p', { class: 'help' }, tr('life.cabin.keys')));
     return out;
   }
 

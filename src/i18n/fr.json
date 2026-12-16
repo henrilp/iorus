@@ -475,5 +475,19 @@
   "life.cabin.stop": "J’arrête ({n} lancers en plus)",
   "life.cabin.rule": "{max} lancers en plus, c’est pêcher autant qu’on peut ; aucun, c’est ne pêcher que ce que mange ton foyer. Ta modération : {restraint}. La prise baisse avec le niveau du lac, et de {winter} % en hiver.",
   "life.cabin.first": "Plus on est nombreux à pêcher beaucoup, plus le lac se vide ; il se repeuple d’autant mieux qu’il reste du poisson.",
-  "life.cabin.keys": "E pour lancer, Entrée pour t’arrêter, Échap pour repartir sans rien décider."
+  "life.cabin.keys": "E pour lancer, Entrée pour t’arrêter, Échap pour repartir sans rien décider.",
+  "life.prompt.talk.touch": "Parler à {name}",
+  "life.prompt.granary.touch": "Porter du poisson au grenier",
+  "life.prompt.home.touch": "Rentrer dormir jusqu’à la saison suivante",
+  "life.prompt.cabin.touch": "Pêcher depuis ta cabane",
+  "life.prompt.orClick.touch": " · touche un villageois pour lui parler",
+  "life.prompt.paused.touch": "En pause : tu peux marcher et parler, le temps ne passe pas.",
+  "life.speed.pauseHelp.touch": "En pause, tu peux marcher et parler.",
+  "life.open.childhood.touch": "Ton enfance va passer vite : tu peux te promener et parler aux villageois, ou mettre le temps en pause (bouton Pause, en haut). À {age} ans, tu pêcheras toi-même, à pied.",
+  "life.open.goal.touch": "Aucun but n’est donné. Promène-toi, parle aux villageois : touche l’endroit où aller, touche un villageois pour aller lui parler, et l’invite en bas de l’écran pour agir. Sur l’eau, tu prends ta barque.",
+  "life.help.move.touch": "Marcher : touche l’endroit voulu.",
+  "life.help.act.touch": "L’invite en bas de l’écran, d’un toucher : parler à un villageois proche, pêcher depuis ta cabane, porter du poisson au grenier, rentrer dormir devant ta porte. Touche un villageois : tu marches jusqu’à lui et vous parlez. Sur l’eau, tu es en barque, à la même vitesse ; la barque ne pêche pas.",
+  "life.help.speed.touch": "La vitesse du temps : pause, ×½, ×1, ×2, ×4. Elle ne change rien à ta vie : seuls tes gestes comptent. Quand une saison dure moins de {s} secondes, la carte montre l’état du village sans la journée des villageois.",
+  "life.cabin.cast.touch": "Lancer",
+  "life.bar.menu": "Menu"
 }

@@ -369,7 +369,8 @@ export class VillageView {
     root.setSize(16, 24);
     if (!isPlayer && this.onPick) {
       const pick = this.onPick;
-      root.setInteractive(new Phaser.Geom.Rectangle(-8, -23, 16, 24), Phaser.Geom.Rectangle.Contains);
+      // Une zone plus large que le personnage, pour le toucher du doigt sans viser.
+      root.setInteractive(new Phaser.Geom.Rectangle(-14, -30, 28, 34), Phaser.Geom.Rectangle.Contains);
       root.on('pointerdown', () => pick(id));
     }
     return { root, body, head, hair, eye, mark, carried, rod, boat, last: { x: 0, y: 0 }, facing: 1 };

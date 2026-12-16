@@ -380,12 +380,19 @@ button.back {
   position: relative;
   background: #1d2a1a;
   min-height: calc(100vh - 3.2rem);
+  /* Sur mobile, la hauteur visible, sans la barre d'adresse du navigateur. */
+  min-height: calc(100dvh - 3.2rem);
   overflow: hidden;
 }
 
 #life-canvas {
   position: absolute;
   inset: 0;
+  /* Le doigt pilote le jeu : ni défilement ni zoom de la page sur la carte. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #life-canvas canvas {
@@ -402,6 +409,12 @@ button.back {
 
 #life-ui > * {
   pointer-events: auto;
+  /* Pas de zoom au double toucher sur les boutons et les panneaux. */
+  touch-action: manipulation;
+}
+
+.life-menu {
+  display: none;
 }
 
 .life-bar {
@@ -801,6 +814,51 @@ button.back {
 @media (max-width: 600px) {
   .life-bar {
     font-size: 0.85rem;
+    top: 0.4rem;
+    left: 0.4rem;
+    right: 0.4rem;
+    gap: 0.35rem 0.5rem;
+    padding: 0.3rem 0.5rem;
+  }
+  .life-bar .life-buttons {
+    display: none;
+  }
+  .life-bar.open .life-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .life-bar .life-menu {
+    display: inline-block;
+    margin-left: auto;
+    font-size: 0.85rem;
+    padding: 0.2rem 0.55rem;
+    background: #fffaf0;
+    color: #2b2620;
+    border-color: #d8ccb6;
+  }
+  .life-bar .life-menu[aria-expanded='true'] {
+    background: #8f4a37;
+    color: #fff;
+    border-color: #8f4a37;
+  }
+  .life-clock {
+    order: 10;
+    flex-basis: 100%;
+  }
+  .life-panel {
+    bottom: 0.5rem;
+    max-height: calc(100% - 3.5rem);
+    padding: 0.5rem 0.8rem 0.7rem;
+  }
+  .life-portrait-frame,
+  .life-portrait {
+    width: 72px;
+    height: 72px;
+  }
+  .life-prompt {
+    bottom: 0.6rem;
+    padding: 0.55rem 1rem;
   }
   .life-toast {
     top: auto;

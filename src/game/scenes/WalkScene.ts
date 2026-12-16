@@ -55,6 +55,8 @@ export interface WalkBridge {
 
 const SPEED = 120; // pixels du monde par seconde, à pied, en barque ou sur la glace
 const TALK_RANGE = 34;
+/** Distance à laquelle on s'arrête devant le villageois qu'on rejoint : moins que celle où l'interface ouvre la conversation (40). */
+const CHASE_REACH = 30;
 /** Largeur du monde visible à l'écran, en pixels du monde (le zoom s'en déduit). */
 const ZOOM_WIDTH = 430;
 
@@ -66,6 +68,8 @@ export class WalkScene extends Phaser.Scene {
   private player!: Body;
   private playerPos: Point = { x: 0, y: 0 };
   private target: Point | null = null;
+  /** Le villageois touché ou cliqué de loin : on marche jusqu'à lui en le suivant, puis on lui parle. */
+  private chasing: number | null = null;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private context: WalkContext = { place: null, near: null, afloat: false };
@@ -114,6 +118,7 @@ export class WalkScene extends Phaser.Scene {
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.bridge.busy()) return;
       if (over.length > 0) return;
+      this.chasing = null;
       this.target = { x: pointer.worldX, y: pointer.worldY };
     });
 
@@ -174,6 +179,7 @@ export class WalkScene extends Phaser.Scene {
     const side = { x: d.x + 12 * Math.sin(a), y: d.y - 12 * Math.cos(a) };
     this.playerPos = blocked(map, side) ? polar(map, a, map.houseRadius - 40) : side;
     this.target = null;
+    this.chasing = null;
     this.player.root.setPosition(this.playerPos.x, this.playerPos.y);
     this.player.last = { ...this.playerPos };
   }
@@ -234,8 +240,22 @@ export class WalkScene extends Phaser.Scene {
     if (this.cursors.right.isDown || k.D!.isDown) dx += 1;
     if (this.cursors.up.isDown || k.W!.isDown || k.Z!.isDown) dy -= 1;
     if (this.cursors.down.isDown || k.S!.isDown) dy += 1;
-    if (dx !== 0 || dy !== 0) this.target = null;
-    else if (this.target) {
+    if (dx !== 0 || dy !== 0) {
+      this.target = null;
+      this.chasing = null;
+    } else if (this.chasing !== null) {
+      // Il bouge : on vise où il est maintenant ; arrivé assez près, la conversation s'ouvre.
+      const b = this.view.bodies.get(this.chasing);
+      if (!b) this.chasing = null;
+      else if (Math.hypot(b.root.x - this.playerPos.x, b.root.y - this.playerPos.y) < CHASE_REACH) {
+        const id = this.chasing;
+        this.chasing = null;
+        this.target = null;
+        this.bridge.onPick(id);
+        return;
+      } else this.target = { x: b.root.x, y: b.root.y + 6 };
+    }
+    if (dx === 0 && dy === 0 && this.target) {
       const tx = this.target.x - this.playerPos.x;
       const ty = this.target.y - this.playerPos.y;
       const d = Math.hypot(tx, ty);
@@ -250,7 +270,10 @@ export class WalkScene extends Phaser.Scene {
     const step = (SPEED * dt) / 1000;
     // L'eau ne bloque pas : on la traverse en barque, à la même vitesse (fiche 0031).
     const next = moveBody(this.bridge.session.map, this.playerPos, (dx / len) * step, (dy / len) * step);
-    if (next.x === this.playerPos.x && next.y === this.playerPos.y) this.target = null;
+    if (next.x === this.playerPos.x && next.y === this.playerPos.y) {
+      this.target = null;
+      this.chasing = null;
+    }
     this.playerPos = next;
   }
 
@@ -393,10 +416,12 @@ export class WalkScene extends Phaser.Scene {
     });
   }
 
-  /** Va vers un villageois (clic sur lui alors qu'il est loin). */
+  /** Va vers un villageois (toucher ou clic sur lui alors qu'il est loin), en le suivant, et lui parle en arrivant. */
   walkTo(id: number): void {
     const b = this.view.bodies.get(id);
-    if (b) this.target = { x: b.root.x, y: b.root.y + 6 };
+    if (!b) return;
+    this.chasing = id;
+    this.target = { x: b.root.x, y: b.root.y + 6 };
   }
 
   distanceTo(id: number): number {
