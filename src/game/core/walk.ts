@@ -574,6 +574,19 @@ export class WalkSession {
     return this.perUnit * (this.needEffort + (1 - r) * (1 - this.needEffort));
   }
 
+  /**
+   * Ce que rapporte un lancer en plus cette saison, et ce qu'il rapporterait si le lac était plein, à la même saison et
+   * pour le même foyer. La prise par effort est proportionnelle au stock du lac (règle de la pêche) : quand le lac
+   * baisse, chaque lancer rapporte moins, et le besoin du foyer prend une plus grande part de l'effort.
+   */
+  castYield(): { now: number; full: number } {
+    const max = LIFE_PACING.maxCasts;
+    const now = this.catchFor(1) - this.catchFor(0);
+    const density = this.lakeLevel();
+    if (density <= 0) return { now: 0, full: 0 };
+    return { now, full: Math.max(0, this.perUnit / density - this.need) / max };
+  }
+
   /** La prise du joueur s'il lance sa ligne n fois en plus de ce que mange son foyer. */
   catchFor(n: number): number {
     const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));

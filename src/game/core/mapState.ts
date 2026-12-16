@@ -72,6 +72,16 @@ export function granaryCrates(granary: number, need: number): number {
 /** Ombres de poissons dessinées dans le lac plein. */
 export const LAKE_FISH = 30;
 
+/**
+ * Oiseaux pêcheurs au-dessus du lac plein. Ils suivent le poisson : leur nombre est proportionnel au niveau du lac
+ * (fraction de la capacité), comme les ombres de poissons, et ils se voient de loin, même quand l'eau est gelée.
+ */
+export const LAKE_BIRDS = 12;
+
+export function lakeBirds(level: number): number {
+  return Math.round(LAKE_BIRDS * Math.max(0, Math.min(1, level)));
+}
+
 /** Ombres de poissons dans le lac : proportionnelles à son niveau (fraction de la capacité). */
 export function lakeFish(level: number): number {
   return Math.round(LAKE_FISH * Math.max(0, Math.min(1, level)));

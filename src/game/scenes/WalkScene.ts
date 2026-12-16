@@ -66,6 +66,8 @@ export class WalkScene extends Phaser.Scene {
   private readonly bridge: WalkBridge;
   private view!: VillageView;
   private night!: Phaser.GameObjects.Rectangle;
+  /** La teinte du jour montrée, qui suit sa cible en douceur. */
+  private readonly shade = { color: 0x0b1630, alpha: 0 };
   private nameLabel!: Phaser.GameObjects.Text;
   private player!: Body;
   private playerPos: Point = { x: 0, y: 0 };
@@ -180,7 +182,7 @@ export class WalkScene extends Phaser.Scene {
     this.player?.boat.destroy();
     this.view.build(session.map, session.seasonOfYear, session.winter);
     this.cameras.main.setBounds(0, 0, session.map.width, session.map.height);
-    this.hudOnly = [this.night, this.nameLabel, this.view.granaryText];
+    this.hudOnly = [this.night, this.nameLabel, this.view.granaryText, this.view.birdGfx];
 
     this.player = this.view.makeBody(session.playerId, true);
     // Quand le plan change, il est recalculé tout entier : on ramène le joueur chez lui.
@@ -243,7 +245,9 @@ export class WalkScene extends Phaser.Scene {
     this.view.drawLake(choreo ? session.lakeShown(t) : session.lakeLevel());
     this.view.drawGranary(choreo ? session.granaryShown(t) : session.granaryFish, this.need);
     this.drawPlayer(busy ? 0 : dt);
-    this.drawTime();
+    this.drawTime(dt);
+    // Pendant que la saison passe, ses couleurs glissent vers celles de la suivante ; une journée vécue garde les siennes.
+    this.view.blendSeason(choreo ? 0 : session.progress);
     this.updateContext();
     this.bridge.onFrame();
   }
@@ -341,24 +345,29 @@ export class WalkScene extends Phaser.Scene {
   }
 
   /** Le jour qui passe : l'aube, la journée, le soir, la nuit ; les fenêtres s'allument. */
-  private drawTime(): void {
+  /**
+   * Le jour qui passe, dans une journée vécue : une aube douce et chaude, la journée, le soir, la nuit ; les fenêtres
+   * s'allument. La teinte suit sa cible en douceur, pour qu'aucun changement de saison ou de plan ne fasse de flash.
+   */
+  private drawTime(dt: number): void {
     const session = this.bridge.session;
     const t = session.progress;
-    // Quand les saisons défilent, pas d'aube ni de nuit : elles clignoteraient.
-    if (!session.walking) {
-      this.night.setFillStyle(0x0b1630, 0);
-      this.view.lightWindows(false);
-      return;
-    }
     let alpha = 0;
     let color = 0x0b1630;
-    if (t < 0.05) alpha = 0.35 * (1 - t / 0.05);
-    else if (t > 0.8 && t <= 0.9) {
-      alpha = 0.25 * ((t - 0.8) / 0.1);
-      color = 0x5a2a20;
-    } else if (t > 0.9) alpha = 0.25 + 0.2 * ((t - 0.9) / 0.1);
-    this.night.setFillStyle(color, alpha);
-    this.view.lightWindows(t > 0.86 || t < 0.04);
+    if (session.walking) {
+      if (t < 0.08) {
+        alpha = 0.16 * (1 - t / 0.08);
+        color = 0xf0b060;
+      } else if (t > 0.8 && t <= 0.9) {
+        alpha = 0.25 * ((t - 0.8) / 0.1);
+        color = 0x5a2a20;
+      } else if (t > 0.9) alpha = 0.25 + 0.2 * ((t - 0.9) / 0.1);
+    }
+    const k = Math.min(1, dt / 500);
+    this.shade.alpha += (alpha - this.shade.alpha) * k;
+    this.shade.color = mixColor(this.shade.color, color, k);
+    this.night.setFillStyle(this.shade.color, this.shade.alpha);
+    this.view.lightWindows(session.walking && (t > 0.86 || t < 0.04));
   }
 
   private updateContext(): void {
@@ -472,4 +481,10 @@ export class WalkScene extends Phaser.Scene {
     const b = this.view.bodies.get(id);
     return b ? Math.hypot(b.root.x - this.playerPos.x, b.root.y - this.playerPos.y) : Infinity;
   }
+}
+
+/** Mélange deux couleurs : k = 0 donne a, k = 1 donne b. */
+function mixColor(a: number, b: number, k: number): number {
+  const ch = (sh: number) => Math.round(((a >> sh) & 0xff) * (1 - k) + ((b >> sh) & 0xff) * k);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }

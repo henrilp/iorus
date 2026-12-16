@@ -69,7 +69,7 @@
   "home.lead": "Two ways in: live a life there, or set it up and watch.",
 
   "home.life.title": "Live a life",
-  "home.life.text": "You are born the chief’s child in a small village on the shore of a lake. Your childhood passes quickly; at 15, you fish from your cabin, take your boat to the granary, talk to the villagers. Time never jumps: some seasons are lived on foot, at your own pace; the others pass quickly and your line of conduct applies. No goal is given.",
+  "home.life.text": "You are born the chief’s child in a small village on the shore of a lake. Your childhood passes, with three days in the village; at 15, you fish from your cabin, take your boat to the granary, talk to the villagers. Time never jumps: some seasons are lived on foot, at your own pace; the others pass, seen from above, and your line of conduct applies. No goal is given.",
   "home.life.start": "Start a life",
 
   "home.village": "The village",
@@ -491,6 +491,8 @@
   "life.cabin.rule": "{max} extra casts means fishing as much as you can; none means catching only what your household eats. Your restraint: {restraint}. The catch falls with the lake’s level, and by {winter}% in winter.",
   "life.cabin.first": "The more people fish hard, the more the lake empties; it restocks all the better when enough fish remain.",
   "life.cabin.keys": "E to cast, Enter to stop, Esc to leave without deciding.",
+  "life.cabin.net": "One more cast brings {now} fish; with a full lake, it would bring {full}.",
+  "life.help.birds": "The lake can be read from its birds and fish shadows: the fuller the lake, the more there are ({birds} birds and {fish} shadows when it is full). At your cabin, the net shows what a cast brings, next to what it would bring with a full lake.",
   "life.prompt.talk.touch": "Talk to {name}",
   "life.prompt.granary.touch": "Bring fish to the granary",
   "life.prompt.home.touch": "Go to sleep until next season",

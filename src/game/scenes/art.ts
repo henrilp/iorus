@@ -109,8 +109,11 @@ function tree(scene: Phaser.Scene, s: number, v: number): void {
   const size = [22, 28, 34][v]!;
   make(scene, `tree-${s}-${v}`, size + 4, size + 12, (g) => {
     const cx = (size + 4) / 2;
-    // Ombre, tronc, puis feuillage en couches.
-    g.fillStyle(0x000000, 0.18).fillEllipse(cx, size + 8, size * 0.8, 6);
+    // Ombre, tronc, puis feuillage en couches. L'ombre part du pied du tronc et s'étale un peu à droite (la lumière
+    // vient d'en haut à gauche) : l'arbre tient au sol.
+    const foot = size * 1.05;
+    g.fillStyle(0x000000, 0.2).fillEllipse(cx + size * 0.12, foot, size * 0.75, 5);
+    g.fillStyle(0x000000, 0.12).fillEllipse(cx + size * 0.2, foot + 1, size * 0.95, 7);
     px(g, PALETTE.woodDark, cx - 2, size * 0.55, 4, size * 0.5);
     if (s === 3 && v === 0) {
       // Un arbre nu en hiver.

@@ -16,7 +16,7 @@ import {
 } from './villageMap';
 import { LIFE_PACING, WalkSession, dueChoices, type LifeSettings } from './walk';
 import { granaryArrival, walkPose } from './walkChoreo';
-import { CRATE_MAX, LAKE_FISH, RACK_MAX, granaryCrates, households, lakeFish, rackFish, villageNeed } from './mapState';
+import { CRATE_MAX, LAKE_BIRDS, LAKE_FISH, RACK_MAX, granaryCrates, households, lakeBirds, lakeFish, rackFish, villageNeed } from './mapState';
 
 const SETTINGS: LifeSettings = {
   seed: 11,
@@ -485,6 +485,20 @@ describe('le temps continu sur 40 vies (fiche 0032, étape 5)', () => {
 });
 
 describe('deux plans, le temps qui passe et la journée vécue (fiche 0039)', () => {
+  it('le filet : un lancer rapporte ce que dit le moteur ; le lac plein, autant qu’aujourd’hui au premier printemps', () => {
+    const s = new WalkSession(SETTINGS);
+    closeCards(s);
+    const y = s.castYield();
+    expect(y.now).toBeCloseTo(s.catchFor(1) - s.catchFor(0), 12);
+    expect(s.lakeLevel()).toBe(1);
+    expect(y.full).toBeCloseTo(y.now, 9);
+  });
+
+  it('les oiseaux et les ombres de poissons suivent le niveau du lac', () => {
+    expect([0, 0.5, 1].map(lakeBirds)).toEqual([0, LAKE_BIRDS / 2, LAKE_BIRDS]);
+    expect(lakeFish(1)).toBe(LAKE_FISH);
+  });
+
   it('adulte, une journée se vit au printemps tous les trois ans, en plus des premières fois', () => {
     const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
     const s = new WalkSession(LIFE);

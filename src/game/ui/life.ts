@@ -14,6 +14,8 @@ import { SCALES, type Face, type QuestionId } from '../core/speech';
 import { hasGiven } from '../core/walkChoreo';
 import type { WalkContext } from '../scenes/WalkScene';
 import { el } from './dom';
+import { LAKE_BIRDS, LAKE_FISH } from '../core/mapState';
+import { drawNet } from './net';
 import { drawPortrait } from './portrait';
 
 export interface LifeHooks {
@@ -540,8 +542,8 @@ export class LifeUI {
     if (this.pending >= LIFE_PACING.maxCasts) return;
     this.pending += 1;
     const s = this.session;
-    // Les poissons que ce lancer ajoute à la prise, à l'écran (au moins un).
-    this.hooks.cast(Math.max(1, Math.round(s.catchFor(this.pending) - s.catchFor(this.pending - 1))));
+    // Les poissons que ce lancer ajoute à la prise, à l'écran : aucun, quand le lac est trop bas pour qu'il en rapporte un.
+    this.hooks.cast(Math.round(s.catchFor(this.pending) - s.catchFor(this.pending - 1)));
     this.renderPanel();
   }
 
@@ -562,6 +564,7 @@ export class LifeUI {
       el('h3', {}, tr('life.cabin.title')),
       el('p', {}, tr('life.cabin.state', { lake: pct(s.lakeShown(s.progress)) })),
       el('p', {}, tr('life.cabin.need', { need: s.need })),
+      this.netFigure(),
       el('div', { class: 'life-row life-stepper' }, el('output', { class: 'life-count' }, `${this.pending} / ${max}`)),
       el('p', {}, tr('life.cabin.catch', { caught: formatNumber(s.catchFor(this.pending)), n: this.pending })),
       el('p', { class: 'help' }, tr('life.cabin.rule', { max, restraint: formatNumber(1 - this.pending / max, 2), winter: pct(s.p.winterSeverity) })),
@@ -573,6 +576,14 @@ export class LifeUI {
     out.push(el('div', { class: 'life-row' }, cast, stop));
     if (!TOUCH) out.push(el('p', { class: 'help' }, tr('life.cabin.keys')));
     return out;
+  }
+
+  /** Le filet d'un lancer : ce qu'il rapporte, et les mailles vides de ce qu'il rapporterait le lac plein. */
+  private netFigure(): Node {
+    const y = this.session.castYield();
+    const canvas = el('canvas', { class: 'life-net', 'aria-hidden': 'true' });
+    drawNet(canvas, y.now, y.full);
+    return el('figure', { class: 'life-net-box' }, canvas, el('figcaption', {}, tr('life.cabin.net', { now: formatNumber(y.now), full: formatNumber(y.full) })));
   }
 
   /** Les règles en vigueur ; le joueur chef peut changer le dû et les sanctions pendant son mandat (fiche 0031). */
@@ -727,6 +738,7 @@ export class LifeUI {
         ),
         el('li', {}, tr('life.help.casts', { max: P.maxCasts })),
         el('li', {}, tr('life.help.fish')),
+        el('li', {}, tr('life.help.birds', { birds: LAKE_BIRDS, fish: LAKE_FISH })),
         el('li', {}, tr('life.help.cooldown', { n: P.cooldown })),
       ),
       el('p', { class: 'help' }, tr('life.help.engine')),

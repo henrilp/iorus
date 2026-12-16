@@ -69,7 +69,7 @@
   "home.lead": "Deux façons d’y entrer : y vivre une vie, ou le régler et le regarder.",
 
   "home.life.title": "Vivre une vie",
-  "home.life.text": "Tu nais enfant du chef d’un petit village, au bord d’un lac. Ton enfance passe vite ; à 15 ans, tu pêches depuis ta cabane, tu prends ta barque jusqu’au grenier, tu parles aux villageois. Le temps ne saute jamais : certaines saisons se vivent à pied, sans te presser, les autres passent vite et ta ligne de conduite s’y applique. Aucun but n’est donné.",
+  "home.life.text": "Tu nais enfant du chef d’un petit village, au bord d’un lac. Ton enfance passe, avec trois journées au village ; à 15 ans, tu pêches depuis ta cabane, tu prends ta barque jusqu’au grenier, tu parles aux villageois. Le temps ne saute jamais : certaines saisons se vivent à pied, sans te presser ; les autres passent, vues d’en haut, et ta ligne de conduite s’y applique. Aucun but n’est donné.",
   "home.life.start": "Commencer une vie",
 
   "home.village": "Le village",
@@ -491,6 +491,8 @@
   "life.cabin.rule": "{max} lancers en plus, c’est pêcher autant qu’on peut ; aucun, c’est ne pêcher que ce que mange ton foyer. Ta modération : {restraint}. La prise baisse avec le niveau du lac, et de {winter} % en hiver.",
   "life.cabin.first": "Plus on est nombreux à pêcher beaucoup, plus le lac se vide ; il se repeuple d’autant mieux qu’il reste du poisson.",
   "life.cabin.keys": "E pour lancer, Entrée pour t’arrêter, Échap pour repartir sans rien décider.",
+  "life.cabin.net": "Un lancer en plus rapporte {now} poisson(s) ; le lac plein, il en rapporterait {full}.",
+  "life.help.birds": "Le lac se lit à ses oiseaux et à ses ombres de poissons : il y en a d’autant plus que le lac est plein ({birds} oiseaux et {fish} ombres quand il l’est). À ta cabane, le filet montre ce que rapporte un lancer, à côté de ce qu’il rapporterait le lac plein.",
   "life.prompt.talk.touch": "Parler à {name}",
   "life.prompt.granary.touch": "Porter du poisson au grenier",
   "life.prompt.home.touch": "Rentrer dormir jusqu’à la saison suivante",

@@ -8,7 +8,7 @@
  */
 import * as Phaser from 'phaser';
 import { tr } from '../../i18n';
-import { granaryCrates, lakeFish, rackFish, LAKE_FISH, type Household } from '../core/mapState';
+import { granaryCrates, lakeBirds, lakeFish, rackFish, LAKE_BIRDS, LAKE_FISH, type Household } from '../core/mapState';
 import {
   boatPoint,
   cabinPoint,
@@ -26,7 +26,7 @@ import {
 import { VILLAGER_MAX_SPEED } from '../core/choreography';
 import { atGranary, hasFished, hasGiven, walkPose, type Pose, type Role } from '../core/walkChoreo';
 import { hash01 } from '../core/visualHash';
-import { PALETTE, makeArt, villagerLook } from './art';
+import { PALETTE, SEASON_COUNT, makeArt, villagerLook } from './art';
 
 export interface Body {
   root: Phaser.GameObjects.Container;
@@ -87,10 +87,24 @@ export class VillageView {
   private grass!: Phaser.GameObjects.TileSprite;
   private lakeGfx!: Phaser.GameObjects.Graphics;
   private glintGfx!: Phaser.GameObjects.Graphics;
+  /** Les oiseaux au-dessus du lac, dessinés à taille fixe à l'écran pour se voir aussi en vue d'ensemble. */
+  birdGfx!: Phaser.GameObjects.Graphics;
   private lineGfx!: Phaser.GameObjects.Graphics;
   private fish: Phaser.GameObjects.Ellipse[] = [];
   private trees: Phaser.GameObjects.Image[] = [];
   private flowers: Phaser.GameObjects.Image[] = [];
+  /**
+   * Les couleurs de la saison suivante, par-dessus celles de la saison en cours : leur opacité monte de 0 à 1 pendant
+   * que la saison passe, pour que les saisons se fondent au lieu de basculer d'un coup.
+   */
+  private grassNext!: Phaser.GameObjects.TileSprite;
+  private treesNext: Phaser.GameObjects.Image[] = [];
+  private flowersNext: Phaser.GameObjects.Image[] = [];
+  private isletGrass!: Phaser.GameObjects.Graphics;
+  private isletGrassNext!: Phaser.GameObjects.Graphics;
+  private season = 0;
+  /** Part de la glace sur le lac, de 0 (eau libre) à 1 (gelé), fondue entre deux saisons comme les couleurs. */
+  private frost = 0;
   private readonly houses = new Map<number, Phaser.GameObjects.Image>();
   private readonly racks = new Map<number, Phaser.GameObjects.Image>();
   private readonly boats = new Map<number, Phaser.GameObjects.Image>();
@@ -101,7 +115,7 @@ export class VillageView {
   private granaryLabel!: Phaser.GameObjects.Text;
   private lived = new Set<number>();
   private shorePoints: Phaser.Math.Vector2[] = [];
-  private drawnLake = { level: -1, winter: false };
+  private drawnLake = { level: -1, frost: -1 };
   private winter = false;
   readonly bodies = new Map<number, Body>();
   /** Ceux dont le dépôt a déjà été montré cette saison. */
@@ -133,6 +147,7 @@ export class VillageView {
     const c = map.center;
 
     this.grass = s.add.tileSprite(0, 0, map.width, map.height, `grass-${seasonOfYear}`).setOrigin(0).setDepth(-100);
+    this.grassNext = s.add.tileSprite(0, 0, map.width, map.height, `grass-${seasonOfYear}`).setOrigin(0).setDepth(-99.5).setAlpha(0);
 
     // La plage le long de la rive, et un sentier de chaque porte jusqu'à l'eau.
     const ground = s.add.graphics().setDepth(-95);
@@ -155,6 +170,7 @@ export class VillageView {
     this.lakeGfx = s.add.graphics().setDepth(-90);
     for (let i = 0; i < LAKE_FISH; i++) this.fish.push(s.add.ellipse(0, 0, 8, 3, PALETTE.fishShadow, 0.5).setDepth(-85));
     this.glintGfx = s.add.graphics().setDepth(-84);
+    this.birdGfx = s.add.graphics().setDepth(9_200);
     this.lineGfx = s.add.graphics().setDepth(-80);
     // Le déversoir : une rangée de pierres à la sortie du lac.
     const mouth = polar(map, map.spillway.angle, shoreRadius(map, map.spillway.angle));
@@ -165,7 +181,8 @@ export class VillageView {
     const islet = s.add.graphics().setDepth(-82);
     islet.fillStyle(PALETTE.sandDark, 1).fillEllipse(isl.x, isl.y + 3, isl.rx * 2 + 6, isl.ry * 2 + 6);
     islet.fillStyle(PALETTE.sand, 1).fillEllipse(isl.x, isl.y, isl.rx * 2 + 4, isl.ry * 2 + 4);
-    islet.fillStyle(PALETTE.grass[seasonOfYear]!, 1).fillEllipse(isl.x, isl.y - 6, isl.rx * 1.6, isl.ry * 1.3);
+    this.isletGrass = s.add.graphics().setDepth(-81.9);
+    this.isletGrassNext = s.add.graphics().setDepth(-81.8).setAlpha(0);
     const g = map.granary;
     s.add.image(g.x + g.width / 2, g.y + g.height, 'granary').setOrigin(0.5, 0.95).setDepth(g.y + g.height);
     this.granaryLabel = s.add
@@ -177,6 +194,7 @@ export class VillageView {
     for (const t of map.trees) {
       const v = t.size < 0.35 ? 0 : t.size < 0.75 ? 1 : 2;
       this.trees.push(s.add.image(t.x, t.y, `tree-${seasonOfYear}-${v}`).setOrigin(0.5, 0.92).setDepth(t.y).setData('v', v));
+      this.treesNext.push(s.add.image(t.x, t.y, `tree-${seasonOfYear}-${v}`).setOrigin(0.5, 0.92).setDepth(t.y + 0.01).setData('v', v).setAlpha(0));
     }
     for (let i = 0; i < 320; i++) {
       const a = 2 * Math.PI * hash01(i, 61);
@@ -185,8 +203,13 @@ export class VillageView {
       if (this.nearHouse(p, 30)) continue;
       const rock = hash01(i, 64) < 0.1;
       const img = s.add.image(p.x, p.y, rock ? 'rock' : `flower-${seasonOfYear}`).setDepth(rock ? p.y : -60);
-      if (!rock) this.flowers.push(img);
+      if (!rock) {
+        this.flowers.push(img);
+        this.flowersNext.push(s.add.image(p.x, p.y, `flower-${seasonOfYear}`).setDepth(-59.9).setAlpha(0));
+      }
     }
+
+    this.setSeason(seasonOfYear, winter);
 
     // Les maisons, chacune avec sa cabane sur l'eau, sa ligne, sa barque et sa claie.
     for (let h = map.minHome; h <= map.maxHome; h++) {
@@ -213,7 +236,7 @@ export class VillageView {
 
     this.objects = s.children.list.filter((o) => !before.has(o));
     this.lived.clear();
-    this.drawnLake = { level: -1, winter };
+    this.drawnLake = { level: -1, frost: -1 };
     this.applyWinter();
   }
 
@@ -235,6 +258,8 @@ export class VillageView {
     this.fish = [];
     this.trees = [];
     this.flowers = [];
+    this.treesNext = [];
+    this.flowersNext = [];
     this.houses.clear();
     this.racks.clear();
     this.boats.clear();
@@ -244,14 +269,37 @@ export class VillageView {
     this.floated.clear();
   }
 
-  /** Une nouvelle saison : les couleurs changent, le lac gèle ou dégèle. */
+  /** Une nouvelle saison : les couleurs changent, le lac gèle ou dégèle. Les couleurs de la suivante attendent par-dessus. */
   setSeason(seasonOfYear: number, winter: boolean): void {
+    this.season = seasonOfYear;
+    const next = (seasonOfYear + 1) % SEASON_COUNT;
     this.grass.setTexture(`grass-${seasonOfYear}`);
+    this.grassNext.setTexture(`grass-${next}`);
     for (const t of this.trees) t.setTexture(`tree-${seasonOfYear}-${t.getData('v') as number}`);
+    for (const t of this.treesNext) t.setTexture(`tree-${next}-${t.getData('v') as number}`);
     for (const f of this.flowers) f.setTexture(`flower-${seasonOfYear}`);
+    for (const f of this.flowersNext) f.setTexture(`flower-${next}`);
+    const isl = this.map.islet;
+    this.isletGrass.clear().fillStyle(PALETTE.grass[seasonOfYear]!, 1).fillEllipse(isl.x, isl.y - 6, isl.rx * 1.6, isl.ry * 1.3);
+    this.isletGrassNext.clear().fillStyle(PALETTE.grass[next]!, 1).fillEllipse(isl.x, isl.y - 6, isl.rx * 1.6, isl.ry * 1.3);
     this.winter = winter;
     this.floated.clear();
     this.applyWinter();
+    this.blendSeason(0);
+  }
+
+  /**
+   * Où en est le passage à la saison suivante, de 0 (les couleurs de la saison) à 1 (celles de la suivante). Le jeu le
+   * fait monter pendant que la saison passe sans être vécue ; une journée vécue garde les couleurs de sa saison.
+   */
+  blendSeason(k: number): void {
+    const a = Math.max(0, Math.min(1, k));
+    this.grassNext.setAlpha(a);
+    this.isletGrassNext.setAlpha(a);
+    for (const t of this.treesNext) t.setAlpha(a);
+    for (const f of this.flowersNext) f.setAlpha(a);
+    const iced = (s: number) => (s === SEASON_COUNT - 1 ? 1 : 0);
+    this.frost = iced(this.season) * (1 - a) + iced((this.season + 1) % SEASON_COUNT) * a;
   }
 
   private applyWinter(): void {
@@ -290,50 +338,71 @@ export class VillageView {
     const map = this.map;
     const now = this.scene.time.now / 1000;
     const l = Math.max(0, Math.min(1, level));
-    if (Math.abs(l - this.drawnLake.level) > 0.002 || this.drawnLake.winter !== this.winter) {
-      this.drawnLake = { level: l, winter: this.winter };
+    const frost = Math.round(this.frost * 50) / 50;
+    if (Math.abs(l - this.drawnLake.level) > 0.002 || this.drawnLake.frost !== frost) {
+      this.drawnLake = { level: l, frost };
       const g = this.lakeGfx;
       g.clear();
-      let water: number = PALETTE.ice;
-      if (!this.winter) {
-        const mix = Phaser.Display.Color.Interpolate.ColorWithColor(
-          Phaser.Display.Color.ValueToColor(PALETTE.waterLow),
-          Phaser.Display.Color.ValueToColor(PALETTE.water),
-          100,
-          Math.round(100 * l),
-        );
-        water = Phaser.Display.Color.GetColor(mix.r, mix.g, mix.b);
-      }
+      const blend = (a: number, b: number, k: number) => {
+        const c = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(a), Phaser.Display.Color.ValueToColor(b), 100, Math.round(100 * k));
+        return Phaser.Display.Color.GetColor(c.r, c.g, c.b);
+      };
+      // L'eau selon le niveau, puis la glace qui la couvre en fondu quand vient l'hiver.
+      const water = blend(blend(PALETTE.waterLow, PALETTE.water, l), PALETTE.ice, frost);
       g.fillStyle(water, 1).fillPoints(this.shorePoints, true);
       g.fillRect(map.spillway.channel.x, map.spillway.channel.y, map.spillway.channel.width, map.spillway.channel.height);
-      if (this.winter) {
+      if (frost > 0) {
         // Des fêlures dans la glace.
-        g.lineStyle(1, PALETTE.iceDark, 1);
+        g.lineStyle(1, PALETTE.iceDark, frost);
         for (let i = 0; i < 26; i++) {
           const a = 2 * Math.PI * hash01(i, 91);
           const p = polar(map, a, map.lakeRadius * (0.2 + 0.65 * hash01(i, 92)));
           const b = a + (hash01(i, 93) - 0.5) * 1.4;
           g.lineBetween(p.x, p.y, p.x + 22 * Math.cos(b), p.y + 22 * Math.sin(b));
         }
-      } else {
-        g.fillStyle(PALETTE.waterDeep, 0.3).fillEllipse(map.center.x - 20, map.center.y - 30, map.lakeRadius * 1.1, map.lakeRadius * 0.9);
       }
+      if (frost < 1) g.fillStyle(PALETTE.waterDeep, 0.3 * (1 - frost)).fillEllipse(map.center.x - 20, map.center.y - 30, map.lakeRadius * 1.1, map.lakeRadius * 0.9);
     }
+    this.drawBirds(level, now);
     // Reflets et poissons qui bougent doucement ; sous la glace, on ne les voit plus.
     const glints = this.glintGfx;
     glints.clear();
-    const visible = this.winter ? 0 : lakeFish(level);
+    const visible = this.frost >= 0.5 ? 0 : lakeFish(level);
     this.fish.forEach((f, i) => {
       const a = 2 * Math.PI * hash01(i, 21) + now * (0.03 + 0.03 * hash01(i, 23));
       const p = polar(map, a, map.lakeRadius * (0.15 + 0.65 * hash01(i, 22)));
       const inIslet = ((p.x - map.islet.x) / (map.islet.rx * 1.3)) ** 2 + ((p.y - map.islet.y) / (map.islet.ry * 1.3)) ** 2 < 1;
       f.setPosition(p.x, p.y).setRotation(a + Math.PI / 2).setVisible(i < visible && !inIslet);
     });
-    if (this.winter) return;
+    if (this.frost >= 1) return;
     for (let i = 0; i < 24; i++) {
       const a = 2 * Math.PI * hash01(i, 71);
       const p = polar(map, a, map.lakeRadius * 0.85 * Math.sqrt(hash01(i, 72)));
-      glints.fillStyle(PALETTE.waterLight, 0.35).fillRect(Math.round(p.x + Math.sin(now * 0.6 + i) * 6), Math.round(p.y), 10 + (i % 3) * 4, 1);
+      glints.fillStyle(PALETTE.waterLight, 0.35 * (1 - this.frost)).fillRect(Math.round(p.x + Math.sin(now * 0.6 + i) * 6), Math.round(p.y), 10 + (i % 3) * 4, 1);
+    }
+  }
+
+  /**
+   * Les oiseaux pêcheurs : chacun tourne au-dessus du lac en battant des ailes. Leur nombre suit le niveau du lac ; leur
+   * taille ne dépend pas du zoom, pour qu'on les compte aussi quand la caméra montre tout le village.
+   */
+  private drawBirds(level: number, now: number): void {
+    const g = this.birdGfx;
+    g.clear();
+    const map = this.map;
+    const n = lakeBirds(level);
+    const zoom = Math.max(0.05, this.mainCamera().zoom);
+    const size = 5 / zoom;
+    const width = Math.max(1, 1.6 / zoom);
+    for (let i = 0; i < Math.min(n, LAKE_BIRDS); i++) {
+      const dir = hash01(i, 61) < 0.5 ? -1 : 1;
+      const a = 2 * Math.PI * hash01(i, 62) + dir * now * (0.08 + 0.06 * hash01(i, 63));
+      const r = map.lakeRadius * (0.3 + 0.55 * hash01(i, 64));
+      const p = polar(map, a, r);
+      const flap = Math.sin(now * (5 + 2 * hash01(i, 65)) + i) * 0.6;
+      g.lineStyle(width, PALETTE.outline, 0.9);
+      g.lineBetween(p.x - size, p.y - size * (0.4 + flap * 0.5), p.x, p.y);
+      g.lineBetween(p.x, p.y, p.x + size, p.y - size * (0.4 + flap * 0.5));
     }
   }
 

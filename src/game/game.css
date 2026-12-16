@@ -587,6 +587,21 @@ button.back {
   gap: 0.35rem;
 }
 
+.life-net-box {
+  margin: 0.4rem 0;
+}
+
+.life-net {
+  display: block;
+  height: 33px;
+  width: auto;
+  image-rendering: pixelated;
+}
+
+.life-net-box figcaption {
+  margin-top: 0.2rem;
+}
+
 .life-dialog {
   display: flex;
   gap: 0.8rem;
