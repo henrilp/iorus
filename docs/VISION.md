@@ -77,6 +77,6 @@ Pistes de sources, citées de mémoire, **à vérifier une par une** avant d'en 
 
 ## Feuille de route indicative
 
-1. **v1 — Le village** : intro interpersonnelle, un village, un pot commun, un étang, sanctions informelles activables, générations, bilingue, questions de fin. Voir [SPEC-v1.md](SPEC-v1.md).
+1. **v1 — Le village** : intro interpersonnelle, un village de pêcheurs, un lac partagé, un grenier, sanctions informelles activables, générations, bilingue, questions de fin. Voir [SPEC-v1.md](SPEC-v1.md).
 2. **v2 — La société** : plusieurs villages, héritage et classes visibles, pollution, vote de règles.
 3. **v3 — Le zoom** : passage fluide entre les trois échelles, catastrophes déclenchables, panneau des sources complet.

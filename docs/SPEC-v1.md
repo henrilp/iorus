@@ -8,7 +8,7 @@ Dans la v1 :
 
 - Une intro « joue d'abord toi-même » (échelle interpersonnelle).
 - Un écran de réglage de la population.
-- Un seul village avec un pot commun (le grenier) et une ressource partagée (l'étang).
+- Un seul village de pêcheurs, au bord d'un lac partagé, avec un grenier qui stocke ce qu'on lui apporte (décision [0031](decisions/0031-village-de-pecheurs.md)).
 - Des sanctions informelles activables.
 - Les générations, avec un temps accélérable.
 - Des questions en fin de partie.
@@ -31,10 +31,10 @@ Le joueur incarne un nouvel arrivant. Il interagit avec trois villageois qui sui
 
 Scènes envisagées (contenu exact à écrire) :
 
-- **Partager une récolte** avec un voisin dans le besoin. On mesure la générosité spontanée (jeu du dictateur).
+- **Partager sa pêche** avec un voisin dans le besoin. On mesure la générosité spontanée (jeu du dictateur).
 - **Échanges répétés** avec un même voisin, sur trois ou quatre tours. On mesure la réciprocité : est-ce qu'il répond à ce que l'autre a fait (dilemme du prisonnier répété) ?
 - **Remplir le grenier commun** avec les trois villageois, sur trois tours, en voyant ce que les autres ont mis. On mesure la contribution et son ajustement aux autres (jeu des biens publics).
-- **Pêcher dans l'étang**, sachant que le poisson se renouvelle lentement. On mesure la modération dans un bien commun.
+- **Pêcher au lac**, sachant que le poisson se renouvelle lentement. On mesure la modération dans un bien commun.
 - **Le profiteur a encore pris sans donner** : le joueur peut dépenser un peu pour le sanctionner. On mesure la propension à sanctionner.
 
 Chaque scène est une petite situation narrative avec deux à quatre choix, jamais une question abstraite.
@@ -60,7 +60,8 @@ Cette section donne l'esprit du modèle. Le détail exact (ordre des étapes, fo
 |---|---|
 | `disposition` | Entre 0 (tout pour soi, I) et 1 (tout pour le groupe, Us) : ce que le villageois ferait s'il ne regardait personne. Fixée à la naissance, ne bouge ensuite que par imitation. |
 | `influence` | Influençabilité, entre 0 (ne regarde pas les autres) et 1 (règle entièrement sa conduite sur eux). Fixée à la naissance. |
-| `belief` | Ce que le villageois croit que les autres font (moyenne glissante des contributions observées). |
+| `beliefShare`, `beliefRestraint` | Ce que le villageois croit des autres, en moyenne glissante de ce qu'il observe : leur générosité au grenier, et leur modération au lac. |
+| `fearGranary`, `fearLake` | La mémoire des sanctions reçues, une par domaine : elle pousse vers la norme. |
 | `wealth` | Réserve de nourriture. |
 | `age`, `parentId` | Pour les générations et les lignées. |
 | `isPlayer` | Vrai pour le villageois issu du portrait, puis pour sa descendance. |
@@ -69,34 +70,34 @@ Cette section donne l'esprit du modèle. Le détail exact (ordre des étapes, fo
 
 Deux traits indépendants décident du comportement. La disposition dit ce que le villageois ferait seul ; l'influençabilité dit à quel point il règle sa conduite sur ce qu'il croit que font les autres.
 
-- La part versée au grenier vaut `share = (1 − influence) × disposition + influence × conditionalSlope × belief`, bornée entre 0 et 1.
-- `conditionalSlope` (0,9 par défaut) traduit le biais observé : quand on suit les autres, on rend un peu moins que ce qu'on voit.
+- Au lac comme au grenier, le villageois mélange ce qu'il ferait seul et ce qu'il croit des autres, un peu moins qu'eux (coopération conditionnelle) ; son influençabilité dose le mélange.
 - Toutes les combinaisons ont un sens : un égoïste peu influençable est un passager clandestin pur ; un généreux peu influençable est un coopérateur inconditionnel ; un villageois très influençable est un coopérateur conditionnel qui suit le groupe vers le haut comme vers le bas.
 - À influençabilité égale, une disposition plus haute ne donne jamais moins (testé villageois par villageois).
-- La même logique règle la modération à l'étang.
+- Le comportement ne contient pas d'imprévu : deux villageois aux mêmes traits, aux mêmes croyances et dans la même situation font la même chose (décision [0036](decisions/0036-sans-imprevu-des-comportements.md)).
 
 Ce modèle à deux traits remplace une première version à un seul trait, qui faisait parfois donner davantage à un villageois plus égoïste : voir les décisions [0004](decisions/0004-comportement-a-un-seul-trait.md) et [0005](decisions/0005-deux-traits-disposition-influencabilite.md).
 
 ### Le cycle d'une saison (quatre saisons par an)
 
-1. **Travail** : chaque adulte produit une récolte (valeur de base plus un léger aléa).
-2. **Grenier** : chacun verse une part de sa récolte au pot commun. Le total est multiplié par `r` (avec 1 < r < nombre de villageois), puis réparti à parts égales entre tous. C'est le dilemme : collectivement on gagne à contribuer, individuellement on gagne à ne pas le faire.
-3. **Étang** : chacun pêche avec un effort qui dépend de sa modération ; sa prise est proportionnelle à son effort et au stock (modèle de Schaefer), donc plus le poisson se fait rare, plus il est dur à attraper. Le stock se renouvelle selon une croissance logistique (vite quand il est à mi-niveau, lentement quand il est presque vide ou presque plein). En dessous d'un seuil, l'étang est déclaré épuisé (simple indicateur). Voir la décision [0010](decisions/0010-peche-de-schaefer.md).
-4. **Sanctions** (deux options indépendantes, grenier et pêche) : un villageois peut payer un coût pour faire perdre davantage à un villageois qui a versé nettement moins que la moyenne au grenier, ou dont la modération à l'étang est nettement inférieure à la moyenne (rapport de l'ordre de 1 pour 3 dans les expériences, à vérifier). L'écart à la moyenne décide qui peut être ciblé, et combien d'amendes il peut recevoir : les sanctions sont graduées, la peine grandit avec la faute et non avec le nombre de sanctionneurs. La probabilité de sanctionner dépend de la disposition du sanctionneur. Les sanctions n'agissent sur le comportement que par la peur, une par domaine. Voir les décisions [0007](decisions/0007-sanctions-limitees-au-grenier.md), [0011](decisions/0011-sanctions-de-la-surpeche.md) et [0021](decisions/0021-sanctions-graduees.md).
-5. **Repas** : chaque adulte mange une quantité fixe ; chaque enfant mange sur la réserve de son parent (ou la sienne s'il est orphelin) et ne travaille pas. Une réserve négative est ramenée à zéro (pas de dette) ; plusieurs saisons de faim consécutives tuent. Ensuite, une petite part de ce qui reste se perd, si bien qu'on ne peut pas amasser sans fin (décision [0028](decisions/0028-la-nourriture-se-perd.md)).
-6. **Mise à jour des croyances** à partir de ce qui a été observé.
+1. **La saison** : la dernière de l'année est l'hiver, où l'on pêche moins. En option, des mauvaises années font pêcher moins à tout le monde pendant quelques saisons.
+2. **La pêche** : chacun pêche d'abord de quoi nourrir son foyer, puis se modère sur ce qu'il pourrait pêcher au-delà. La prise est proportionnelle à l'effort et au stock (modèle de Schaefer), donc plus le poisson se fait rare, plus il est dur à attraper. La pêche ne tire rien au hasard ([0037](decisions/0037-ni-alea-de-peche-ni-variation-a-la-naissance.md)). Le dilemme : chacun gagne à pêcher plus, tous perdent si le lac s'effondre.
+3. **Le dépôt au grenier** : chaque foyer doit un dû, un nombre de poissons par saison, payé sur ce qui reste une fois les repas assurés. Un dû petit devant ce qu'on a est payé par presque tous ; la peur des sanctions pousse à le payer en entier. Chacun peut donner un peu plus, selon son envie, au plus une petite part de son surplus (décision [0035](decisions/0035-un-du-fixe-par-foyer.md)). Le grenier ne multiplie rien : il garde, d'une saison et d'une année sur l'autre.
+4. **Les sanctions** (deux options indépendantes, grenier et lac) : un villageois peut payer un coût pour faire perdre davantage à un fautif. Au grenier, le fautif a apporté nettement moins que le dû ; au lac, il s'est modéré nettement moins que la moyenne. Les sanctions sont graduées : la peine grandit avec la faute et non avec le nombre de sanctionneurs. La probabilité de sanctionner dépend de la disposition du sanctionneur. Les sanctions n'agissent sur le comportement que par la peur, une par domaine. Voir les décisions [0011](decisions/0011-sanctions-de-la-surpeche.md), [0021](decisions/0021-sanctions-graduees.md) et [0031](decisions/0031-village-de-pecheurs.md).
+5. **Les repas et le secours** : le grenier nourrit d'abord le foyer du chef, puis chaque foyer dont la réserve ne suffit pas à ses repas. Chacun mange ; plusieurs saisons de faim consécutives tuent. Rien ne se perd.
+6. **Les croyances** : chacun révise ce qu'il croit des autres. Au grenier, il juge chacun sur son écart au dû : payer le dû est la norme, ne pas le payer quand on pouvait compte en moins, le don compte en plus. Au lac, il voit la modération des autres.
+7. **La mémoire des sanctions** : la peur s'estompe avec le temps.
+8. **Le lac se repeuple** selon une croissance logistique (vite à mi-niveau, lentement presque vide ou presque plein). Sa capacité est fixée au départ et ne grandit pas avec le village.
 
 ### Les générations (une fois par an)
 
 - **Vieillissement et mort** : espérance de vie avec un aléa, mort prématurée en cas de famine prolongée. La réserve d'un mort va à ses enfants vivants, sinon elle est perdue.
-- **Naissances** : un adulte dont la réserve dépasse un seuil a une probabilité d'avoir un enfant. L'enfant hérite de la disposition et de l'influençabilité du parent, chacune avec une petite variation aléatoire, et d'une part de sa réserve.
-- **Imitation** : chaque année, un villageois peut rapprocher sa disposition de celle d'un voisin qui a gagné davantage au cours de l'année (apprentissage social biaisé par la réussite). La réussite se mesure au revenu, pas à la réserve, qui reflète surtout l'âge et l'héritage (voir [0014](decisions/0014-imitation-du-revenu.md)). Seul ce mécanisme fait évoluer une disposition au cours d'une vie. L'influençabilité, elle, n'est pas imitée : elle reste fixe. On distingue ainsi l'influence à court terme (je verse moins cette saison parce que les autres versent peu) de l'influence à long terme (ma disposition change parce que je copie ceux qui réussissent).
-- La population est limitée de fait par la nourriture disponible et par la capacité des champs.
-- Choix de calibrage : un adulte qui ne partage rien couvre ses besoins avec un petit surplus, le partage en crée un bien plus grand. Voir la décision [0006](decisions/0006-premier-calibrage.md).
+- **Naissances** : un adulte en âge d'avoir un enfant en a un avec une certaine probabilité, quelle que soit sa réserve. L'enfant naît sans rien et reçoit la disposition et l'influençabilité de son parent telles quelles ([0037](decisions/0037-ni-alea-de-peche-ni-variation-a-la-naissance.md)). Ce qui freine le village, c'est la faim : il peut dépasser ce que le lac nourrit, puis connaître une famine. Le jeu est un bac à sable : famines, chutes et villages disparus sont permis ([0031](decisions/0031-village-de-pecheurs.md)).
+- **Imitation** : chaque année, un villageois peut rapprocher sa disposition de celle d'un autre qui a gagné davantage au cours de l'année (apprentissage social biaisé par la réussite). La réussite se mesure au revenu, pas à la réserve, qui reflète surtout l'âge et l'héritage (voir [0014](decisions/0014-imitation-du-revenu.md)). Seul ce mécanisme fait évoluer une disposition au cours d'une vie. L'influençabilité, elle, n'est pas imitée : elle reste fixe. On distingue ainsi l'influence à court terme (je donne moins cette saison parce que les autres donnent peu) de l'influence à long terme (ma disposition change parce que je copie ceux qui réussissent).
+- **En option** : un chef, qui fixe le dû et décide des sanctions ([0026](decisions/0026-le-chef.md), [0027](decisions/0027-chemins-du-chef-equilibres.md)), et des nouveaux venus ([0025](decisions/0025-nouveaux-venus-en-option.md)).
 
 ### Ce que l'on mesure
 
-Population, richesse moyenne, inégalités de revenu et de patrimoine (indice de Gini), stock de l'étang, part moyenne contribuée au grenier, disposition et influençabilité moyennes, répartition des dispositions par tranches de 0,1, sanctions par domaine. Les inégalités de patrimoine reflètent surtout l'âge et l'héritage, celles de revenu les comportements : voir la décision [0012](decisions/0012-mesures-honnetes.md).
+Population, richesse moyenne, inégalités de revenu et de patrimoine (indice de Gini), niveau du lac, grenier, part du dû payée, dons, secours donné et non couvert, affamés et morts de faim, disposition et influençabilité moyennes, répartition des dispositions par tranches de 0,1, sanctions par domaine. Les inégalités de patrimoine reflètent surtout l'âge et l'héritage, celles de revenu les comportements : voir la décision [0012](decisions/0012-mesures-honnetes.md).
 
 ## Réglages du joueur
 
@@ -106,9 +107,9 @@ Population, richesse moyenne, inégalités de revenu et de patrimoine (indice de
   - « Deux profils de départ » : part de chaque profil, et les deux traits de chacun. Ce ne sont pas des groupes : personne ne sait à quel profil appartient l'autre, et les profils se mélangent dès la première génération.
   - « Mélange » : moyenne et dispersion de chaque trait.
 - L'influençabilité par défaut vaut 0,7 : la plupart des gens observés en laboratoire sont des coopérateurs conditionnels (à sourcer).
-- **L'étang** : grand ou petit. Avec le grand, l'étang ne meurt jamais ; avec le petit, un village qui pêche sans retenue peut le vider, des villageois qui se modèrent le gardent. Voir la décision [0016](decisions/0016-taille-de-l-etang-au-choix.md).
+- **Le lac** : petit, moyen ou grand. Sa taille décide combien de gens le village peut nourrir, et à quel moment la surpêche devient un danger (décisions [0016](decisions/0016-taille-de-l-etang-au-choix.md) et [0031](decisions/0031-village-de-pecheurs.md)).
 - **Inclure mon villageois** : oui par défaut si l'intro a été jouée.
-- **Sanctions entre villageois** : pour le grenier et contre la surpêche, chacune autorisée ou non.
+- **Sanctions entre villageois** : au grenier et contre la surpêche, chacune autorisée ou non.
 - **Durée** : en années, 100 ou 300 (par défaut, environ dix générations), ou « jusqu'à ce que je m'arrête ». La génération n'est pas une unité du moteur, d'où les années (décision [0019](decisions/0019-squelette-du-jeu.md)).
 - **Graine** : affichée et modifiable, pour rejouer exactement la même partie.
 
@@ -116,20 +117,20 @@ Le réglage dit « I/Us » côté joueur. Dans le jeu, aucun libellé politique.
 
 ## L'écran de simulation
 
-- **Carte en pixel art**, vue de dessus : maisons, champs, grenier, étang. Les villageois marchent vers le champ, le grenier et l'étang selon la saison. Les saisons changent l'apparence.
+- **Carte en pixel art**, vue de dessus : les maisons le long de la rive, chacune avec sa cabane de pêche, le lac, l'îlot du grenier. Les villageois pêchent et portent leurs poissons au grenier selon la saison ; l'hiver, le lac gèle sur les bords.
 - **Les traits (disposition, influençabilité) ne sont pas affichés par défaut.** Un clic sur un villageois ouvre sa fiche : nom, âge, réserve, ce qu'il a fait les dernières saisons, son parent.
-- **Signes visuels** : niveau du grenier, poissons visibles dans l'étang, maisons vides quand la population baisse, petite icône lors d'une sanction.
-- **Contrôle du temps** : pause, ×1, ×4, ×32, et « passer 10 ans » (calcul sans animation). Le moteur calcule une saison d'un coup ; l'écran la raconte ensuite (champ, grenier, étang, sanctions, retour). À ×32, les villageois ne marchent plus et seuls les niveaux bougent.
-- **Panneau de courbes**, repliable : population, inégalités de revenu et de patrimoine, stock de l'étang, contribution moyenne, traits moyens et répartition des dispositions.
+- **Signes visuels** : niveau du grenier, poissons visibles dans le lac, maisons vides quand la population baisse, petite icône lors d'une sanction.
+- **Contrôle du temps** : pause, ×1, ×4, ×32, et « passer 10 ans » (calcul sans animation). Le moteur calcule une saison d'un coup ; l'écran la raconte ensuite (pêche, grenier, sanctions, retour). À ×32, les villageois ne marchent plus et seuls les niveaux bougent.
+- **Panneau de courbes**, repliable : population, inégalités de revenu et de patrimoine, niveau du lac, grenier, part du dû payée, traits moyens et répartition des dispositions.
 - **Lignée du joueur** : un repère discret permet de suivre son villageois puis ses descendants.
 
 ## Une vie à pied (proposition à l'essai)
 
 La fiche [0020](decisions/0020-une-vie-puis-l-histoire.md) propose de remplacer l'observateur par une vie jouée. Elle est à l'essai sur la page `jeu/`, à côté du village regardé : l'accueil propose « Vivre une vie » ou « Régler un village et le regarder » (décision [0030](decisions/0030-une-vie-a-pied.md)).
 
-- Le joueur naît enfant du chef d'un petit village (douze adultes, des enfants, aucun nouveau venu : la configuration de la vie jouée, proposition [0032](decisions/0032-une-vie-enfant-du-chef.md)) ; son enfance passe d'un trait, et à 15 ans il se déplace au clavier ou au clic dans le village vu de dessus, parle aux villageois, porte sa récolte au grenier et pêche à l'étang. Le geste fixe sa décision ; le moteur calcule le résultat.
+- Le joueur naît enfant du chef d'un petit village (douze adultes, des enfants, aucun nouveau venu : la configuration de la vie jouée, proposition [0032](decisions/0032-une-vie-enfant-du-chef.md)) ; son enfance passe d'un trait, et à 15 ans il se déplace au clavier ou au clic dans le village vu de dessus, parle aux villageois, pêche au lac depuis sa cabane, et porte au grenier le dû et, s'il le veut, un petit don. Le geste fixe sa décision ; le moteur calcule le résultat.
 - Les maisons sont posées dans l'ordre de l'anneau du moteur : les voisins que chacun observe sont les maisons d'à côté.
-- Le temps ne saute jamais : chaque saison passe, vite dans l'enfance, un peu moins ensuite. Certaines saisons se vivent à pied, sans se presser (les premières fois, ou quand le joueur le demande) : ses gestes n'y sont possibles qu'à pied, sa ligne de conduite s'applique le reste du temps. Tous les cinq ans, un rendez-vous dit ce qui a changé ; des cartes arrêtent le temps pour les moments graves. Selon la coutume du village, la place du chef passe au joueur à 30 ans, ou plus tôt si son parent meurt : deux cartes lui font alors fixer le dû et les sanctions, et il peut plus tard désigner son héritier. À la mort, une chronique de ce qui reste.
+- Le temps ne saute jamais : chaque saison passe, vite dans l'enfance, un peu moins ensuite. Certaines saisons se vivent à pied, sans se presser (les premières fois, ou quand le joueur le demande) : ses gestes n'y sont possibles qu'à pied, sa ligne de conduite s'applique le reste du temps. Tous les cinq ans, un rendez-vous dit ce qui a changé ; des cartes arrêtent le temps pour les moments graves. Selon la coutume du village, la place du chef passe au joueur à 30 ans, ou plus tôt si son parent meurt : deux cartes lui font alors fixer le dû, en poissons, et les sanctions, et il peut plus tard désigner son héritier. À la mort, une chronique de ce qui reste.
 - Chaque geste du joueur est enregistré, jamais le temps passé à marcher : à la fin, une frise montre la vie choix par choix, et on peut revenir à n'importe lequel pour rejouer depuis là, sur la même graine, les vies du village côte à côte et sans classement (proposition [0034](decisions/0034-comparer-les-vies-d-une-graine.md)).
 - Le rythme (durée d'une année, journée d'une saison à pied, rendez-vous, nombre de lancers) est affiché dans l'aide du jeu.
 
@@ -178,30 +179,26 @@ Tous les paramètres sont visibles avec leur statut. En revanche, aucun chiffre 
 
 ## Tests du moteur
 
-En plus des faits stylisés ci-dessous, le moteur a des tests de comportement individuel (plus de disposition ne donne jamais moins), de transparence (chaque paramètre apparaît dans une règle affichée) et d'hypothèses de calibrage (choix assumés, séparés des faits observés).
+En plus des vérifications ci-dessous, le moteur a des tests de comportement individuel (plus de disposition ne donne jamais moins), de déterminisme (même graine et mêmes réglages donnent un état identique, au bit près), de transparence (chaque paramètre apparaît dans une règle affichée) et des vies de référence qui doivent se rejouer à l'identique ([0034](decisions/0034-comparer-les-vies-d-une-graine.md)).
 
-### Faits stylisés
+### Faits stylisés et hypothèses de calibrage
 
-Le moteur doit reproduire qualitativement ces comportements. Chacun est un test Vitest ; les faits 2 à 8 sont définis une seule fois dans `src/checks/stylizedFacts.ts`, avec leurs seuils, pour que l'outil de robustesse vérifie exactement les mêmes.
+Les vérifications sont définies une seule fois, avec leurs seuils, pour que les tests et l'outil de robustesse vérifient exactement les mêmes. Le détail est dans le code ; seule leur liste est donnée ici.
 
-1. **Déterminisme** : même graine et mêmes réglages donnent un état identique après 100 saisons.
-2. **Village généreux** : 100 % de dispositions hautes. La contribution reste élevée, l'étang ne s'épuise pas.
-3. **Passager clandestin** : une majorité de villageois coopératifs et influençables plus 10 à 20 % de profiteurs purs (disposition basse, insensibles aux autres), sans sanctions. La contribution moyenne décline au fil des saisons.
-4. **Sanctions** : même population avec sanctions. La contribution se maintient nettement mieux qu'au test 3.
-5. **Tragédie des communs** : 100 % de dispositions basses. L'étang est surexploité : il tombe sous la moitié de sa capacité et bien plus bas qu'avec des pêcheurs modérés (surexploitation, pas forcément extinction).
-6. **Invasion** : sur plusieurs générations sans sanctions, une petite minorité de profiteurs progresse dans une population de coopérateurs influençables (à confirmer : ce résultat dépend du calibrage, c'est justement ce que le jeu explore).
-7. **Sanctions de la surpêche** : avec une minorité de profiteurs, l'étang est mieux préservé quand la surpêche peut être sanctionnée.
-8. **Invasion contenue** : avec les sanctions du grenier et de la pêche, la disposition moyenne résiste nettement mieux à l'invasion du test 6. Ce n'est pas un fait observé mais un résultat du modèle ; les sanctions du grenier seules ne font que freiner l'invasion (décision [0021](decisions/0021-sanctions-graduees.md)).
+- **Faits stylisés**, observés dans la recherche (`src/checks/stylizedFacts.ts`) : la tragédie des communs (en accès libre, un village d'égoïstes surexploite le lac) et les sanctions de la surpêche (le lac est mieux préservé quand la surpêche peut être sanctionnée).
+- **Hypothèses de calibrage**, choix de conception assumés (`src/checks/calibrationHypotheses.ts`) : le village généreux paie le dû et garde le lac ; le passager clandestin (sans sanction, le don au grenier décline) ; les sanctions au grenier (presque personne ne paie nettement moins que le dû) ; l'invasion (sans sanction, une minorité de profiteurs gagne la population au fil des générations) ; un village d'égoïstes survit, plus petit qu'un village généreux ; et quatre cibles du lac : un adulte pêche de quoi manger et nourrir un enfant, le dilemme existe dès le départ, la surpêche appauvrit avant de tuer, le village peut grandir.
+
+Les faits du grenier (passager clandestin, sanctions, invasion) viennent de jeux de bien public à multiplicateur ; ici, le grenier est une assurance contre la faim, sans multiplicateur. Ils restent vérifiés, mais comme hypothèses ([0031](decisions/0031-village-de-pecheurs.md)).
 
 ### Robustesse
 
-Un fait reproduit avec les valeurs par défaut ne dit pas grand-chose si ces valeurs sont des hypothèses. `pnpm robustness` produit un rapport qui dit, pour chaque fait stylisé et chaque hypothèse de calibrage, sous quelles variations des paramètres il tient ou casse, et explore à quelles conditions l'étang peut s'éteindre. La méthode et ses limites sont décrites dans la fiche [0013](decisions/0013-outil-de-robustesse.md). Le rapport refait le même balayage avec la configuration du jeu (`src/sim/gameConfig.ts`), c'est-à-dire avec les options que le jeu active par-dessus les valeurs par défaut du moteur (décision [0029](decisions/0029-configuration-du-jeu.md)), sur au moins 20 graines : sur 5, des vérifications y semblaient tenir et cassaient sur 20 ([0032](decisions/0032-une-vie-enfant-du-chef.md)). Il refait aussi le balayage avec la configuration de la vie jouée de la proposition [0032](decisions/0032-une-vie-enfant-du-chef.md) (`LIFE_PARAMS`), en gardant le village de 30 adultes des vérifications. Un résultat montré au joueur comme une conséquence du modèle doit tenir sous ces variations, ou être présenté comme dépendant d'une hypothèse.
+Un fait reproduit avec les valeurs par défaut ne dit pas grand-chose si ces valeurs sont des hypothèses. `pnpm robustness` produit un rapport qui dit, pour chaque fait stylisé et chaque hypothèse de calibrage, sous quelles variations des paramètres il tient ou casse, et explore à quelles conditions le lac peut s'effondrer. La méthode et ses limites sont décrites dans la fiche [0013](decisions/0013-outil-de-robustesse.md). Le rapport refait le même balayage avec la configuration du jeu (`src/sim/gameConfig.ts`), c'est-à-dire avec les options que le jeu active par-dessus les valeurs par défaut du moteur (décision [0029](decisions/0029-configuration-du-jeu.md)), sur au moins 20 graines : sur 5, des vérifications y semblaient tenir et cassaient sur 20 ([0032](decisions/0032-une-vie-enfant-du-chef.md)). Il refait aussi le balayage avec la configuration de la vie jouée de la proposition [0032](decisions/0032-une-vie-enfant-du-chef.md) (`LIFE_PARAMS`), en gardant le village de 30 adultes des vérifications. Il montre aussi, sans seuil, le lac seul, les indicateurs du village mélangé (famines, chutes, villages disparus, secours non couvert) et ce que vivent les profiteurs au grenier. Chaque partie du rapport s'écrit dès qu'elle est finie ; `--only` n'en produit que certaines. Un résultat montré au joueur comme une conséquence du modèle doit tenir sous ces variations, ou être présenté comme dépendant d'une hypothèse.
 
 ## À vérifier à la main (recette)
 
 - L'intro se joue en environ trois minutes. Le portrait ne contient aucun mot jugeant et chaque chiffre affiché a une source vérifiée.
 - Changer de langue traduit tous les écrans, y compris le portrait et les questions de fin.
-- Avec les réglages du test 3, on voit à l'œil le grenier se vider au fil des saisons.
+- Avec un village de profiteurs et sans sanctions, on voit à l'œil les dons au grenier se raréfier au fil des saisons.
 - « Passer 10 ans » donne le même résultat que de laisser tourner à ×32.
 - « Rejouer en changeant un paramètre » garde la graine et ne change que ce paramètre.
 - Le jeu tourne de façon fluide avec 60 villageois sur un portable récent.
@@ -210,6 +207,7 @@ Un fait reproduit avec les valeurs par défaut ne dit pas grand-chose si ces val
 
 - Ce qui reste à faire dans le modèle et ce qui est reporté après la première version jouable : voir la décision [0015](decisions/0015-modele-v1-fige.md).
 - Les noms des quatre traits du portrait et leur formulation exacte, en français et en anglais.
-- Les valeurs par défaut de `r`, `k`, `m`, de la croissance de l'étang et de l'espérance de vie (à calibrer, puis à régler pour qu'une partie de 10 générations reste lisible).
+- Le grenier : dès qu'il y a un dû, il grossit bien au-delà de quelques mauvais hivers, parce que rien n'en sort en dehors du secours et de la table du chef ; un dû réaliste, autour de 10 % de la pêche, demandera une sortie au grenier ([0035](decisions/0035-un-du-fixe-par-foyer.md)).
+- La fin de village par trop de naissances, puis épuisement du lac, est acceptée pour le moment ; elle sera revue.
 - Le villageois du joueur est-il repérable par défaut, ou seulement sur demande ?
 - Le choix du pack graphique.
