@@ -78,3 +78,4 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0035](0035-un-du-fixe-par-foyer.md) | Un dû fixe par foyer : un nombre de poissons par saison, payé sur ce qui reste après les repas, et un petit don libre en plus | Acceptée, en partie remplacée par 0036 |
 | [0036](0036-sans-imprevu-des-comportements.md) | Sans imprévu des comportements : deux villageois aux mêmes traits et aux mêmes croyances font pareil | Acceptée |
 | [0037](0037-ni-alea-de-peche-ni-variation-a-la-naissance.md) | Ni aléa de la pêche ni variation à la naissance | Acceptée |
+| [0038](0038-ce-que-disent-les-villageois.md) | Ce que disent les villageois : des questions, des réponses tirées du moteur par un registre de tiers égaux, un visage en pixels | Acceptée |

@@ -574,6 +574,87 @@ button.back {
   gap: 0.35rem;
 }
 
+.life-dialog {
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-start;
+}
+
+.life-portrait-frame {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  margin-top: 0.4rem;
+  background: linear-gradient(#efe4cf, #d9c7a6);
+  border: 2px solid #8f4a37;
+  border-radius: 8px;
+  overflow: hidden;
+  animation: life-portrait-in 0.25s ease-out;
+}
+
+.life-portrait {
+  display: block;
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+}
+
+@keyframes life-portrait-in {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+}
+
+.life-dialog-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.life-panel .life-asked {
+  margin: 0 0 0.2rem;
+  color: #8f4a37;
+  font-style: italic;
+}
+
+.life-say {
+  min-height: 3.6em;
+  cursor: pointer;
+  outline: none;
+}
+
+.life-questions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+}
+
+.life-panel button.life-question {
+  text-align: left;
+}
+
+.life-panel button.life-question.asked {
+  color: #8a8070;
+}
+
+.life-panel .life-keys {
+  font-size: 0.8rem;
+  margin-top: 0.4rem;
+}
+
+.life-words {
+  margin: 0.2rem 0 0.4rem;
+  color: #6b6257;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .life-portrait-frame {
+    animation: none;
+  }
+}
+
 .life-action {
   margin: 0.5rem 0;
 }

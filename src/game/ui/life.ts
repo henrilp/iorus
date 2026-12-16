@@ -10,9 +10,11 @@ import { isAdult, type PlayerConduct } from '../../sim';
 import { villagerName } from '../../vie/names';
 import type { LifeBook } from '../core/lifeBook';
 import { LIFE_PACING, dueChoices, type Card, type CardChoice, type Line, type TimelineMark, type WalkSession } from '../core/walk';
+import { SCALES, type Face, type QuestionId } from '../core/speech';
 import { hasGiven } from '../core/walkChoreo';
 import type { WalkContext } from '../scenes/WalkScene';
 import { el } from './dom';
+import { drawPortrait } from './portrait';
 
 export interface LifeHooks {
   /** Animation : le joueur dépose n poissons au grenier. */
@@ -75,6 +77,14 @@ export class LifeUI {
   private panel: Panel | null = null;
   private context: WalkContext = { place: null, near: null, afloat: false };
   private talking: number | null = null;
+  /** La question posée en dernier (null : le salut), et celles déjà posées dans cette conversation. */
+  private talkAsked: QuestionId | null = null;
+  private readonly talkSeen = new Set<QuestionId>();
+  /** Le texte qui s'écrit lettre à lettre ; `finishTyping` l'affiche d'un coup. */
+  private typingTimer = 0;
+  private finishTyping: (() => void) | null = null;
+  /** Le dernier texte écrit en entier, pour ne pas le réécrire quand le panneau se redessine. */
+  private typedKey = '';
   private pending = 0;
   private cardShown: Card | null = null;
   private toastTimer = 0;
@@ -278,6 +288,7 @@ export class LifeUI {
   }
 
   private close(): void {
+    this.stopTyping();
     this.panel = null;
     this.talking = null;
     this.panelBox.hidden = true;
@@ -289,7 +300,17 @@ export class LifeUI {
 
   private openTalk(id: number): void {
     this.talking = id;
+    this.talkAsked = null;
+    this.talkSeen.clear();
+    this.typedKey = '';
     this.open('talk');
+  }
+
+  /** Poser une question : la réponse s'écrit à la place de la précédente. Rien ne change dans la partie. */
+  private ask(id: QuestionId): void {
+    this.talkAsked = id;
+    this.talkSeen.add(id);
+    this.renderPanel();
   }
 
   /** Le compteur part de ce que ferait la ligne de conduite (la prévision du moteur pour le joueur). */
@@ -340,12 +361,34 @@ export class LifeUI {
     }
   }
 
+  /**
+   * La conversation, à la manière des jeux de rôle (fiche 0038) : le visage du villageois, ce qu'il dit, écrit lettre
+   * à lettre, et les questions qu'on peut lui poser ; puis les gestes possibles (sanctionner) et le départ.
+   */
   private talkPanel(): Node[] {
     const talk = this.talking === null ? null : this.session.talk(this.talking);
     if (!talk) return [el('p', {}, tr('life.talk.gone'))];
+    const portrait = el('canvas', { class: 'life-portrait', 'aria-hidden': 'true' });
+    drawPortrait(portrait, talk.face);
+    const asked = talk.questions.find((q) => q.id === this.talkAsked) ?? null;
+    const said = (asked ? asked.answer : talk.greeting).map(line);
+    const speech = el('div', { class: 'life-say', tabindex: '-1' });
+    speech.addEventListener('click', () => this.finishTyping?.());
     const head = el('h3', {}, talk.relation ? line(talk.relation) : talk.name);
-    const lines = talk.lines.map((l) => el('p', {}, line(l)));
-    const actions = talk.actions.map((a) => {
+    const dialog = el(
+      'div',
+      { class: 'life-dialog' },
+      el('div', { class: 'life-portrait-frame' }, portrait),
+      el('div', { class: 'life-dialog-body' }, head, asked ? el('p', { class: 'life-asked' }, line(asked.label)) : null, speech),
+    );
+    // Le focus va à la première question pas encore posée, sinon au départ.
+    const next = talk.questions.find((q) => !this.talkSeen.has(q.id));
+    const questions = talk.questions.map((q, i) => {
+      const b = el('button', { type: 'button', class: this.talkSeen.has(q.id) ? 'life-question asked' : 'life-question', ...(q === next ? { 'data-focus': '' } : {}) }, `${i + 1}. ${line(q.label)}`);
+      b.addEventListener('click', () => this.ask(q.id));
+      return b;
+    });
+    const actions: Node[] = talk.actions.map((a) => {
       const b = this.button('life.close', () => {
         a.run();
         this.renderPanel();
@@ -353,9 +396,65 @@ export class LifeUI {
       b.textContent = line(a.label);
       return el('div', { class: 'life-action' }, b, a.help ? el('small', {}, line(a.help)) : '');
     });
-    const done = this.button('life.talk.bye', () => this.close(), { 'data-focus': '' });
     if (this.session.wantsToSanction.has(talk.id)) actions.push(el('p', { class: 'help' }, tr('life.talk.sanctionWanted')));
-    return [head, ...lines, ...actions, el('div', { class: 'life-row' }, done)];
+    const done = this.button('life.talk.bye', () => this.close(), next ? {} : { 'data-focus': '' });
+    this.typeOut(speech, portrait, talk.face, said, `${talk.id}|${this.talkAsked ?? ''}|${said.join('|')}`);
+    return [
+      dialog,
+      ...(talk.note ? [el('p', { class: 'help' }, line(talk.note))] : []),
+      el('div', { class: 'life-questions' }, ...questions),
+      ...actions,
+      el('div', { class: 'life-row' }, done),
+      el('p', { class: 'help life-keys' }, tr('life.speech.keys')),
+    ];
+  }
+
+  /**
+   * Écrit le texte lettre à lettre, la bouche du portrait s'ouvrant et se fermant ; Espace, E ou un clic l'affichent
+   * d'un coup. Un texte déjà écrit, ou le réglage « réduire les animations », s'affiche tout de suite.
+   */
+  private typeOut(box: HTMLElement, portrait: HTMLCanvasElement, face: Face, texts: string[], key: string): void {
+    this.stopTyping();
+    const paragraphs = texts.map(() => el('p', {}));
+    box.replaceChildren(...paragraphs);
+    const full = () => texts.forEach((t, i) => (paragraphs[i]!.textContent = t));
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    if (key === this.typedKey || reduced) {
+      full();
+      this.typedKey = key;
+      return;
+    }
+    let para = 0;
+    let char = 0;
+    const end = () => {
+      window.clearInterval(this.typingTimer);
+      this.typingTimer = 0;
+      this.finishTyping = null;
+      full();
+      drawPortrait(portrait, face);
+      this.typedKey = key;
+      this.panelBox.querySelector<HTMLElement>('[data-focus]')?.focus();
+    };
+    this.finishTyping = end;
+    this.typingTimer = window.setInterval(() => {
+      const t = texts[para];
+      if (t === undefined) return end();
+      char++;
+      paragraphs[para]!.textContent = t.slice(0, char);
+      drawPortrait(portrait, face, char % 6 < 3 && /\p{L}/u.test(t[char - 1] ?? ''));
+      if (char >= t.length) {
+        para++;
+        char = 0;
+      }
+    }, 14);
+    // Pendant l'écriture, Espace et E vont au texte, pas à un bouton.
+    queueMicrotask(() => box.focus());
+  }
+
+  private stopTyping(): void {
+    window.clearInterval(this.typingTimer);
+    this.typingTimer = 0;
+    this.finishTyping = null;
   }
 
   private granaryPanel(): Node[] {
@@ -608,6 +707,15 @@ export class LifeUI {
         el('li', {}, tr('life.help.cooldown', { n: P.cooldown })),
       ),
       el('p', { class: 'help' }, tr('life.help.engine')),
+      el('h4', {}, tr('life.help.speechTitle')),
+      el('p', {}, tr('life.help.speechIntro')),
+      el(
+        'ul',
+        {},
+        ...SCALES.map((sc) => el('li', {}, tr(sc.what), el('ul', { class: 'life-words' }, ...sc.words.map((w) => el('li', {}, tr(w)))))),
+        el('li', {}, tr('life.help.speechPaid')),
+      ),
+      el('p', {}, tr('life.help.speechWatch')),
       el('div', { class: 'life-row' }, this.button('life.close', () => this.close(), { 'data-focus': '' })),
     ];
   }
@@ -790,6 +898,24 @@ export class LifeUI {
       return;
     }
     if (this.panel === null) return;
+    if (this.panel === 'talk') {
+      // Espace ou E : afficher d'un coup le texte qui s'écrit ; 1 à 9 : poser une question.
+      if (this.finishTyping && (e.key === ' ' || e.key === 'e' || e.key === 'E' || e.key === 'Enter')) {
+        e.preventDefault();
+        this.finishTyping();
+        return;
+      }
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= 9) {
+        const talk = this.talking === null ? null : this.session.talk(this.talking);
+        const q = talk?.questions[n - 1];
+        if (q) {
+          e.preventDefault();
+          this.ask(q.id);
+          return;
+        }
+      }
+    }
     // Entrée ou Espace sur un bouton : le bouton s'en charge déjà.
     if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
     const surplus = this.session.carryMax;

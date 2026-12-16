@@ -249,6 +249,17 @@ export class Simulation {
     return this.neighborsAmong(id, this.state.villagers.filter((v) => this.isAdult(v) || v.id === id), k);
   }
 
+  /**
+   * Ceux dont un villageois observe la conduite pour former ses croyances, parmi ceux qui pêchent la saison : ses
+   * `observedNeighbors` voisins le long de la rive, ou tout le village si le voisinage est désactivé ou plus grand que
+   * lui (fiche 0023). Le jeu s'en sert pour dire qui regarde qui, avec la règle même du moteur.
+   */
+  seen(id: number, actors: Villager[]): Villager[] {
+    const k = this.state.params.observedNeighbors;
+    const local = k > 0 && k < actors.length - 1;
+    return local ? this.neighborsAmong(id, actors, k) : actors.filter((o) => o.id !== id);
+  }
+
   private neighborsAmong(id: number, among: Villager[], k: number): Villager[] {
     const self = this.state.villagers.find((v) => v.id === id);
     if (!self) return [];
@@ -606,9 +617,8 @@ export class Simulation {
     const n = actors.length;
     if (n < 2) return;
     const lr = p.beliefLearningRate;
-    const local = p.observedNeighbors > 0 && p.observedNeighbors < n - 1;
     for (const v of actors) {
-      const seen = local ? this.neighborsAmong(v.id, actors, p.observedNeighbors) : actors.filter((o) => o.id !== v.id);
+      const seen = this.seen(v.id, actors);
       const judging = seen.filter((o) => judged(o, p));
       if (judging.length > 0) v.beliefShare = clamp01((1 - lr) * v.beliefShare + lr * mean(judging.map((o) => dueGap(o, p))));
       v.beliefRestraint = (1 - lr) * v.beliefRestraint + lr * mean(seen.map((o) => o.last.restraint));

@@ -6,7 +6,10 @@
  */
 import * as Phaser from 'phaser';
 import { RACK_MAX } from '../core/mapState';
+import { HAIR, SKIN, TUNIC } from '../core/look';
 import { hash01 } from '../core/visualHash';
+
+export { villagerLook } from '../core/look';
 
 export const SEASON_COUNT = 4;
 
@@ -47,9 +50,9 @@ export const PALETTE = {
   fishDark: 0x6f7f8a,
   banner: 0xd8a23a,
   outline: 0x2b2420,
-  skin: [0xf1c9a5, 0xd9a07a, 0xae7451, 0x7a4e33],
-  hair: [0x2b2420, 0x6b4a30, 0xb88a4a, 0xd8d0c0, 0x8a3b26],
-  tunic: [0x4f6d8f, 0x8f5a4f, 0x5f8a5a, 0x9a7d3a, 0x6f5a8a, 0x3f7d7d, 0xa0603a, 0x7a7a6a],
+  skin: SKIN,
+  hair: HAIR,
+  tunic: TUNIC,
   player: 0xd4553a,
   mark: 0xd8432f,
   eye: 0xffffff,
@@ -377,8 +380,3 @@ function decor(scene: Phaser.Scene): void {
   });
 }
 
-/** Teintes d'un villageois, tirées de son identifiant. */
-export function villagerLook(id: number): { tunic: number; skin: number; hair: number } {
-  const pick = <T,>(list: readonly T[], salt: number) => list[Math.floor(hash01(id, salt) * list.length)]!;
-  return { tunic: pick(PALETTE.tunic, 41), skin: pick(PALETTE.skin, 42), hair: pick(PALETTE.hair, 43) };
-}

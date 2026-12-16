@@ -53,6 +53,7 @@ import {
 import { villagerName } from '../../vie/names';
 import { LAKE_WINDOW, levelAt } from './choreography';
 import { buildVillageMap, type VillageMap } from './villageMap';
+import { speak, type Face, type Question } from './speech';
 import { hasFished, hasGiven, type Role } from './walkChoreo';
 
 /**
@@ -124,11 +125,16 @@ export interface TalkAction {
   run: () => void;
 }
 
+/** Une conversation (fiche 0038) : le visage, le salut, les questions qu'on peut poser et leurs réponses, et les gestes. */
 export interface Talk {
   id: number;
   name: string;
   relation: Line | null;
-  lines: Line[];
+  face: Face;
+  greeting: Line[];
+  /** Une remarque du jeu, pas du villageois. */
+  note: Line | null;
+  questions: Question[];
   actions: TalkAction[];
 }
 
@@ -181,6 +187,8 @@ export interface Forecast {
   paid: number;
   gift: number;
   deposited: number;
+  /** Ce qu'il pouvait payer du dû : le dû, au plus ce qui lui restait une fois les repas assurés. */
+  payable: number;
   restraint: number;
 }
 
@@ -640,18 +648,28 @@ export class WalkSession {
     return this.sim.state.chief?.id === v.id ? 'chief' : 'adult';
   }
 
-  /** Les voisins que le joueur observe (ceux qui forment sa croyance quand le voisinage du moteur est actif). */
-  observed(): Villager[] {
-    const k = this.p.observedNeighbors;
-    if (k <= 0) return [];
-    return this.sim.neighbors(this.playerId, k).filter((v) => v.id !== this.playerId);
+  /**
+   * Ceux qui pêchent cette saison, d'après la prévision : ce sont eux qui s'observent pour former leurs croyances
+   * (le chef et les enfants n'observent personne et ne sont observés de personne).
+   */
+  private actors(): Villager[] {
+    return this.adults().filter((v) => this.forecast.get(v.id)?.actor);
   }
 
-  /** Les villageois qui observent le joueur. */
+  /** Les voisins que le joueur observe : ceux sur qui se forme sa croyance, avec la règle même du moteur. */
+  observed(): Villager[] {
+    if (this.p.observedNeighbors <= 0) return [];
+    const actors = this.actors();
+    if (!actors.some((v) => v.id === this.playerId)) return [];
+    return this.sim.seen(this.playerId, actors);
+  }
+
+  /** Les villageois qui observent le joueur : leur croyance se forme en partie sur ce qu'il fait. */
   observers(): Villager[] {
-    const k = this.p.observedNeighbors;
-    if (k <= 0 || !this.player) return [];
-    return this.adults().filter((v) => v.id !== this.playerId && this.sim.neighbors(v.id, k).some((n) => n.id === this.playerId));
+    if (this.p.observedNeighbors <= 0) return [];
+    const actors = this.actors();
+    if (!actors.some((v) => v.id === this.playerId)) return [];
+    return actors.filter((v) => v.id !== this.playerId && this.sim.seen(v.id, actors).some((n) => n.id === this.playerId));
   }
 
   homeOf(id: number): number {
@@ -835,54 +853,52 @@ export class WalkSession {
 
   // --- Ce que disent les villageois ---
 
+  /**
+   * Parler à un villageois : son visage, son salut et les questions qu'on peut lui poser, tirés de son état dans le
+   * moteur par les règles de `speech.ts`. Parler ne change rien à la partie ; seuls les gestes proposés comptent.
+   */
   talk(id: number): Talk | null {
     const v = this.byId(id);
     if (!v || v.id === this.playerId) return null;
     const name = villagerName(v.id);
     const t = this.progress;
-    const lines: Line[] = [];
     const actions: TalkAction[] = [];
     const p = this.p;
     const f = this.forecast.get(v.id);
+    const role = !isAdult(v, p) ? 'child' : this.sim.state.chief?.id === v.id ? 'chief' : 'adult';
 
-    if (!isAdult(v, p)) {
+    const childLines: Line[] = [];
+    if (role === 'child') {
       const parent = this.byId(v.parentId);
-      lines.push(parent ? { key: 'life.talk.child', vars: { name, parent: villagerName(parent.id) } } : { key: 'life.talk.orphan', vars: { name } });
-      lines.push({ key: 'life.talk.childWork', vars: { age: p.adultAge } });
-      return { id, name, relation: this.relation(v), lines, actions };
+      childLines.push(parent ? { key: 'life.talk.child', vars: { name, parent: villagerName(parent.id) } } : { key: 'life.talk.orphan', vars: { name } });
+      childLines.push({ key: 'life.talk.childWork', vars: { age: p.adultAge } });
     }
-
-    const isChief = this.sim.state.chief?.id === v.id;
-    if (isChief) {
-      lines.push({ key: 'life.talk.chief', vars: { due: this.due } });
-      lines.push({ key: rulesKey(p.sanctionsEnabled, p.lakeSanctionsEnabled, 'life.talk.chiefRules') });
-    } else if (f?.actor && hasFished(v.id, t)) {
+    const chiefLines: Line[] =
+      role === 'chief'
+        ? [{ key: 'life.talk.chief', vars: { due: this.due } }, { key: rulesKey(p.sanctionsEnabled, p.lakeSanctionsEnabled, 'life.talk.chiefRules') }]
+        : [];
+    // Sa pêche de la saison, dite une fois qu'on l'a vu pêcher (la prévision est exacte, mais on ne la dévoile pas avant).
+    let catchLine: Line | null = null;
+    if (role === 'adult' && f?.actor && hasFished(v.id, t)) {
       const vars = { caught: Math.round(f.caught), need: f.need, surplus: Math.round(f.surplus), given: Math.round(f.deposited) };
-      if (f.surplus < 0.5) lines.push({ key: 'life.talk.noSurplus', vars });
-      else lines.push({ key: hasGiven(this.map, v.home, t) ? 'life.talk.gave' : 'life.talk.willGive', vars });
-    } else if (f?.actor) {
-      lines.push({ key: 'life.talk.goingFishing' });
-    }
-    if (v.last.relief > 0) lines.push({ key: 'life.talk.relief', vars: { relief: r1(v.last.relief) } });
-    lines.push({ key: 'life.talk.wealth', vars: { wealth: Math.round(v.wealth) } });
-    if (v.hungerSeasons > 0) lines.push({ key: 'life.talk.hungry', vars: { n: v.hungerSeasons } });
-    const fines = v.last.sanctionsReceived + v.last.lakeSanctionsReceived;
-    if (fines > 0) lines.push({ key: 'life.talk.fined', vars: { lost: fines * p.sanctionFine } });
+      catchLine = f.surplus < 0.5 ? { key: 'life.talk.noSurplus', vars } : { key: hasGiven(this.map, v.home, t) ? 'life.talk.gave' : 'life.talk.willGive', vars };
+    } else if (role === 'adult' && f?.actor) catchLine = { key: 'life.talk.goingFishing' };
 
-    // Le voisinage : qui voit qui, dit par les villageois.
-    const k = p.observedNeighbors;
-    if (k > 0 && this.player) {
-      const seesPlayer = this.sim.neighbors(v.id, k).some((n) => n.id === this.playerId);
-      const me = this.player.last;
-      if (seesPlayer && me.actor && me.surplus > 0) {
-        lines.push({ key: 'life.talk.seesYou', vars: { given: r1(me.deposited), surplus: r1(me.surplus) } });
-      } else if (seesPlayer && me.actor) {
-        lines.push({ key: 'life.talk.seesYouNoSurplus', vars: { caught: r1(me.caught) } });
-      } else if (seesPlayer) {
-        lines.push({ key: 'life.talk.seesYouIdle' });
-      }
-      if (this.observed().some((n) => n.id === v.id)) lines.push({ key: 'life.talk.youSee', vars: { name } });
-    }
+    const speech = speak({
+      v,
+      p,
+      f,
+      role,
+      ageYears: Math.floor(v.ageSeasons / p.seasonsPerYear),
+      catchLine,
+      chiefLines,
+      childLines,
+      seesPlayer: this.observers().some((o) => o.id === v.id),
+      playerLast: this.player?.last ?? null,
+      playerId: this.playerId,
+      playerObserves: this.observed().some((o) => o.id === v.id),
+      name: villagerName,
+    });
 
     // Sanctionner, au cas par cas, face au villageois (fiche 0022) : seulement si le village l'autorise, et aux
     // conditions du moteur (au grenier, nettement moins que le dû payé, qu'il ait pu payer ou non ; au lac, une modération nettement
@@ -900,7 +916,7 @@ export class WalkSession {
       if (p.lakeSanctionsEnabled && f.restraint < avgRestraint - p.sanctionGap) offer('lake');
     }
 
-    return { id, name, relation: this.relation(v), lines, actions };
+    return { id, name, relation: this.relation(v), ...speech, actions };
   }
 
   // --- Les étapes d'une vie ---
@@ -943,6 +959,7 @@ export class WalkSession {
         paid: l.paid,
         gift: l.gift,
         deposited: l.deposited,
+        payable: l.payable,
         restraint: l.restraint,
       });
       if (v.id !== this.playerId || !l.actor) continue;
