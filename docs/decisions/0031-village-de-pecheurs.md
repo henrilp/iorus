@@ -1,6 +1,6 @@
 # 0031. Un village de pêcheurs au bord d'un lac : une seule nourriture, un grenier qui stocke, un dû fixé par le chef
 
-- Statut : Acceptée, en partie remplacée par 0035
+- Statut : Acceptée, en partie remplacée par 0035 et 0036
 - Date : 2026-12-10
 
 ## Contexte

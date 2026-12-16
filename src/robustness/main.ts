@@ -13,6 +13,7 @@
  *                    life : configuration de la vie jouée, fiche 0032 ;
  *                    lake : le lac seul et les indicateurs du village mélangé, fiche 0031)
  */
+import { SIZE } from '../checks/compositions';
 import { type Condition, holds, SEEDS } from '../checks/helpers';
 import { GAME_CHECK_PARAMS, GAME_PARAMS, LIFE_CHECK_PARAMS, LIFE_PARAMS, LIFE_SIZE } from '../sim/gameConfig';
 import type { SimParams } from '../sim/params';
@@ -28,6 +29,7 @@ import {
   VILLAGE_LAKES,
   VILLAGE_YEARS,
   villageIndicators,
+  freeRiderIndicators,
 } from './lake';
 import { ALL_CHECKS, DEFAULT_FACTORS, evaluate, exclusions, sweep, sweepableParams, type Variation } from './sweep';
 
@@ -167,7 +169,7 @@ function lakeReport(seeds: number[], progress: (message: string) => void): strin
 
   lines.push('## Le village mélangé : indicateurs, sans seuil', '');
   lines.push(
-    `Village mélangé de ${30} (disposition 0,5 ± 0,2), ${VILLAGE_YEARS} ans, ${seeds.length} graines. Le jeu est un bac à sable : famines, chutes et villages disparus sont permis ; ils sont montrés ici, sans seuil (fiche 0031). Croissance : plus haute population ÷ départ (moyenne). Chute : plus forte baisse depuis le plus haut (pire graine). Grenier vide : part des hivers où le grenier n’a pas couvert tout le secours. Sans verser : part des hivers d’adultes sans enfant qui n’ont rien versé de l’année où il leur a fallu du secours ou où ils ont eu faim.`,
+    `Village mélangé de ${30} (disposition 0,5 ± 0,2), ${VILLAGE_YEARS} ans, ${seeds.length} graines. Le jeu est un bac à sable : famines, chutes et villages disparus sont permis ; ils sont montrés ici, sans seuil (fiche 0031). Croissance : plus haute population ÷ départ (moyenne). Chute : plus forte baisse depuis le plus haut (pire graine). Grenier vide : part des hivers où le grenier n’a pas couvert tout le secours.`,
     '',
   );
   for (const [label, base] of [
@@ -176,20 +178,39 @@ function lakeReport(seeds: number[], progress: (message: string) => void): strin
   ] as const) {
     lines.push(`### ${label}`, '');
     lines.push(
-      '| Lac | Natalité | Croissance | Disparus | Morts de faim / partie | Chute | Lac moyen | Grenier vide | Sans verser |',
-      '|---|---|---|---|---|---|---|---|---|',
+      '| Lac | Natalité | Croissance | Disparus | Morts de faim / partie | Chute | Lac moyen | Grenier vide |',
+      '|---|---|---|---|---|---|---|---|',
     );
     for (const lakeCapacityPerVillager of VILLAGE_LAKES) {
       for (const birthProbability of VILLAGE_BIRTHS) {
         progress(`\rvillage mélangé, ${label.toLowerCase()} : lac ${lakeCapacityPerVillager}, natalité ${birthProbability}   `);
         const r = villageIndicators({ ...base, lakeCapacityPerVillager, birthProbability }, seeds);
         lines.push(
-          `| ${lakeCapacityPerVillager} | ${num(birthProbability)} | ${num(r.growth)} | ${r.extinct}/${r.seeds} | ${num(r.starved, 1)} | ${num(r.worstDrop)} | ${num(r.lake)} | ${num(r.winterUncovered)} | ${num(r.freeRiderWinter)} |`,
+          `| ${lakeCapacityPerVillager} | ${num(birthProbability)} | ${num(r.growth)} | ${r.extinct}/${r.seeds} | ${num(r.starved, 1)} | ${num(r.worstDrop)} | ${num(r.lake)} | ${num(r.winterUncovered)} |`,
         );
       }
     }
     lines.push('');
   }
+
+  lines.push('## Les profiteurs au grenier : indicateur, sans seuil', '');
+  lines.push(
+    `L’ancienne cible 3 de la fiche 0031 : celui qui ne verse rien et pêche comme les autres passe-t-il l’hiver sur sa propre réserve ? Village de ${SIZE} à 15 % de profiteurs (disposition 0, insensibles aux autres), ${VILLAGE_YEARS} ans, ${seeds.length} graines. Les profiteurs de départ sont comparés aux autres pêcheurs (leurs enfants comptent parmi les autres), chez les adultes sans enfant à charge. Hivers avec secours : part de leurs hivers où il leur a fallu du secours ou où ils ont eu faim ; entre parenthèses, le nombre d’hivers des profiteurs. Dû payé : poissons du dû payés ÷ poissons dus, sur toute la partie. Mesuré par profil, et non par geste : dans un village mélangé, celui qui paie moins que le dû est surtout celui qui a peu de marge (fiche 0035).`,
+    '',
+    '| Réglage | Hivers avec secours : profiteurs | Les autres | Dû payé : profiteurs | Les autres |',
+    '|---|---|---|---|---|',
+  );
+  for (const [label, base] of [
+    ['Valeurs par défaut', {}],
+    ['Valeurs par défaut, sanctions au grenier', { sanctionsEnabled: true }],
+    ['Configuration du jeu (sans le chef)', GAME_CHECK_PARAMS],
+    ['Configuration du jeu, sanctions au grenier', { ...GAME_CHECK_PARAMS, sanctionsEnabled: true }],
+  ] as const) {
+    progress(`\rprofiteurs au grenier : ${label.toLowerCase()}   `);
+    const { riders, others } = freeRiderIndicators(base, seeds);
+    lines.push(`| ${label} | ${num(riders.helped)} (${riders.winters}) | ${num(others.helped)} | ${num(riders.paidShare)} | ${num(others.paidShare)} |`);
+  }
+  lines.push('');
   progress('\n');
   return lines;
 }

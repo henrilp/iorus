@@ -49,8 +49,6 @@ export interface SimParams {
   conditionalSlope: number;
   /** Poids donné aux nouvelles observations dans les croyances. */
   beliefLearningRate: number;
-  /** Petite variation aléatoire des choix (personne n'est une machine). */
-  behaviorNoise: number;
   /** Nombre de voisins le long de la rive que chacun observe ; 0 = tout le village (fiche 0023). */
   observedNeighbors: number;
 
@@ -133,7 +131,6 @@ export const DEFAULT_PARAMS: SimParams = {
 
   conditionalSlope: 0.9,
   beliefLearningRate: 0.4,
-  behaviorNoise: 0.04,
   observedNeighbors: 0,
 
   sanctionsEnabled: false,

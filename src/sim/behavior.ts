@@ -1,5 +1,4 @@
 import type { SimParams } from './params';
-import type { Rng } from './rng';
 import type { Villager } from './types';
 
 export const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
@@ -31,11 +30,11 @@ function deter(base: number, norm: number, fear: number, params: SimParams): num
 }
 
 /**
- * L'envie de donner au grenier (fiche 0035) : sa disposition et ce qu'il croit que les autres paient du dû, dosés par
- * son influençabilité, avec un peu d'imprévu. C'est la part de son surplus qu'il donnerait de lui-même.
+ * L'envie de donner au grenier (fiche 0035) : sa disposition et ce qu'il croit de la générosité des autres, dosés par
+ * son influençabilité. Sans imprévu (fiche 0036) : deux villageois aux mêmes traits et aux mêmes croyances font pareil.
  */
-export function granaryWillingness(v: Villager, params: SimParams, rng: Rng): number {
-  return clamp01(conditionalChoice(v.disposition, v.influence, v.beliefShare, params) + rng.normal(0, params.behaviorNoise));
+export function granaryWillingness(v: Villager, params: SimParams): number {
+  return clamp01(conditionalChoice(v.disposition, v.influence, v.beliefShare, params));
 }
 
 /**
@@ -58,9 +57,9 @@ export function giftCap(left: number, params: SimParams, player: boolean): numbe
 }
 
 /** Modération au lac : 1 = ne pêche que le besoin de son foyer, 0 = pêche le plus possible. */
-export function lakeRestraint(v: Villager, params: SimParams, rng: Rng): number {
+export function lakeRestraint(v: Villager, params: SimParams): number {
   const base = conditionalChoice(v.disposition, v.influence, v.beliefRestraint, params);
-  return clamp01(deter(base, v.beliefRestraint, v.fearLake, params) + rng.normal(0, params.behaviorNoise));
+  return clamp01(deter(base, v.beliefRestraint, v.fearLake, params));
 }
 
 /**

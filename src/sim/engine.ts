@@ -30,9 +30,8 @@ const DRAW = {
   lifespan: 6,
   inherit: 7,
   leanYear: 8,
-  restraint: 9,
+  // 9 et 11 tiraient l'imprévu de la modération et de l'envie de donner, retiré par la fiche 0036.
   catch: 10,
-  share: 11,
   sanctionWilling: 12,
   punisher: 13,
   birth: 14,
@@ -395,7 +394,7 @@ export class Simulation {
       const conduct = this.conductOf(v);
       const restraint = conduct
         ? chosen(conduct.restraint, v.beliefRestraint)
-        : lakeRestraint(v, p, this.rng.at(DRAW.restraint, v.rngKey, s.season));
+        : lakeRestraint(v, p);
       const noise = this.rng.at(DRAW.catch, v.rngKey, s.season).normal(0, p.catchNoise);
       const needEffort = perEffort > 0 ? this.need(v, deps) / perEffort : 1;
       v.last.actor = true;
@@ -438,7 +437,7 @@ export class Simulation {
         share = dueCompliance(v.beliefShare, capacity, due, 0, p);
         giftLevel = clamp01(v.beliefShare);
       } else {
-        const willingness = granaryWillingness(v, p, this.rng.at(DRAW.share, v.rngKey, s.season));
+        const willingness = granaryWillingness(v, p);
         share = dueCompliance(willingness, capacity, due, v.fearGranary, p);
         giftLevel = willingness;
       }

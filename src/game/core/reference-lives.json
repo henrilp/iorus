@@ -2,7 +2,7 @@
  {
   "name": "village mêlé, graine 7",
   "trace": {
-   "engine": 3,
+   "engine": 4,
    "walk": 4,
    "settings": {
     "seed": 7,
@@ -279,10 +279,6 @@
      "casts": 0
     },
     {
-     "kind": "give",
-     "fish": 1
-    },
-    {
      "kind": "season"
     },
     {
@@ -300,12 +296,12 @@
     }
    ]
   },
-  "fingerprint": "50cd6cbe5b970d74"
+  "fingerprint": "f2ea545ccef13716"
  },
  {
   "name": "village de profiteurs, graine 42",
   "trace": {
-   "engine": 3,
+   "engine": 4,
    "walk": 4,
    "settings": {
     "seed": 42,
@@ -606,18 +602,11 @@
      "kind": "season"
     },
     {
-     "kind": "season"
-    },
-    {
      "kind": "resolve",
-     "choice": "conduct"
+     "choice": "keep"
     },
     {
-     "kind": "conduct",
-     "change": {
-      "share": 0,
-      "restraint": "neighbors"
-     }
+     "kind": "season"
     },
     {
      "kind": "season"
@@ -1460,12 +1449,12 @@
     }
    ]
   },
-  "fingerprint": "d7a505d6c80de4d4"
+  "fingerprint": "46d1703a6cc91ca0"
  },
  {
   "name": "sanctions autorisées, graine 3",
   "trace": {
-   "engine": 3,
+   "engine": 4,
    "walk": 4,
    "settings": {
     "seed": 3,
@@ -1727,7 +1716,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1735,7 +1724,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 8,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1754,7 +1743,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1770,7 +1759,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 7,
+     "targetId": 5,
      "domain": "lake"
     },
     {
@@ -1829,7 +1818,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1871,7 +1860,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 8,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1879,7 +1868,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1887,7 +1876,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1914,7 +1903,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1922,7 +1911,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 16,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1930,7 +1919,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1960,7 +1949,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1979,7 +1968,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -1987,7 +1976,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 8,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -2014,22 +2003,6 @@
     },
     {
      "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 6,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
      "targetId": 6,
      "domain": "lake"
     },
@@ -2046,7 +2019,23 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -2072,6 +2061,17 @@
      "kind": "season"
     },
     {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0,
+      "restraint": "neighbors"
+     }
+    },
+    {
      "kind": "sanction",
      "targetId": 7,
      "domain": "lake"
@@ -2080,12 +2080,8 @@
      "kind": "season"
     },
     {
-     "kind": "resolve",
-     "choice": "keep"
-    },
-    {
      "kind": "sanction",
-     "targetId": 5,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -2093,7 +2089,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -2112,31 +2108,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 5,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 5,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 6,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -2151,6 +2123,33 @@
      "kind": "season"
     },
     {
+     "kind": "sanction",
+     "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.6,
+      "restraint": "neighbors"
+     }
+    },
+    {
      "kind": "walk"
     },
     {
@@ -2163,7 +2162,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
+     "targetId": 7,
      "domain": "lake"
     },
     {
@@ -2181,23 +2180,10 @@
      }
     },
     {
-     "kind": "sanction",
-     "targetId": 6,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
     },
     {
-     "kind": "resolve",
-     "choice": "conduct"
-    },
-    {
-     "kind": "conduct",
-     "change": {
-      "share": 0.4,
-      "restraint": "neighbors"
-     }
+     "kind": "season"
     },
     {
      "kind": "resolve",
@@ -2216,14 +2202,6 @@
     },
     {
      "kind": "sanction",
-     "targetId": 6,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
      "targetId": 7,
      "domain": "lake"
     },
@@ -2231,25 +2209,13 @@
      "kind": "season"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
+     "kind": "season"
     },
     {
      "kind": "season"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -2266,29 +2232,21 @@
      "fish": 2
     },
     {
-     "kind": "sanction",
-     "targetId": 16,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
     },
     {
      "kind": "resolve",
-     "choice": "keep"
+     "choice": "conduct"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
+     "kind": "conduct",
+     "change": {
+      "share": 0,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "season"
     },
     {
      "kind": "season"
@@ -2306,435 +2264,11 @@
     },
     {
      "kind": "sanction",
-     "targetId": 5,
+     "targetId": 18,
      "domain": "lake"
     },
     {
      "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 0,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 16,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 8,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 30,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "walk"
-    },
-    {
-     "kind": "fish",
-     "casts": 5
-    },
-    {
-     "kind": "give",
-     "fish": 1
-    },
-    {
-     "kind": "sanction",
-     "targetId": 16,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 8,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "resolve",
-     "choice": "keep"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 15,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "resolve",
-     "choice": "keep"
-    },
-    {
-     "kind": "walk"
-    },
-    {
-     "kind": "fish",
-     "casts": 2
-    },
-    {
-     "kind": "give",
-     "fish": 1
-    },
-    {
-     "kind": "sanction",
-     "targetId": 30,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 8,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 25,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 5,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "resolve",
-     "choice": "due-3"
-    },
-    {
-     "kind": "resolve",
-     "choice": "both"
-    },
-    {
-     "kind": "resolve",
-     "choice": "rules"
-    },
-    {
-     "kind": "rules",
-     "granary": false,
-     "lake": true,
-     "due": 0.2
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "rules",
-     "granary": true,
-     "lake": true,
-     "due": 0.2
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 16,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "walk"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 29,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "walk"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "granary"
-    },
-    {
-     "kind": "rules",
-     "granary": false,
-     "lake": true,
-     "due": 0.4
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 15,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 11,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 32,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "walk"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 16,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 8,
-     "domain": "lake"
-    },
-    {
-     "kind": "rules",
-     "granary": true,
-     "lake": true,
-     "due": 0.1
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "walk"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 4,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 3,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "resolve",
-     "choice": "rules"
-    },
-    {
-     "kind": "rules",
-     "granary": true,
-     "lake": true,
-     "due": 0.5
-    },
-    {
-     "kind": "sanction",
-     "targetId": 3,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 3,
-     "domain": "granary"
-    },
-    {
-     "kind": "rules",
-     "granary": false,
-     "lake": true,
-     "due": 0.3
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "walk"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 16,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 26,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 12,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "resolve",
-     "choice": "keep"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 12,
-     "domain": "lake"
-    },
-    {
-     "kind": "rules",
-     "granary": true,
-     "lake": true,
-     "due": 0
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -2753,6 +2287,6 @@
     }
    ]
   },
-  "fingerprint": "1b7f384f70873955"
+  "fingerprint": "3ae54d543aa397a2"
  }
 ]

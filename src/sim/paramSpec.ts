@@ -399,18 +399,6 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
       { label: { fr: '6 voisins', en: '6 neighbours' }, value: 6 },
     ],
   },
-  behaviorNoise: {
-    group: 'behavior',
-    label: { fr: 'Part d’imprévisibilité', en: 'Unpredictability' },
-    help: {
-      fr: 'Petite variation aléatoire ajoutée à chaque choix (écart type) : personne ne se comporte comme une machine.',
-      en: 'Small random variation added to every choice (standard deviation): nobody behaves like a machine.',
-    },
-    min: 0,
-    max: 0.3,
-    step: 0.01,
-    status: 'hypothese',
-  },
 
   // --- Sanctions ---
   sanctionsEnabled: {

@@ -1,6 +1,6 @@
 # 0035. Un dû fixe par foyer : un nombre de poissons par saison, payé sur ce qui reste après les repas, et un petit don libre en plus
 
-- Statut : Acceptée
+- Statut : Acceptée, en partie remplacée par 0036
 - Date : 2026-12-15
 - Remplace en partie : [0031](0031-village-de-pecheurs.md) (la forme du dû, le dépôt, la faute au grenier)
 

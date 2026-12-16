@@ -5,9 +5,11 @@
  *    dilemme : le rapport pêche maximale ÷ capacité par villageois doit valoir environ 0,20 avec un hiver à 0,5.
  * 2. Le village mélangé : famines, disparitions et secours sont des indicateurs, sans seuil (le jeu est un bac à
  *    sable). Ils sont mesurés pour les tailles de lac proposées au joueur et autour de la natalité par défaut.
- * 3. Le voisinage de la configuration du jeu : la question ouverte de la fiche 0029, combien de voisins on observe.
+ * 3. Les profiteurs au grenier : celui qui ne verse rien passe-t-il l'hiver sur sa propre réserve (ancienne cible 3
+ *    de la fiche 0031) ? Mesuré par profil, dans le village à 15 % de profiteurs.
+ * 4. Le voisinage de la configuration du jeu : la question ouverte de la fiche 0029, combien de voisins on observe.
  */
-import { MIXED, SIZE } from '../checks/compositions';
+import { FREE_RIDERS, MIXED, SIZE } from '../checks/compositions';
 import { bestEffort, collapseSize, lakeAlone } from '../checks/lake';
 import { Simulation } from '../sim/engine';
 import { mean } from '../sim/metrics';
@@ -69,11 +71,6 @@ export interface VillageIndicators {
   lake: number;
   /** Part des hivers où le grenier n'a pas couvert tout le secours (ancienne cible 5). */
   winterUncovered: number;
-  /**
-   * Part des hivers d'adultes sans enfant à charge qui n'ont rien versé de l'année, où il a fallu du secours ou
-   * où ils ont eu faim (ancienne cible 3).
-   */
-  freeRiderWinter: number;
 }
 
 export function villageIndicators(params: Partial<SimParams>, seeds: number[]): VillageIndicators {
@@ -83,27 +80,15 @@ export function villageIndicators(params: Partial<SimParams>, seeds: number[]): 
   const lake: number[] = [];
   const uncovered: number[] = [];
   let extinct = 0;
-  let winters = 0;
-  let needed = 0;
   for (const seed of seeds) {
     const sim = new Simulation({ seed, size: SIZE, composition: MIXED, params });
     const spy = sim.state.params.seasonsPerYear;
-    const deposited = new Map<number, number>();
     let peak = 0;
     let drop = 0;
     for (let s = 0; s < VILLAGE_YEARS * spy && !sim.state.extinct; s++) {
       const m = sim.step();
       peak = Math.max(peak, m.population);
       drop = Math.max(drop, peak > 0 ? 1 - m.population / peak : 0);
-      for (const v of sim.state.villagers) deposited.set(v.id, (deposited.get(v.id) ?? 0) + v.last.deposited);
-      if (!m.winter) continue;
-      const deps = sim.dependents();
-      for (const v of sim.state.villagers) {
-        if (!v.last.actor || (deps.get(v.id)?.length ?? 0) > 0 || (deposited.get(v.id) ?? 0) > 0) continue;
-        winters += 1;
-        if (v.last.relief > 0 || v.last.hungry) needed += 1;
-      }
-      deposited.clear();
     }
     const h = sim.state.history;
     if (sim.state.extinct) extinct += 1;
@@ -122,8 +107,54 @@ export function villageIndicators(params: Partial<SimParams>, seeds: number[]): 
     worstDrop: Math.max(...drops),
     lake: mean(lake),
     winterUncovered: mean(uncovered),
-    freeRiderWinter: winters > 0 ? needed / winters : 0,
   };
+}
+
+// --- 3. Les profiteurs au grenier ---
+
+/** Ce que vivent un profil de villageois : les hivers où il a fallu du secours, et la part du dû payée. */
+export interface ProfileIndicators {
+  /** Hivers d'adultes sans enfant à charge, toutes graines confondues. */
+  winters: number;
+  /** Part de ces hivers où il leur a fallu du secours, ou où ils ont eu faim. */
+  helped: number;
+  /** Poissons du dû payés ÷ poissons dus, sur toute la partie. */
+  paidShare: number;
+}
+
+/**
+ * Le village à 15 % de profiteurs (disposition 0, insensibles aux autres), sur toute la partie : les profiteurs de
+ * départ comparés aux autres pêcheurs. Les enfants des profiteurs héritent d'une disposition qui varie un peu : ils
+ * comptent parmi les autres. On ne regarde que les adultes sans enfant à charge, pour comparer des foyers semblables.
+ */
+export function freeRiderIndicators(params: Partial<SimParams>, seeds: number[]): { riders: ProfileIndicators; others: ProfileIndicators } {
+  const acc = () => ({ winters: 0, helped: 0, paid: 0, owed: 0 });
+  const riders = acc();
+  const others = acc();
+  for (const seed of seeds) {
+    const sim = new Simulation({ seed, size: SIZE, composition: FREE_RIDERS, params });
+    const founders = new Set(sim.state.villagers.filter((v) => v.disposition === 0 && v.influence === 0).map((v) => v.id));
+    const spy = sim.state.params.seasonsPerYear;
+    for (let s = 0; s < VILLAGE_YEARS * spy && !sim.state.extinct; s++) {
+      const m = sim.step();
+      const deps = sim.dependents();
+      for (const v of sim.state.villagers) {
+        if (!v.last.actor || (deps.get(v.id)?.length ?? 0) > 0) continue;
+        const a = founders.has(v.id) ? riders : others;
+        a.paid += v.last.paid;
+        a.owed += v.last.owed;
+        if (!m.winter) continue;
+        a.winters += 1;
+        if (v.last.relief > 0 || v.last.hungry) a.helped += 1;
+      }
+    }
+  }
+  const done = (a: ReturnType<typeof acc>): ProfileIndicators => ({
+    winters: a.winters,
+    helped: a.winters > 0 ? a.helped / a.winters : 0,
+    paidShare: a.owed > 0 ? a.paid / a.owed : 0,
+  });
+  return { riders: done(riders), others: done(others) };
 }
 
 /** Les réglages du village mélangé mesurés : les tailles de lac proposées au joueur, la natalité autour du défaut. */

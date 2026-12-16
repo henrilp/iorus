@@ -10,7 +10,7 @@
 import type { Simulation } from './engine';
 
 /** Version du moteur : à augmenter quand une partie, même d'un bit, ne se rejoue plus à l'identique. */
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 
 /** Empreinte FNV-1a de 64 bits d'un texte, en hexadécimal (deux empreintes de 32 bits, de graines différentes). */
 export function hashText(text: string): string {
