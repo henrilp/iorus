@@ -45,22 +45,26 @@ export const STYLIZED_FACTS: Check[] = [
   },
   {
     id: 'sanctions-surpeche',
-    title: 'sanctions de la surpêche : le lac est mieux préservé',
+    title: 'sanctions de la surpêche : on pêche nettement moins en trop',
     // Ostrom, Walker et Gardner : la possibilité de sanctionner réduit la surexploitation d'une ressource commune,
     // mais coûte presque autant qu'elle rapporte. Lu dans la version de conférence de 1991 ; chiffres de 1992 non vérifiés.
-    // Mesuré sur les années 5 à 20 (fiche 0031, étape 3) : les naissances étant sans condition, un lac mieux tenu
-    // nourrit plus d'enfants, et plus tard l'écart se perd dans la population. Ces années couvrent surtout le temps
-    // où les enfants nés pendant la partie ne pêchent pas encore, comme les groupes de taille fixe des expériences.
-    basis: 'Ostrom, Walker et Gardner (version de 1991, p. 34 ; article de 1992 non vérifié)',
+    // Ce que les expériences mesurent, c'est ce que l'on prélève, pas l'état de la ressource des années plus tard :
+    // depuis la fiche 0040 (choix d'Henri du 2026-12-16), on vérifie que la pêche en trop (1 − modération) baisse
+    // nettement, d'au moins 15 % ; le seuil est notre choix pour dire « nettement », il ne vient pas de la source.
+    // Avant, on mesurait le lac (au moins 5 points de mieux) : avec une pêche en trop bornée par les repas, la même
+    // baisse épargne moins de poissons, et l'écart du lac tombait à 4 points. Années 5 à 20 (fiche 0031, étape 3) : avant
+    // que les enfants nés pendant la partie ne pêchent, comme les groupes de taille fixe des expériences.
+    basis: 'Ostrom, Walker et Gardner (version de 1991, p. 34 ; article de 1992 non vérifié) ; fiche 0040',
     run: (ctx) => {
       const without = ctx.runs({ size: SIZE, composition: FREE_RIDERS }, 20);
       const withSanctions = ctx.runs({ size: SIZE, composition: FREE_RIDERS, params: { lakeSanctionsEnabled: true } }, 20);
+      const excess = (runs: typeof without) => 1 - avgOver(runs, 'meanRestraint', ...years(5, 20));
       return [
         {
-          label: 'lac, années 5-20 : avec − sans sanctions',
-          value: avgOver(withSanctions, 'lake', ...years(5, 20)) - avgOver(without, 'lake', ...years(5, 20)),
+          label: 'pêche en trop, années 5-20 : baisse relative avec les sanctions',
+          value: 1 - excess(withSanctions) / excess(without),
           op: '>',
-          threshold: 0.05,
+          threshold: 0.15,
         },
       ];
     },

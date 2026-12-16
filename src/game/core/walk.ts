@@ -38,7 +38,9 @@ import {
   ENGINE_VERSION,
   Simulation,
   canonicalJson,
+  fishingTarget,
   giftCap,
+  reserveGap,
   hashText,
   isAdult,
   mean,
@@ -60,6 +62,9 @@ import { hasFished, hasGiven, type Role } from './walkChoreo';
  * Le rythme d'une vie jouée. Ces nombres ne touchent pas le moteur, mais ils décident quand le joueur peut agir
  * et changer d'avis : ils sont affichés dans le jeu (« Le rythme de la vie »).
  */
+/** Coups de filet dans l'effort d'une saison : le filet de la cabane montre ce qu'en rapporte un (affichage seul). */
+export const HAULS = 10;
+
 export const LIFE_PACING = {
   /**
    * Durée d'une saison qui passe sans être vécue (fiche 0039) : la caméra montre tout le village, personne ne marche,
@@ -295,7 +300,6 @@ export class WalkSession {
   private forecastSeason = -1;
   private readonly forecastData = new Map<number, Forecast>();
   private perUnitData = 0;
-  private needEffortData = 1;
 
   /** Ce que chacun pêchera et portera au grenier cette saison (prévision exacte, voir plus haut). */
   private get forecast(): Map<number, Forecast> {
@@ -304,17 +308,12 @@ export class WalkSession {
   }
 
   /**
-   * La prise du joueur cette saison est proportionnelle à son effort : `perUnit` est la prise pour un effort de 1,
-   * `needEffort` l'effort qu'il faut pour pêcher ce que mange son foyer (voir `computeForecast`).
+   * La prise du joueur pour un effort de 1 cette saison : la prise par effort, qui suit le stock du lac (voir
+   * `computeForecast`). C'est le plus qu'il puisse pêcher.
    */
   private get perUnit(): number {
     this.ensureForecast();
     return this.perUnitData;
-  }
-
-  private get needEffort(): number {
-    this.ensureForecast();
-    return this.needEffortData;
   }
 
   private ensureForecast(): void {
@@ -568,26 +567,35 @@ export class WalkSession {
     return v ? this.sim.need(v) : 0;
   }
 
-  /** La prise du joueur cette saison pour une modération donnée : le besoin d'abord, puis (1 − modération) du reste. */
-  catchAt(restraint: number): number {
-    const r = Math.max(0, Math.min(1, restraint));
-    return this.perUnit * (this.needEffort + (1 - r) * (1 - this.needEffort));
+  /** Ce qui manque à sa réserve d'hiver en début de saison (fiche 0040). */
+  get reserveGap(): number {
+    return reserveGap(this.need, this.player?.wealth ?? 0, this.p);
   }
 
   /**
-   * Ce que rapporte un lancer en plus cette saison, et ce qu'il rapporterait si le lac était plein, à la même saison et
-   * pour le même foyer. La prise par effort est proportionnelle au stock du lac (règle de la pêche) : quand le lac
-   * baisse, chaque lancer rapporte moins, et le besoin du foyer prend une plus grande part de l'effort.
+   * La prise du joueur cette saison pour une modération donnée (fiche 0040) : ce qu'il lui faut (ses repas, le dû, ce
+   * qui manque à sa réserve d'hiver), plus un excès que sa modération retient ; au plus ce que le lac lui donne pour un
+   * effort de 1.
    */
-  castYield(): { now: number; full: number } {
-    const max = LIFE_PACING.maxCasts;
-    const now = this.catchFor(1) - this.catchFor(0);
-    const density = this.lakeLevel();
-    if (density <= 0) return { now: 0, full: 0 };
-    return { now, full: Math.max(0, this.perUnit / density - this.need) / max };
+  catchAt(restraint: number): number {
+    return Math.min(this.perUnit, fishingTarget(this.need, this.due, this.player?.wealth ?? 0, restraint, this.p));
   }
 
-  /** La prise du joueur s'il lance sa ligne n fois en plus de ce que mange son foyer. */
+  /**
+   * Le filet : ce que rapporte un coup de filet, le dixième de l'effort d'une saison, et ce qu'il rapporterait le lac
+   * plein, à la même saison. La prise par effort suit le stock : quand le lac baisse, chaque coup de filet rapporte
+   * moins, et il en faut plus pour la même prise (`hauls`, pour la prise de n lancers en plus).
+   */
+  castYield(n = 0): { now: number; full: number; hauls: number } {
+    const now = this.perUnit / HAULS;
+    const density = this.lakeLevel();
+    const full = density > 0 ? now / density : 0;
+    const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));
+    const target = fishingTarget(this.need, this.due, this.player?.wealth ?? 0, 1 - k / LIFE_PACING.maxCasts, this.p);
+    return { now, full, hauls: now > 0 ? Math.ceil(target / now - 1e-9) : HAULS + 1 };
+  }
+
+  /** La prise du joueur s'il lance sa ligne n fois en plus de ce qu'il lui faut. */
   catchFor(n: number): number {
     const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));
     return this.catchAt(1 - k / LIFE_PACING.maxCasts);
@@ -621,7 +629,7 @@ export class WalkSession {
 
   /** Le don, en plus du dû : au plus `giftShare` de ce qui reste du surplus, et toujours un poisson s'il en reste un. */
   private giftCapAfter(paid: number): number {
-    return giftCap(Math.max(0, this.expectedCatch - this.need - paid), this.p, true);
+    return giftCap(Math.max(0, this.expectedCatch - this.need - paid - this.reserveGap), this.need, this.p, true);
   }
 
   /** Le don le plus haut, en poissons entiers, une fois payé ce qu'il peut du dû. */
@@ -939,7 +947,6 @@ export class WalkSession {
   private computeForecast(): void {
     this.forecastData.clear();
     this.perUnitData = 0;
-    this.needEffortData = 1;
     const me = this.player;
     if (!me) return;
     const s = this.sim.state;
@@ -971,9 +978,7 @@ export class WalkSession {
       const m = copy.state.history.at(-1);
       const p = this.p;
       const factor = (m?.winter ? 1 - p.winterSeverity : 1) * (m?.leanYear ? 1 - p.leanYearSeverity : 1);
-      const perEffort = p.maxCatch * density * factor;
-      this.needEffortData = perEffort > 0 ? Math.min(1, need / perEffort) : 1;
-      this.perUnitData = l.effort > 0 ? l.caught / l.effort : 0;
+      this.perUnitData = p.maxCatch * density * factor;
     }
   }
 

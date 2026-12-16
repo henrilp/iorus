@@ -1,4 +1,4 @@
-import { clamp01, dueCompliance, fishingEffort, giftCap, granaryWillingness, lakeRestraint, sanctionProbability } from './behavior';
+import { clamp01, dueCompliance, fishingEffort, fishingTarget, giftCap, granaryWillingness, lakeRestraint, reserveGap, sanctionProbability } from './behavior';
 import { bins10, gini, mean } from './metrics';
 import { DEFAULT_PARAMS, type SimParams } from './params';
 import { hashKey, Rng } from './rng';
@@ -52,6 +52,7 @@ const emptyLast = (): LastActions => ({
   gift: 0,
   deposited: 0,
   payable: 0,
+  giftMax: 0,
   relief: 0,
   chiefTake: 0,
   sanctionsGiven: 0,
@@ -67,26 +68,23 @@ const emptyCounts = () => ({ sanctions: 0, lakeSanctions: 0, reliefHouseholds: 0
 /** La part du dû qu'il a payée, telle que les autres la voient ; quand le dû est nul, celle qu'il voulait payer. */
 const paidShare = (v: Villager): number => (v.last.owed > 0 ? v.last.paid / v.last.owed : v.last.share);
 
-/** Ce qui restait de son surplus une fois le dû payé : là-dessus se prend le don. */
-const leftAfterDue = (v: Villager): number => Math.max(0, v.last.surplus - v.last.paid);
+/** Son don rapporté au don le plus haut qu'il pouvait faire, entre 0 et 1. */
+const giftLevel = (v: Villager): number => (v.last.giftMax > 0 ? Math.min(1, v.last.gift / v.last.giftMax) : 0);
 
-/** Son don rapporté au don le plus haut d'un villageois (`giftShare` de ce qui restait), entre 0 et 1. */
-const giftLevel = (v: Villager, p: SimParams): number => Math.min(1, v.last.gift / (p.giftShare * leftAfterDue(v)));
-
-/** Ceux dont on peut voir le don : il leur restait du surplus, et le don existe. */
-const couldGive = (v: Villager, p: SimParams): boolean => p.giftShare > 0 && leftAfterDue(v) > 0;
+/** Ceux dont on peut voir le don : il pouvait donner. */
+const couldGive = (v: Villager): boolean => v.last.giftMax > 0;
 
 /**
  * Son écart au dû, tel que les autres le voient, entre −1 et 1 : payer le dû est la norme (0) ; ce qu'il n'a pas payé
  * de ce qu'il pouvait payer compte en moins, rapporté à ce qu'il pouvait payer ; son don compte en plus, rapporté au
  * don le plus haut.
  */
-const dueGap = (v: Villager, p: SimParams): number => {
+const dueGap = (v: Villager): number => {
   const short = v.last.payable > 0 ? Math.max(0, v.last.payable - v.last.paid) / v.last.payable : 0;
-  return (couldGive(v, p) ? giftLevel(v, p) : 0) - short;
+  return (couldGive(v) ? giftLevel(v) : 0) - short;
 };
 /** Ceux dont on peut juger l'écart au dû : ils pouvaient payer une part du dû, ou donner. */
-const judged = (v: Villager, p: SimParams): boolean => v.last.payable > 0 || couldGive(v, p);
+const judged = (v: Villager): boolean => v.last.payable > 0 || couldGive(v);
 
 /** Le village de pêcheurs au bord d'un lac (fiche 0031). Les règles, dans l'ordre, sont décrites dans rules.ts. */
 export class Simulation {
@@ -339,6 +337,7 @@ export class Simulation {
     }
     this.pendingSanctions.clear();
     this.eat(deps, chief);
+    this.spoil();
 
     this.incomes = new Map(adults.map((v) => [v.id, this.seasonIncome(v)]));
     for (const v of adults) {
@@ -391,8 +390,9 @@ export class Simulation {
   // --- Étapes d'une saison ---
 
   /**
-   * 2. La pêche, selon Schaefer : la prise est proportionnelle à l'effort et au stock. Chacun pêche d'abord le besoin
-   * de son foyer, puis se modère sur le reste. Rien n'y est tiré au hasard (fiches 0036 et 0037).
+   * 2. La pêche (fiche 0040). Chacun vise une prise : ce qu'il lui faut (les repas de son foyer, le dû, ce qui manque à
+   * sa réserve d'hiver), plus un excès que sa modération retient. La prise par effort suit le stock (Schaefer) : l'effort
+   * est celui qu'il faut pour sa prise visée, au plus 1. Rien n'y est tiré au hasard (fiches 0036 et 0037).
    */
   private fish(actors: Villager[], factor: number, deps: Map<number, Villager[]>): void {
     const s = this.state;
@@ -404,10 +404,10 @@ export class Simulation {
       const restraint = conduct
         ? chosen(conduct.restraint, v.beliefRestraint)
         : lakeRestraint(v, p);
-      const needEffort = perEffort > 0 ? this.need(v, deps) / perEffort : 1;
+      const target = fishingTarget(this.need(v, deps), s.due, v.wealth, restraint, p);
       v.last.actor = true;
       v.last.restraint = restraint;
-      v.last.effort = fishingEffort(restraint, needEffort);
+      v.last.effort = fishingEffort(target, perEffort);
       return Math.max(0, perEffort * v.last.effort);
     });
     // Garde-fou : on ne peut pas pêcher plus de poissons qu'il n'y en a.
@@ -450,7 +450,11 @@ export class Simulation {
         giftLevel = willingness;
       }
       const paid = Math.min(share * due, capacity);
-      const gift = giftLevel * giftCap(Math.max(0, surplus - paid), p, !!conduct);
+      // Le don se prend sur ce qui reste de la prise une fois les repas, le dû payé et la réserve d'hiver assurés.
+      const room = Math.max(0, surplus - paid - reserveGap(need, v.wealth, p));
+      const giftMax = giftCap(room, need, p, !!conduct);
+      const gift = giftLevel * giftMax;
+      v.last.giftMax = giftMax;
       v.last.share = share;
       v.last.surplus = surplus;
       v.last.owed = due;
@@ -545,7 +549,7 @@ export class Simulation {
    * enfants, ou un orphelin seul) à qui sa réserve ne suffit pas reçoit ce qui lui manque, au prorata si le grenier
    * ne suffit pas pour tous. Ensuite chacun mange : l'adulte d'abord, puis ses enfants, qui mangent sur leur propre
    * réserve si celle du parent est vide. Une saison de faim est comptée à qui n'a pas eu sa part.
-   * Rien ne se perd : la réserve et le grenier passent tels quels à la saison suivante.
+   * Ce qui reste de la réserve et du grenier se perd ensuite en partie (étape suivante).
    */
   private eat(deps: Map<number, Villager[]>, chief: Villager | undefined): void {
     const s = this.state;
@@ -608,6 +612,17 @@ export class Simulation {
   }
 
   /**
+   * 5 bis. Le poisson se perd (fiche 0040) : une part des réserves et du grenier s'abîme chaque saison, une fois les
+   * repas pris. Le poisson séché se garde des mois, pas des années.
+   */
+  private spoil(): void {
+    const s = this.state;
+    const keep = 1 - clamp01(s.params.spoilage);
+    for (const v of s.villagers) v.wealth *= keep;
+    s.granary *= keep;
+  }
+
+  /**
    * 6. Les croyances : chacun observe l'écart des autres au dû (payer le dû est la norme ; ce qu'ils n'ont pas payé de
    * ce qu'ils pouvaient payer compte en moins, leur don en plus) et la modération de ceux qui pêchent, parmi ses voisins le long de la rive, ou dans tout le village si le voisinage est désactivé
    * ou plus grand que le village (fiche 0023).
@@ -619,8 +634,8 @@ export class Simulation {
     const lr = p.beliefLearningRate;
     for (const v of actors) {
       const seen = this.seen(v.id, actors);
-      const judging = seen.filter((o) => judged(o, p));
-      if (judging.length > 0) v.beliefShare = clamp01((1 - lr) * v.beliefShare + lr * mean(judging.map((o) => dueGap(o, p))));
+      const judging = seen.filter((o) => judged(o));
+      if (judging.length > 0) v.beliefShare = clamp01((1 - lr) * v.beliefShare + lr * mean(judging.map((o) => dueGap(o))));
       v.beliefRestraint = (1 - lr) * v.beliefRestraint + lr * mean(seen.map((o) => o.last.restraint));
     }
   }
@@ -937,7 +952,7 @@ export class Simulation {
     const actors = adults.filter((v) => v.last.actor);
     const givers = actors.filter((v) => v.last.surplus > 0);
     const owing = actors.filter((v) => v.last.owed > 0);
-    const giving = actors.filter((v) => couldGive(v, p));
+    const giving = actors.filter((v) => couldGive(v));
     const lake = s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
     return {
       season: s.season,
@@ -960,7 +975,7 @@ export class Simulation {
       belowDue: owing.length > 0 ? owing.filter((v) => 1 - paidShare(v) > p.sanctionGap).length / owing.length : 0,
       deposited: this.counts.deposited,
       gifts: this.counts.gifts,
-      meanGiftLevel: mean(giving.map((v) => giftLevel(v, p))),
+      meanGiftLevel: mean(giving.map((v) => giftLevel(v))),
       relief: this.counts.relief,
       chiefTake: this.counts.chiefTake,
       reliefHouseholds: this.counts.reliefHouseholds,

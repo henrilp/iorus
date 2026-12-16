@@ -14,6 +14,7 @@ Il en existe aujourd'hui le moteur de simulation (`src/sim/`), un outil de robus
 2. [docs/SPEC-v1.md](docs/SPEC-v1.md) : ce qu'on construit maintenant.
 3. [docs/decisions/README.md](docs/decisions/README.md) : l'index des décisions et leur raison d'être. Lire les fiches liées au sujet traité avant de proposer de changer quoi que ce soit dans ce domaine.
 4. `src/sim/rules.ts` et `src/sim/paramSpec.ts` : la source de vérité du modèle (chaque règle avec sa formule, chaque paramètre avec son rôle, ses bornes, son statut et sa justification).
+5. [docs/SOURCES.md](docs/SOURCES.md) : les sources qui nous servent, ce que nous en tirons et à quel point nous les avons lues. Y ajouter toute nouvelle source avant de s'en servir.
 
 ## Principes non négociables
 

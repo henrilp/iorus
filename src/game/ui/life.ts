@@ -9,7 +9,7 @@ import { DICTIONARIES, formatNumber, tr as trBase, type TextKey } from '../../i1
 import { isAdult, type PlayerConduct } from '../../sim';
 import { villagerName } from '../../vie/names';
 import type { LifeBook } from '../core/lifeBook';
-import { LIFE_PACING, dueChoices, type Card, type CardChoice, type Line, type TimelineMark, type WalkSession } from '../core/walk';
+import { HAULS, LIFE_PACING, dueChoices, type Card, type CardChoice, type Line, type TimelineMark, type WalkSession } from '../core/walk';
 import { SCALES, type Face, type QuestionId } from '../core/speech';
 import { hasGiven } from '../core/walkChoreo';
 import type { WalkContext } from '../scenes/WalkScene';
@@ -563,7 +563,7 @@ export class LifeUI {
     const out: Node[] = [
       el('h3', {}, tr('life.cabin.title')),
       el('p', {}, tr('life.cabin.state', { lake: pct(s.lakeShown(s.progress)) })),
-      el('p', {}, tr('life.cabin.need', { need: s.need })),
+      el('p', {}, tr('life.cabin.need', { need: s.need, due: s.due, gap: formatNumber(s.reserveGap), step: formatNumber((s.p.excessShare * s.need) / max) })),
       this.netFigure(),
       el('div', { class: 'life-row life-stepper' }, el('output', { class: 'life-count' }, `${this.pending} / ${max}`)),
       el('p', {}, tr('life.cabin.catch', { caught: formatNumber(s.catchFor(this.pending)), n: this.pending })),
@@ -580,10 +580,12 @@ export class LifeUI {
 
   /** Le filet d'un lancer : ce qu'il rapporte, et les mailles vides de ce qu'il rapporterait le lac plein. */
   private netFigure(): Node {
-    const y = this.session.castYield();
+    const s = this.session;
+    const y = s.castYield(this.pending);
     const canvas = el('canvas', { class: 'life-net', 'aria-hidden': 'true' });
     drawNet(canvas, y.now, y.full);
-    return el('figure', { class: 'life-net-box' }, canvas, el('figcaption', {}, tr('life.cabin.net', { now: formatNumber(y.now), full: formatNumber(y.full) })));
+    const vars = { now: formatNumber(y.now), full: formatNumber(y.full), hauls: y.hauls, max: HAULS, caught: formatNumber(s.catchFor(this.pending)) };
+    return el('figure', { class: 'life-net-box' }, canvas, el('figcaption', {}, tr(y.hauls > HAULS ? 'life.cabin.netShort' : 'life.cabin.net', vars)));
   }
 
   /** Les règles en vigueur ; le joueur chef peut changer le dû et les sanctions pendant son mandat (fiche 0031). */

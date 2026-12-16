@@ -36,8 +36,17 @@ export interface SimParams {
   dueAmount: number;
   /** Le dû le plus haut qu'un chef peut fixer, en poissons par foyer et par saison. */
   dueAmountMax: number;
-  /** Part la plus haute de ce qui reste du surplus, une fois le dû payé, qu'un villageois très généreux donne en plus. */
+  /**
+   * Don le plus haut d'un villageois très généreux, en plus du dû, en part des repas de son foyer ; pris sur ce qui
+   * reste une fois les repas, le dû et la réserve d'hiver assurés (fiche 0040).
+   */
   giftShare: number;
+  /** Réserve qu'un foyer veut avoir pour passer l'hiver, en saisons de ses repas (fiche 0040). */
+  winterReserve: number;
+  /** Ce qu'un villageois sans aucune modération pêche en plus de ce qu'il lui faut, en part des repas de son foyer (fiche 0040). */
+  excessShare: number;
+  /** Part des réserves et du grenier qui se perd chaque saison : insectes, moisissure, rancissement (fiche 0040). */
+  spoilage: number;
 
   // Comportement
   /**
@@ -123,6 +132,9 @@ export const DEFAULT_PARAMS: SimParams = {
   dueAmount: 1,
   dueAmountMax: 4,
   giftShare: 0.1,
+  winterReserve: 1,
+  excessShare: 1,
+  spoilage: 0.15,
 
   conditionalSlope: 0.9,
   beliefLearningRate: 0.4,

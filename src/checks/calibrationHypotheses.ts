@@ -65,31 +65,32 @@ export const CALIBRATION_HYPOTHESES: Check[] = [
     },
   },
   {
-    id: 'egoistes-survivent',
-    title: 'un village d’égoïstes survit, plus petit qu’un village généreux',
-    // Ce n'est plus une arithmétique garantie : depuis la fiche 0031, le lac peut s'effondrer et l'on peut mourir de
-    // faim. C'est une conséquence mesurée des valeurs du lac (voir la note de consumption et de maxCatch) : vérifiée
-    // pour qu'un changement de paramètre ne la fasse pas disparaître sans qu'on le voie.
-    basis: 'note de consumption et de maxCatch',
+    id: 'egoistes-plus-petits',
+    title: 'un village d’égoïstes est plus petit qu’un village généreux, et peut disparaître',
+    // Jusqu'à la fiche 0040, on exigeait aussi qu'il survive. Un village d'égoïstes peut vider le lac et s'éteindre :
+    // Henri l'accepte (2026-12-16), sans morale. Seul reste le contraste avec un village généreux ; un village éteint
+    // compte pour une population nulle.
+    basis: 'note de consumption et de maxCatch ; fiche 0040',
     run: (ctx) => {
       const egoists = ctx.runs({ size: SIZE, composition: EGOISTS }, 100);
       const generous = ctx.runs({ size: SIZE, composition: GENEROUS }, 100);
+      const late = (runs: typeof egoists) =>
+        avgOver(
+          runs.map((h) => (h.length >= 100 * 4 ? h : [...h, ...Array.from({ length: 100 * 4 - h.length }, () => ({ ...h.at(-1)!, population: 0 }))])),
+          'population',
+          ...years(90, 100),
+        );
       return [
         {
-          label: 'plus petite population finale des égoïstes, sur les graines',
-          value: Math.min(...egoists.map((h) => (h.length >= 100 * 4 ? (h.at(-1)?.population ?? 0) : 0))),
-          op: '>',
-          threshold: 0,
-        },
-        {
-          label: 'population, années 90-100 : généreux − égoïstes',
-          value: avgOver(generous, 'population', ...years(90, 100)) - avgOver(egoists, 'population', ...years(90, 100)),
+          label: 'population, années 90-100 : généreux − égoïstes (un village éteint compte 0)',
+          value: late(generous) - late(egoists),
           op: '>',
           threshold: 0,
         },
       ];
     },
   },
+
   {
     id: 'lac-nourrit',
     title: 'au départ, au meilleur effort commun, un adulte pêche de quoi manger et nourrir un enfant',

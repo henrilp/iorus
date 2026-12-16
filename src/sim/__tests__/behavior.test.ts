@@ -2,7 +2,7 @@
  * La règle de comportement, testée villageois par villageois.
  */
 import { describe, expect, test } from 'vitest';
-import { conditionalChoice, fishingEffort } from '../behavior';
+import { conditionalChoice, fishingEffort, fishingTarget, giftCap, reserveGap } from '../behavior';
 import { DEFAULT_PARAMS } from '../params';
 
 const grid = Array.from({ length: 21 }, (_, i) => i / 20);
@@ -50,19 +50,39 @@ describe('règle de comportement', () => {
     }
   });
 
-  test('l’effort de pêche : le besoin d’abord, la modération seulement sur le reste', () => {
-    for (const need of grid) {
-      // Modération 1 : on ne pêche que son besoin ; modération 0 : plein effort.
-      expect(fishingEffort(1, need)).toBeCloseTo(need, 12);
-      expect(fishingEffort(0, need)).toBeCloseTo(1, 12);
-      for (let k = 1; k < grid.length; k++) {
-        // Plus de modération ne fait jamais pêcher plus, et jamais moins que le besoin.
-        const more = fishingEffort(grid[k]!, need);
-        expect(more).toBeLessThanOrEqual(fishingEffort(grid[k - 1]!, need) + 1e-12);
-        expect(more).toBeGreaterThanOrEqual(need - 1e-12);
-      }
+  test('la prise visée : ce qu’il faut, plus un excès que la modération retient (fiche 0040)', () => {
+    const p = DEFAULT_PARAMS;
+    const need = 11;
+    const due = 2;
+    // Réserve pleine : ce qu'il faut, ce sont les repas et le dû.
+    const full = p.winterReserve * need;
+    expect(fishingTarget(need, due, full, 1, p)).toBeCloseTo(need + due, 12);
+    expect(fishingTarget(need, due, full, 0, p)).toBeCloseTo(need + due + p.excessShare * need, 12);
+    // Réserve vide : on pêche aussi pour la remplir.
+    expect(reserveGap(need, 0, p)).toBeCloseTo(full, 12);
+    expect(fishingTarget(need, due, 0, 1, p)).toBeCloseTo(need + due + full, 12);
+    // Plus de modération ne fait jamais pêcher plus, et jamais moins que ce qu'il faut.
+    for (let k = 1; k < grid.length; k++) {
+      const more = fishingTarget(need, due, full, grid[k]!, p);
+      expect(more).toBeLessThanOrEqual(fishingTarget(need, due, full, grid[k - 1]!, p) + 1e-12);
+      expect(more).toBeGreaterThanOrEqual(need + due - 1e-12);
     }
-    // Un besoin qu'on ne peut pas pêcher même à plein effort : on pêche à plein effort.
-    expect(fishingEffort(1, 3)).toBe(1);
+  });
+
+  test('l’effort : celui qu’il faut pour sa prise visée au niveau du lac, au plus 1', () => {
+    expect(fishingEffort(10, 40)).toBeCloseTo(0.25, 12);
+    expect(fishingEffort(10, 20)).toBeCloseTo(0.5, 12);
+    // Un lac trop bas : même à plein effort, on n'y arrive pas.
+    expect(fishingEffort(10, 5)).toBe(1);
+    expect(fishingEffort(10, 0)).toBe(1);
+  });
+
+  test('le don le plus haut : une part des repas, sur ce qui reste une fois la réserve assurée', () => {
+    const p = DEFAULT_PARAMS;
+    expect(giftCap(100, 10, p, false)).toBeCloseTo(p.giftShare * 10, 12);
+    expect(giftCap(0.3, 10, p, false)).toBeCloseTo(0.3, 12);
+    expect(giftCap(0, 10, p, true)).toBe(0);
+    // Le joueur porte des poissons entiers : il peut toujours en donner un s'il lui en reste un.
+    expect(giftCap(5, 2, p, true)).toBe(1);
   });
 });

@@ -47,29 +47,52 @@ export function dueCompliance(willingness: number, capacity: number, due: number
 }
 
 /**
- * Le don le plus haut, pris sur ce qui reste du surplus une fois le dû payé. Le joueur porte des poissons entiers :
- * il peut toujours en donner un s'il lui en reste un, même quand `giftShare` du reste fait moins d'un poisson.
+ * Ce qui manque à sa réserve pour passer l'hiver (fiche 0040) : `winterReserve` saisons de repas de son foyer, moins ce
+ * qu'il a déjà. On pêche pour la compléter, et on ne donne qu'une fois qu'elle l'est.
  */
-export function giftCap(left: number, params: SimParams, player: boolean): number {
-  if (params.giftShare <= 0 || left <= 0) return 0;
-  const cap = params.giftShare * left;
-  return player ? Math.max(cap, Math.min(1, left)) : cap;
+export function reserveGap(need: number, wealth: number, params: Pick<SimParams, 'winterReserve'>): number {
+  return Math.max(0, params.winterReserve * need - wealth);
 }
 
-/** Modération au lac : 1 = ne pêche que le besoin de son foyer, 0 = pêche le plus possible. */
+/**
+ * Le don le plus haut (fiche 0040) : `giftShare` des repas de son foyer, pris sur ce qui reste de la prise une fois les
+ * repas, le dû payé et la réserve d'hiver assurés. Le joueur porte des poissons entiers : il peut toujours en donner un
+ * s'il lui en reste un.
+ */
+export function giftCap(left: number, need: number, params: Pick<SimParams, 'giftShare'>, player: boolean): number {
+  if (params.giftShare <= 0 || left <= 0) return 0;
+  const cap = params.giftShare * need;
+  return Math.min(left, player ? Math.max(cap, Math.min(1, left)) : cap);
+}
+
+/** Modération au lac : 1 = ne pêche que ce qu'il lui faut, 0 = pêche en plus jusqu'à `excessShare` de son besoin. */
 export function lakeRestraint(v: Villager, params: SimParams): number {
   const base = conditionalChoice(v.disposition, v.influence, v.beliefRestraint, params);
   return clamp01(deter(base, v.beliefRestraint, v.fearLake, params));
 }
 
 /**
- * L'effort de pêche : on pêche d'abord de quoi nourrir son foyer, la modération ne porte que sur l'effort au-delà
- * (fiche 0031, décision d'Henri du 2026-12-10). `needEffort` est l'effort qu'il faut, au niveau actuel du lac et
- * pour la saison, pour pêcher les repas du foyer (au plus 1).
+ * Ce qu'un foyer vise à pêcher dans la saison, en poissons (fiche 0040) : ce qu'il lui faut (ses repas, le dû, ce qui
+ * manque à sa réserve d'hiver), plus un excès que sa modération retient, au plus `excessShare` de ses repas. Personne
+ * ne pêche plus sans raison : l'excès est ce que l'on garde pour soi, ou que l'on donne.
  */
-export function fishingEffort(restraint: number, needEffort: number): number {
-  const need = clamp01(needEffort);
-  return need + (1 - clamp01(restraint)) * (1 - need);
+export function fishingTarget(
+  need: number,
+  due: number,
+  wealth: number,
+  restraint: number,
+  params: Pick<SimParams, 'winterReserve' | 'excessShare'>,
+): number {
+  return need + due + reserveGap(need, wealth, params) + (1 - clamp01(restraint)) * params.excessShare * need;
+}
+
+/**
+ * L'effort de pêche : celui qu'il faut pour pêcher sa prise visée au niveau actuel du lac (la prise par effort suit le
+ * stock, modèle de Schaefer), au plus 1. Quand le lac baisse, il faut plus d'effort pour la même prise, jusqu'à ne
+ * plus y arriver.
+ */
+export function fishingEffort(target: number, perEffort: number): number {
+  return perEffort > 0 ? Math.min(1, Math.max(0, target) / perEffort) : 1;
 }
 
 /** Probabilité de sanctionner un villageois en faute. */

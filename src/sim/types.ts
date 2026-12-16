@@ -77,6 +77,8 @@ export interface LastActions {
   deposited: number;
   /** Ce qu'il pouvait payer du dû : le dû, au plus ce qui lui restait une fois les repas assurés. */
   payable: number;
+  /** Le don le plus haut qu'il pouvait faire cette saison (fiche 0040) : 0 s'il ne lui restait rien à donner. */
+  giftMax: number;
   /** Secours reçu du grenier pour son foyer. */
   relief: number;
   /** Ce que le grenier a donné au foyer du chef. */

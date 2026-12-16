@@ -309,8 +309,8 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
     group: 'economy',
     label: { fr: 'Don au grenier', en: 'Gift to the granary' },
     help: {
-      fr: 'Part la plus haute de ce qui reste du surplus, une fois le dû payé, que l’on donne au grenier en plus du dû. Chacun en donne une part selon la même envie que pour le dû ; la peur ne pousse pas le don, et ne pas donner n’est jamais une faute. Le don ne se prend jamais sur la réserve. Le joueur peut toujours donner un poisson s’il lui en reste un.',
-      en: 'Highest share of what remains of the surplus, once the due is paid, that one gives to the granary on top of the due. Everyone gives part of it with the same willingness as for the due; fear does not push the gift, and not giving is never an offence. The gift is never taken from the reserve. The player can always give one fish if one remains.',
+      fr: 'Don le plus haut d’un villageois très généreux, en plus du dû, en part des repas de son foyer. Il se prend sur ce qui reste de la prise une fois les repas, le dû payé et la réserve d’hiver assurés : on ne se prive pas pour donner. Chacun en donne une part selon la même envie que pour le dû ; la peur ne pousse pas le don, et ne pas donner n’est jamais une faute. Le joueur peut toujours donner un poisson s’il lui en reste un.',
+      en: 'Highest gift of a very generous villager, on top of the due, as a share of their household’s meals. It is taken from what is left of the catch once meals, the due paid and the winter reserve are secured: nobody goes without in order to give. Everyone gives part of it with the same willingness as for the due; fear does not push the gift, and not giving is never an offence. The player can always give one fish if one remains.',
     },
     unit: FRACTION,
     min: 0,
@@ -318,8 +318,59 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
     step: 0.05,
     status: 'hypothese',
     note: {
-      fr: 'Sans source. Le grenier sert au secours : les généreux peuvent donner un peu plus que le dû, mais pas beaucoup plus (choix d’Henri, fiche 0035). Sans plafond, chacun versait environ la moitié de son surplus et le grenier montait à des dizaines d’années de repas.',
-      en: 'Without source. The granary is there for relief: generous people can give a little more than the due, but not much more (Henri’s choice, decision 0035). Without a cap, everyone gave about half their surplus and the granary rose to decades of meals.',
+      fr: 'Sans source. Le grenier sert au secours : les généreux peuvent donner un peu plus que le dû, mais pas beaucoup plus (choix d’Henri, fiche 0035). Rapporté aux repas du foyer depuis la fiche 0040 : un dixième, c’est un peu moins d’un poisson par saison pour un adulte seul.',
+      en: 'Without source. The granary is there for relief: generous people can give a little more than the due, but not much more (Henri’s choice, decision 0035). Measured against household meals since decision 0040: a tenth is a little under one fish per season for a single adult.',
+    },
+  },
+  winterReserve: {
+    group: 'economy',
+    label: { fr: 'Réserve d’hiver', en: 'Winter reserve' },
+    help: {
+      fr: 'Réserve que chaque foyer veut avoir, en saisons de ses repas. Tant qu’elle n’est pas pleine, on pêche aussi pour la compléter, et on ne donne rien au grenier en plus du dû.',
+      en: 'Reserve each household wants to have, in seasons of its meals. As long as it is not full, one also fishes to top it up, and gives nothing to the granary beyond the due.',
+    },
+    unit: SEASONS,
+    min: 0,
+    max: 4,
+    step: 0.5,
+    status: 'hypothese',
+    note: {
+      fr: 'Sans source chiffrée. L’hiver divise la pêche par deux : une saison de repas d’avance couvre un hiver. Les sociétés qui stockent le font surtout là où les saisons sont marquées (Testart 1982, voir docs/SOURCES.md).',
+      en: 'No figure from a source. Winter halves the catch: one season of meals in advance covers a winter. Societies that store food mostly do so where seasons are marked (Testart 1982, see docs/SOURCES.md).',
+    },
+  },
+  excessShare: {
+    group: 'behavior',
+    label: { fr: 'Pêche en trop', en: 'Overfishing' },
+    help: {
+      fr: 'Ce qu’un villageois sans aucune modération pêche en plus de ce qu’il lui faut (ses repas, le dû, sa réserve d’hiver), en part des repas de son foyer. Un villageois tout à fait modéré ne pêche que ce qu’il lui faut ; les autres, entre les deux, selon leur modération.',
+      en: 'What a villager with no restraint at all catches beyond what they need (their meals, the due, their winter reserve), as a share of their household’s meals. A fully restrained villager catches only what they need; the others, in between, according to their restraint.',
+    },
+    unit: FRACTION,
+    min: 0,
+    max: 3,
+    step: 0.25,
+    status: 'hypothese',
+    note: {
+      fr: 'Sans source chiffrée. Un foyer qui produit pour lui-même s’arrête bien avant ce qu’il pourrait produire (Chayanov, Sahlins) ; dans les expériences sur les ressources communes, on prélève pourtant plus que l’optimum du groupe (Ostrom, Gardner et Walker). Le double de son besoin, au plus, est un choix d’Henri (fiche 0040). Voir docs/SOURCES.md.',
+      en: 'No figure from a source. A household producing for itself stops well before what it could produce (Chayanov, Sahlins); yet in common-pool resource experiments, people take more than the group optimum (Ostrom, Gardner and Walker). Twice one’s need, at most, is Henri’s choice (decision 0040). See docs/SOURCES.md.',
+    },
+  },
+  spoilage: {
+    group: 'economy',
+    label: { fr: 'Poisson perdu', en: 'Spoiled fish' },
+    help: {
+      fr: 'Part des réserves des foyers et du grenier qui s’abîme chaque saison, une fois les repas pris. Sans elle, ce qu’on ne mange pas s’accumulerait sans fin.',
+      en: 'Share of household reserves and of the granary that spoils each season, once meals are eaten. Without it, whatever is not eaten would pile up forever.',
+    },
+    unit: FRACTION,
+    min: 0,
+    max: 0.5,
+    step: 0.05,
+    status: 'a-sourcer',
+    note: {
+      fr: 'La FAO indique que le poisson séché ou fumé artisanal se garde jusqu’à plusieurs mois, et se perd par les insectes, les rats, la moisissure et l’oxydation des graisses ; la part perdue par saison reste à chiffrer (FAO, Post-harvest losses in small-scale fisheries). Voir docs/SOURCES.md.',
+      en: 'FAO states that artisanal dried or smoked fish keeps for up to several months and is lost to insects, rats, mould and fat oxidation; the share lost per season is still to be quantified (FAO, Post-harvest losses in small-scale fisheries). See docs/SOURCES.md.',
     },
   },
   initialMaxAge: {

@@ -3,7 +3,7 @@
  * la rive (fiches 0023 et 0031), les mauvaises années, les nouveaux venus et le chef.
  */
 import { describe, expect, test } from 'vitest';
-import { fishingEffort } from '../behavior';
+import { fishingEffort, fishingTarget } from '../behavior';
 import { Simulation, isAdult, replay } from '../engine';
 import { DEFAULT_PARAMS } from '../params';
 import { LIFE_PARAMS, LIFE_SIZE } from '../gameConfig';
@@ -43,13 +43,18 @@ describe('une vie jouée', () => {
   test('sa part et sa modération sont celles de sa ligne de conduite, sans bruit', () => {
     const sim = new Simulation(config);
     untilAdult(sim);
+    const before = sim.controlled!;
+    const need = sim.need(before);
+    const wealth = before.wealth;
+    const due = sim.state.due;
     sim.step();
     const player = sim.controlled!;
     expect(player.last.share).toBe(0.3);
     expect(player.last.restraint).toBe(0.4);
-    // Le besoin du foyer d'abord, puis 1 − modération sur le reste.
-    expect(player.last.effort).toBeGreaterThanOrEqual(0.6);
-    expect(player.last.effort).toBeLessThanOrEqual(1);
+    // Ce qu'il lui faut, plus 0,6 de l'excès (fiche 0040), au plus ce que le lac donne à plein effort.
+    const target = fishingTarget(need, due, wealth, 0.4, DEFAULT_PARAMS);
+    if (player.last.effort < 1) expect(player.last.caught).toBeCloseTo(target, 9);
+    else expect(player.last.caught).toBeLessThanOrEqual(target + 1e-9);
   });
 
   test('ce qu’il décide ne change ni le nombre ni l’ordre des tirages', () => {
@@ -101,8 +106,7 @@ describe('une vie jouée', () => {
     sim.step();
     const l = sim.controlled!.last;
     // Il donne comme un villageois dont l'envie serait sa croyance, sans peur.
-    const left = Math.max(0, l.surplus - l.paid);
-    if (left > 0) expect(l.gift).toBeCloseTo(belief * Math.max(DEFAULT_PARAMS.giftShare * left, Math.min(1, left)), 12);
+    expect(l.gift).toBeCloseTo(belief * l.giftMax, 12);
     expect(l.share).toBeGreaterThan(0);
   });
 
@@ -279,16 +283,23 @@ describe('l’hiver et les mauvaises années', () => {
     }
   });
 
-  test('chacun pêche d’abord le besoin de son foyer', () => {
+  test('chacun vise ce qu’il lui faut, plus un excès que sa modération retient (fiche 0040)', () => {
     const sim = new Simulation({ ...base, size: 10 });
     const density = sim.state.lakeStock / sim.state.lakeCapacity;
     const deps = sim.dependents();
     const needs = new Map(sim.state.villagers.map((v) => [v.id, sim.need(v, deps)]));
+    const wealth = new Map(sim.state.villagers.map((v) => [v.id, v.wealth]));
+    const due = sim.state.due;
     sim.step();
+    const m = sim.state.history.at(-1)!;
+    const p = DEFAULT_PARAMS;
+    const factor = (m.winter ? 1 - p.winterSeverity : 1) * (m.leanYear ? 1 - p.leanYearSeverity : 1);
     for (const v of adultsOf(sim)) {
-      const need = (needs.get(v.id) ?? 0) / (DEFAULT_PARAMS.maxCatch * density);
-      expect(v.last.effort).toBeCloseTo(fishingEffort(v.last.restraint, need), 12);
-      expect(v.last.caught).toBeGreaterThanOrEqual(needs.get(v.id)! - 1e-9);
+      const need = needs.get(v.id)!;
+      const target = fishingTarget(need, due, wealth.get(v.id)!, v.last.restraint, p);
+      expect(v.last.effort).toBeCloseTo(fishingEffort(target, p.maxCatch * density * factor), 12);
+      // Au printemps, le lac plein donne de quoi pêcher sa prise visée : au moins ce qu'il lui faut.
+      expect(v.last.caught).toBeGreaterThanOrEqual(need + due - 1e-9);
     }
   });
 });

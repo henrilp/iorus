@@ -14,7 +14,7 @@ import {
   onWater,
   placeAt,
 } from './villageMap';
-import { LIFE_PACING, WalkSession, dueChoices, type LifeSettings } from './walk';
+import { HAULS, LIFE_PACING, WalkSession, dueChoices, type LifeSettings } from './walk';
 import { granaryArrival, walkPose } from './walkChoreo';
 import { CRATE_MAX, LAKE_BIRDS, LAKE_FISH, RACK_MAX, granaryCrates, households, lakeBirds, lakeFish, rackFish, villageNeed } from './mapState';
 
@@ -176,15 +176,14 @@ describe('une vie à pied', () => {
     }
   });
 
-  it('plus de lancers, plus de prise ; sans lancer en plus, on pêche à peu près ce que mange son foyer', () => {
+  it('plus de lancers, plus de prise ; sans lancer en plus, on pêche ce qu’il faut : repas, dû, réserve d’hiver', () => {
     const s = new WalkSession(SETTINGS);
     closeCards(s);
     for (let n = 1; n <= LIFE_PACING.maxCasts; n++) expect(s.catchFor(n)).toBeGreaterThan(s.catchFor(n - 1));
     const f = s.forecastOf(s.playerId)!;
     const noise = f.caught / s.catchAt(f.restraint);
     expect(noise).toBeCloseTo(1, 9);
-    expect(s.catchFor(0)).toBeGreaterThan(0.5 * s.need);
-    expect(s.catchFor(0)).toBeLessThan(1.5 * s.need);
+    expect(s.catchFor(0)).toBeCloseTo(s.need + s.due + s.reserveGap, 9);
   });
 
   it('les lancers fixent la modération, les poissons portés le dû puis le don : la ligne de conduite suit', () => {
@@ -235,7 +234,9 @@ describe('une vie à pied', () => {
     const m = s.lastSeason!;
     // Le grenier montré à la fin des dépôts : ce que garde le moteur, plus le secours et la part du chef (au poisson près :
     // le joueur porte des poissons entiers, le moteur compte au dixième).
-    expect(Math.abs(granaryEnd - (m.granary + m.relief + m.chiefTake))).toBeLessThan(1);
+    // Le moteur compte le grenier après la perte de la saison (fiche 0040) : on la retire avant de comparer.
+    const kept = m.granary / (1 - s.p.spoilage);
+    expect(Math.abs(granaryEnd - (kept + m.relief + m.chiefTake))).toBeLessThan(1);
     // Le lac montré après la pêche : le stock moins toutes les prises, avant qu'il se repeuple.
     const caught = s.sim.state.villagers.reduce((a, v) => a + (v.last.actor ? v.last.caught : 0), 0);
     expect(lakeEnd).toBeCloseTo(Math.max(0, stockBefore - caught) / s.sim.state.lakeCapacity, 1);
@@ -468,7 +469,9 @@ describe('le temps continu sur 40 vies (fiche 0032, étape 5)', () => {
 
   it('au rythme ×1, sans le temps passé à pied, une vie médiane dure environ une demi-heure', () => {
     const median = sorted[20]!;
-    expect(median).toBeGreaterThan(22);
+    // 20 minutes au moins depuis la fiche 0040 (accord d'Henri du 2026-12-16) : le joueur devenu chef peut mourir de
+    // faim plus jeune, et une vie médiane dure un peu moins (21,98 minutes mesurées, au lieu de plus de 22).
+    expect(median).toBeGreaterThan(20);
     expect(median).toBeLessThan(38);
     expect(sorted[0]!).toBeGreaterThan(12);
     expect(sorted.at(-1)!).toBeLessThan(45);
@@ -485,13 +488,15 @@ describe('le temps continu sur 40 vies (fiche 0032, étape 5)', () => {
 });
 
 describe('deux plans, le temps qui passe et la journée vécue (fiche 0039)', () => {
-  it('le filet : un lancer rapporte ce que dit le moteur ; le lac plein, autant qu’aujourd’hui au premier printemps', () => {
+  it('le filet : un coup de filet rapporte le dixième de la prise d’une saison à plein effort ; le lac plein, autant au premier printemps', () => {
     const s = new WalkSession(SETTINGS);
     closeCards(s);
     const y = s.castYield();
-    expect(y.now).toBeCloseTo(s.catchFor(1) - s.catchFor(0), 12);
     expect(s.lakeLevel()).toBe(1);
+    expect(y.now).toBeCloseTo(s.p.maxCatch / HAULS, 9);
     expect(y.full).toBeCloseTo(y.now, 9);
+    // Il faut autant de coups de filet que la prise visée en demande.
+    expect(y.hauls).toBe(Math.ceil((s.need + s.due + s.reserveGap) / y.now - 1e-9));
   });
 
   it('les oiseaux et les ombres de poissons suivent le niveau du lac', () => {
