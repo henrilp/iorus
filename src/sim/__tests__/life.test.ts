@@ -266,7 +266,7 @@ describe('l’hiver et les mauvaises années', () => {
   });
 
   test('l’hiver et la mauvaise année réduisent la prise, et se cumulent', () => {
-    const params = { leanYearProbability: 1, leanYearSeasons: 4, leanYearSeverity: 0.5, winterSeverity: 0.5, catchNoise: 0 };
+    const params = { leanYearProbability: 1, leanYearSeasons: 4, leanYearSeverity: 0.5, winterSeverity: 0.5 };
     const sim = new Simulation({ ...base, size: 10, params });
     for (let season = 1; season <= spy; season++) {
       const density = sim.state.lakeStock / sim.state.lakeCapacity;
@@ -279,8 +279,8 @@ describe('l’hiver et les mauvaises années', () => {
     }
   });
 
-  test('sans aléa, chacun pêche d’abord le besoin de son foyer', () => {
-    const sim = new Simulation({ ...base, size: 10, params: { catchNoise: 0 } });
+  test('chacun pêche d’abord le besoin de son foyer', () => {
+    const sim = new Simulation({ ...base, size: 10 });
     const density = sim.state.lakeStock / sim.state.lakeCapacity;
     const deps = sim.dependents();
     const needs = new Map(sim.state.villagers.map((v) => [v.id, sim.need(v, deps)]));

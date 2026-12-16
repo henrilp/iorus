@@ -143,19 +143,6 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
       en: 'Logistic growth and a catch proportional to effort and stock form the standard fish-stock model (Schaefer, 1954); the chosen value is an assumption. See decisions 0010 and 0031.',
     },
   },
-  catchNoise: {
-    group: 'environment',
-    label: { fr: 'Aléa de la pêche', en: 'Catch randomness' },
-    help: {
-      fr: 'Écart type relatif de la prise : 0,15 veut dire qu’une prise varie typiquement de ±15 % autour de sa valeur attendue. On ne pêche jamais plus que le stock.',
-      en: 'Relative standard deviation of the catch: 0.15 means a catch typically varies by ±15% around its expected value. One never catches more than the stock.',
-    },
-    unit: FRACTION,
-    min: 0,
-    max: 1,
-    step: 0.05,
-    status: 'hypothese',
-  },
   lakeDepletedThreshold: {
     group: 'environment',
     label: { fr: 'Seuil « lac épuisé »', en: '“Depleted lake” threshold' },
@@ -693,18 +680,6 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
       fr: 'Une valeur sur le fil, présentée comme telle (fiche 0031, mesurée dans un village mélangé sans dû) : à 0,04, le village grandit à peine (sa plus haute population vaut 1,45 fois le départ) ; à 0,05, il monte à 2,45 fois le départ, puis connaît souvent une famine ; à 0,06, la moitié des villages disparaît. C’est l’un des réglages les plus parlants du monde, et la valeur par défaut n’en est pas la bonne réponse.',
       en: 'A value on the edge, presented as such (decision 0031, measured in a mixed village without a due): at 0.04, the village barely grows (its highest population is 1.45 times the start); at 0.05, it rises to 2.45 times the start, then often suffers a famine; at 0.06, half the villages die out. It is one of the most telling settings of the world, and the default value is not the right answer to it.',
     },
-  },
-  inheritanceNoise: {
-    group: 'generations',
-    label: { fr: 'Variation des traits à la naissance', en: 'Trait variation at birth' },
-    help: {
-      fr: 'L’enfant reçoit la disposition et l’influençabilité de son parent, chacune plus une petite variation aléatoire (écart type). Le jeu ne dit pas si cette transmission est génétique ou éducative.',
-      en: 'The child gets their parent’s disposition and susceptibility to influence, each plus a small random variation (standard deviation). The game does not say whether this transmission is genetic or educational.',
-    },
-    min: 0,
-    max: 0.5,
-    step: 0.01,
-    status: 'hypothese',
   },
   imitationProbability: {
     group: 'generations',

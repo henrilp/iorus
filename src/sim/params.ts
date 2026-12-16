@@ -9,8 +9,6 @@ export interface SimParams {
   // Le lac et la nourriture (fiche 0031)
   /** Pêche maximale d'un adulte par saison, effort plein et lac plein. */
   maxCatch: number;
-  /** Variation aléatoire de la prise (écart relatif). */
-  catchNoise: number;
   /** Capacité du lac, en poissons par villageois de départ. */
   lakeCapacityPerVillager: number;
   /** Taux de croissance logistique du lac, par saison. */
@@ -80,8 +78,6 @@ export interface SimParams {
   fertileAgeMax: number;
   /** Probabilité annuelle d'avoir un enfant en âge fertile, sans condition de réserve. */
   birthProbability: number;
-  /** Variation de disposition entre parent et enfant. */
-  inheritanceNoise: number;
   /** Probabilité annuelle de se comparer à un autre villageois. */
   imitationProbability: number;
   /** Fraction de l'écart de disposition comblée en imitant. */
@@ -112,7 +108,6 @@ export const DEFAULT_PARAMS: SimParams = {
   seasonsPerYear: 4,
 
   maxCatch: 40,
-  catchNoise: 0.15,
   lakeCapacityPerVillager: 200,
   lakeGrowth: 0.3,
   lakeDepletedThreshold: 0.05,
@@ -149,7 +144,6 @@ export const DEFAULT_PARAMS: SimParams = {
   fertileAgeMin: 18,
   fertileAgeMax: 45,
   birthProbability: 0.05,
-  inheritanceNoise: 0.05,
   imitationProbability: 0.1,
   imitationRate: 0.3,
   playerStartAge: 15,

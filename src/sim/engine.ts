@@ -28,10 +28,9 @@ const DRAW = {
   arrival: 4,
   arrivalVillager: 5,
   lifespan: 6,
-  inherit: 7,
+  // 7 tirait la variation des traits à la naissance, et 10 l'aléa de la prise : retirés par la fiche 0037.
   leanYear: 8,
   // 9 et 11 tiraient l'imprévu de la modération et de l'envie de donner, retiré par la fiche 0036.
-  catch: 10,
   sanctionWilling: 12,
   punisher: 13,
   birth: 14,
@@ -162,7 +161,7 @@ export class Simulation {
       if (parents.length === 0) continue;
       const parent = setup.pick(parents);
       const key = this.childKey(parent);
-      const child = this.createVillager(this.inherit(parent, key), parent.id, parent.home, key);
+      const child = this.createVillager(this.inherit(parent), parent.id, parent.home, key);
       child.ageSeasons = Math.floor(ageYears * params.seasonsPerYear);
       this.state.villagers.push(child);
       startChildren += 1;
@@ -192,7 +191,7 @@ export class Simulation {
     const parent = candidates.length > 0 ? setup.pick(candidates) : (youngest ?? oldest);
     if (!parent) return;
     const key = this.childKey(parent);
-    const child = this.createVillager(this.inherit(parent, key), parent.id, parent.home, key);
+    const child = this.createVillager(this.inherit(parent), parent.id, parent.home, key);
     child.ageSeasons = Math.floor(p.playerStartAge * p.seasonsPerYear);
     child.isPlayer = true;
     s.villagers.push(child);
@@ -382,8 +381,7 @@ export class Simulation {
 
   /**
    * 2. La pêche, selon Schaefer : la prise est proportionnelle à l'effort et au stock. Chacun pêche d'abord le besoin
-   * de son foyer, puis se modère sur le reste. Chaque pêcheur tire sa modération (sauf le joueur, qui la choisit)
-   * puis l'aléa de sa prise, chacun à sa clé : ce que décide le joueur ne change aucun tirage (fiche 0033).
+   * de son foyer, puis se modère sur le reste. Rien n'y est tiré au hasard (fiches 0036 et 0037).
    */
   private fish(actors: Villager[], factor: number, deps: Map<number, Villager[]>): void {
     const s = this.state;
@@ -395,12 +393,11 @@ export class Simulation {
       const restraint = conduct
         ? chosen(conduct.restraint, v.beliefRestraint)
         : lakeRestraint(v, p);
-      const noise = this.rng.at(DRAW.catch, v.rngKey, s.season).normal(0, p.catchNoise);
       const needEffort = perEffort > 0 ? this.need(v, deps) / perEffort : 1;
       v.last.actor = true;
       v.last.restraint = restraint;
       v.last.effort = fishingEffort(restraint, needEffort);
-      return Math.max(0, perEffort * v.last.effort * (1 + noise));
+      return Math.max(0, perEffort * v.last.effort);
     });
     // Garde-fou : on ne peut pas pêcher plus de poissons qu'il n'y en a.
     const total = raw.reduce((a, b) => a + b, 0);
@@ -692,7 +689,7 @@ export class Simulation {
     for (const parent of parents) {
       if (!this.rng.at(DRAW.birth, parent.rngKey, s.season).chance(p.birthProbability)) continue;
       const key = this.childKey(parent);
-      const child = this.createVillager(this.inherit(parent, key), parent.id, parent.home, key);
+      const child = this.createVillager(this.inherit(parent), parent.id, parent.home, key);
       child.isPlayer = parent.isPlayer;
       s.villagers.push(child);
       births += 1;
@@ -889,14 +886,9 @@ export class Simulation {
     return hashKey(DRAW.child, parent.rngKey, parent.childrenBorn);
   }
 
-  /** Traits d'un enfant : ceux de son parent, chacun avec une petite variation. */
-  private inherit(parent: Villager, key: number): Traits {
-    const p = this.state.params;
-    const draw = this.rng.at(DRAW.inherit, key);
-    return {
-      disposition: clamp01(parent.disposition + draw.normal(0, p.inheritanceNoise)),
-      influence: clamp01(parent.influence + draw.normal(0, p.inheritanceNoise)),
-    };
+  /** Traits d'un enfant : ceux de son parent, sans variation (fiche 0037). */
+  private inherit(parent: Villager): Traits {
+    return { disposition: parent.disposition, influence: parent.influence };
   }
 
   private createVillager({ disposition, influence }: Traits, parentId: number | null, home: number, rngKey: number): Villager {
