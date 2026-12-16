@@ -61,26 +61,24 @@ import { hasFished, hasGiven, type Role } from './walkChoreo';
  * et changer d'avis : ils sont affichés dans le jeu (« Le rythme de la vie »).
  */
 export const LIFE_PACING = {
-  /** Durée d'une année de l'enfance, au rythme ×1, en millisecondes (fiche 0032 : environ 4 minutes de 0 à 14 ans). */
-  childYearMs: 17_000,
-  /** Durée d'une année d'adulte, au rythme ×1 (fiche 0032 : 30 secondes, une saison en 7,5 secondes). */
-  yearMs: 30_000,
   /**
-   * Durée de la journée du village dans une saison vécue à pied : chacun pêche, passe au grenier et rentre. Ensuite, la
-   * saison attend que le joueur aille dormir. Provisoire, à remesurer en jouant.
+   * Durée d'une saison qui passe sans être vécue (fiche 0039) : la caméra montre tout le village, personne ne marche,
+   * le lac, le grenier et les maisons changent saison après saison. En millisecondes.
+   */
+  passingSeasonMs: 1_500,
+  /**
+   * Durée de la journée du village dans une saison vécue à pied : chacun pêche, passe au grenier et rentre, sans aller
+   * plus vite que le joueur. Ensuite, la saison attend que le joueur aille dormir. Provisoire, à remesurer en jouant.
    */
   walkDayMs: 60_000,
+  /** Les journées vécues de l'enfance, au printemps de ces âges : chacune montre une règle du village (fiche 0039). */
+  childDays: [6, 10, 14],
   /** Les premières saisons d'adulte se vivent à pied : la première pêche, le premier passage au grenier. */
   firstAdultWalks: 2,
+  /** Ensuite, une journée vécue au printemps tous les N ans (fiche 0039). */
+  adultDayYears: 3,
   /** Un rendez-vous tous les N ans, au printemps, à partir de l'âge adulte. */
   rendezvousYears: 5,
-  /** Les vitesses que le joueur peut choisir ; 1 est le rythme par défaut. La vitesse n'est jamais enregistrée. */
-  speeds: [0.5, 1, 2, 4],
-  /**
-   * En dessous de cette durée réelle d'une saison, en millisecondes, la journée des villageois n'est plus jouée : la
-   * carte montre seulement l'état du village (fiche 0032, étape 5).
-   */
-  choreographyMinMs: 3_000,
   /**
    * Lancers possibles en plus de ce que mange le foyer : 0 = ne pêcher que le besoin du foyer (modération 1),
    * `maxCasts` = pêcher autant qu'on peut (modération 0).
@@ -91,11 +89,6 @@ export const LIFE_PACING = {
   /** Décennies racontées après la mort. */
   epilogueDecades: 5,
 } as const;
-
-/** Vrai si la journée des villageois se joue à l'écran : une saison qui dure au moins `choreographyMinMs` à cette vitesse. */
-export function choreographyShown(seasonMs: number, speed: number): boolean {
-  return seasonMs / Math.max(speed, 1e-9) >= LIFE_PACING.choreographyMinMs;
-}
 
 export interface Line {
   key: TextKey;
@@ -196,7 +189,7 @@ export interface Forecast {
  * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
  * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
  */
-export const WALK_VERSION = 4;
+export const WALK_VERSION = 5;
 
 /** Un geste du joueur, dans l'ordre où il l'a fait. */
 export type WalkInput =
@@ -521,10 +514,9 @@ export class WalkSession {
     return this.sim.state.conduct;
   }
 
-  /** Durée de la saison en cours au rythme ×1 : la journée d'une saison à pied, sinon le quart d'une année de son âge. */
+  /** Durée de la saison en cours : la journée d'une saison vécue à pied, sinon le temps qu'elle met à passer. */
   get seasonMs(): number {
-    if (this.walking) return LIFE_PACING.walkDayMs;
-    return (this.playerAdult ? LIFE_PACING.yearMs : LIFE_PACING.childYearMs) / this.p.seasonsPerYear;
+    return this.walking ? LIFE_PACING.walkDayMs : LIFE_PACING.passingSeasonMs;
   }
 
   /** Fraction de la saison écoulée (de la journée, pour une saison à pied). */
@@ -991,15 +983,21 @@ export class WalkSession {
     const v = this.player;
     if (!v) return;
     const p = this.p;
+    const age = Math.floor(v.ageSeasons / p.seasonsPerYear);
+    const spring = v.ageSeasons % p.seasonsPerYear === 0;
     if (this.playerIsChief && !this.chiefWalked) {
       this.walking = true;
       this.chiefWalked = true;
     } else if (this.playerAdult && !this.playerIsChief && this.firstWalks < LIFE_PACING.firstAdultWalks) {
       this.walking = true;
       this.firstWalks++;
+    } else if (spring && !this.playerAdult && (LIFE_PACING.childDays as readonly number[]).includes(age)) {
+      // Une journée de l'enfance : le parent montre une règle du village.
+      this.walking = true;
+      this.childDay(age);
+    } else if (spring && this.playerAdult && age > p.adultAge && (age - p.adultAge) % LIFE_PACING.adultDayYears === 0) {
+      this.walking = true;
     }
-    const age = Math.floor(v.ageSeasons / p.seasonsPerYear);
-    const spring = v.ageSeasons % p.seasonsPerYear === 0;
     if (spring && age >= p.adultAge && (age - p.adultAge) % LIFE_PACING.rendezvousYears === 0 && age !== this.lastRendezvousAge) this.rendezvous(age);
     this.forecastSeason = -1;
   }
@@ -1341,21 +1339,65 @@ export class WalkSession {
     const born = this.bornChild;
     const chief = this.sim.state.chief;
     const parentChief = parent !== undefined && chief?.id === parent.id;
-    const lines: Line[] = [
-      born ? { key: 'life.open.born', vars: { parent: name, n } } : { key: 'life.open.home', vars: { parent: name, n } },
-    ];
+    if (born) {
+      // À la naissance, deux phrases : les règles s'apprennent dans les journées de l'enfance (fiche 0039).
+      const first = LIFE_PACING.childDays[0];
+      return {
+        id: 'opening',
+        title: { key: 'life.open.birthTitle' },
+        lines: [
+          { key: parentChief ? 'life.open.bornChief' : 'life.open.born', vars: { parent: name, n } },
+          { key: 'life.open.passing', vars: { age: first } },
+        ],
+        choices: [{ id: 'go', label: { key: 'life.open.grow' } }],
+      };
+    }
+    const lines: Line[] = [{ key: 'life.open.home', vars: { parent: name, n } }];
     // Le parent du joueur n'est chef dès la naissance que si la place passe aux enfants (fiche 0032).
     if (parentChief && p.hereditaryChief) lines.push({ key: 'life.open.chiefParent', vars: { parent: name, age: p.chiefHandoverAge } });
     lines.push(p.playerStartAge < p.adultAge ? { key: 'life.open.later', vars: { age: p.adultAge } } : { key: 'life.open.now' });
     lines.push({ key: 'life.open.granary', vars: { due: this.due } });
-    if (born) lines.push({ key: 'life.open.childhood', vars: { age: p.adultAge } });
     lines.push({ key: 'life.open.goal' });
     return {
       id: 'opening',
-      title: born ? { key: 'life.open.birthTitle' } : { key: 'life.open.title', vars: { age: this.ageYears } },
+      title: { key: 'life.open.title', vars: { age: this.ageYears } },
       lines,
-      choices: [{ id: 'go', label: { key: born ? 'life.open.grow' : 'life.open.go' } }],
+      choices: [{ id: 'go', label: { key: 'life.open.go' } }],
     };
+  }
+
+  /**
+   * Une journée de l'enfance (fiche 0039) : le parent dit une règle du village, et le joueur va la voir à pied. Tout ce
+   * qui est dit vient de l'état de la partie. Sans parent en vie, c'est le village qui le dit.
+   */
+  private childDay(age: number): void {
+    const parent = this.byId(this.parentId);
+    const p = this.p;
+    const days = LIFE_PACING.childDays;
+    const lines: Line[] = [];
+    if (age === days[0]) {
+      // Les adultes des maisons d'à côté, hors de son foyer : un de chaque côté, le plus souvent.
+      const home = this.player?.home;
+      const near = this.sim.neighbors(this.playerId, 8).filter((v) => v.home !== home && isAdult(v, p)).slice(0, 2);
+      lines.push({ key: 'life.day.fish' });
+      if (near.length >= 2) lines.push({ key: 'life.day.neighbors', vars: { a: villagerName(near[0]!.id), b: villagerName(near[1]!.id) } });
+      else if (near.length === 1) lines.push({ key: 'life.day.neighbor', vars: { a: villagerName(near[0]!.id) } });
+      lines.push({ key: 'life.day.controls' });
+    } else if (age === days[1]) {
+      lines.push({ key: 'life.day.granary', vars: { due: this.due } });
+      lines.push({ key: 'life.day.granaryGo' });
+    } else {
+      lines.push({ key: 'life.day.adult', vars: { age: p.adultAge } });
+      lines.push({ key: rulesKey(p.sanctionsEnabled, p.lakeSanctionsEnabled, 'life.day.rules'), vars: { due: this.due } });
+      if (parent && this.sim.state.chief?.id === parent.id && p.hereditaryChief) lines.push({ key: 'life.day.heir', vars: { age: p.chiefHandoverAge } });
+    }
+    this.cards.push({
+      id: 'childDay',
+      title: { key: 'life.day.title', vars: { age } },
+      ...(parent ? { speaker: parent.id } : {}),
+      lines,
+      choices: [{ id: 'go', label: { key: 'life.open.go' } }],
+    });
   }
 
   /** Vrai si le villageois est en âge d'avoir un enfant. */

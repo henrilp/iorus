@@ -1,6 +1,6 @@
 # 0032. Une vie en trente minutes : naître enfant du chef, un temps qui ne saute pas, un petit village, aucun but annoncé
 
-- Statut : Proposée
+- Statut : Proposée ; [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) en remplacerait le rythme
 - Date : 2026-12-11
 
 ## Contexte

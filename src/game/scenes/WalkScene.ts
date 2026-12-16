@@ -8,7 +8,8 @@ import * as Phaser from 'phaser';
 import { tr } from '../../i18n';
 import { villagerName } from '../../vie/names';
 import { households, villageNeed } from '../core/mapState';
-import { choreographyShown, type WalkSession } from '../core/walk';
+import { PLAYER_SPEED } from '../core/choreography';
+import type { WalkSession } from '../core/walk';
 import {
   blocked,
   cabinPoint,
@@ -41,7 +42,6 @@ export interface WalkBridge {
   /** La vitesse du temps choisie par le joueur (0 en pause : il marche et parle, le temps ne passe pas). */
   speed(): number;
   /** La vitesse choisie, même en pause : elle décide si la journée des villageois se joue à l'écran. */
-  pace(): number;
   onContext(ctx: WalkContext): void;
   /** Touche E (ou Espace) : parler, ou agir là où l'on est. */
   onInteract(): void;
@@ -53,12 +53,14 @@ export interface WalkBridge {
   onFrame(): void;
 }
 
-const SPEED = 120; // pixels du monde par seconde, à pied, en barque ou sur la glace
+const SPEED = PLAYER_SPEED;
 const TALK_RANGE = 34;
 /** Distance à laquelle on s'arrête devant le villageois qu'on rejoint : moins que celle où l'interface ouvre la conversation (40). */
 const CHASE_REACH = 30;
 /** Largeur du monde visible à l'écran, en pixels du monde (le zoom s'en déduit). */
 const ZOOM_WIDTH = 430;
+/** Place laissée au bandeau et à l'invite, en pixels d'écran, quand la caméra montre tout le village. */
+const OVERVIEW_MARGIN = { top: 110, bottom: 50 };
 
 export class WalkScene extends Phaser.Scene {
   private readonly bridge: WalkBridge;
@@ -68,6 +70,8 @@ export class WalkScene extends Phaser.Scene {
   private player!: Body;
   private playerPos: Point = { x: 0, y: 0 };
   private target: Point | null = null;
+  /** Vrai quand la caméra montre tout le village : la saison passe sans être vécue (fiche 0039). */
+  private overview = false;
   /** Le villageois touché ou cliqué de loin : on marche jusqu'à lui en le suivant, puis on lui parle. */
   private chasing: number | null = null;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
@@ -95,7 +99,8 @@ export class WalkScene extends Phaser.Scene {
     this.cameras.main.setZoom(this.zoomFor(this.scale.width));
     this.cameras.main.setRoundPixels(true);
     this.scale.on('resize', (size: Phaser.Structs.Size) => {
-      this.cameras.main.setZoom(this.zoomFor(size.width));
+      if (this.overview) this.setOverview(true, true);
+      else this.cameras.main.setZoom(this.zoomFor(size.width));
       this.night.setSize(size.width * 2, size.height * 2).setPosition(size.width / 2, size.height / 2);
       this.placeMinimap();
     });
@@ -116,13 +121,50 @@ export class WalkScene extends Phaser.Scene {
     kb.on('keydown-E', () => this.interact());
     kb.on('keydown-SPACE', () => this.interact());
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.bridge.busy()) return;
+      if (this.bridge.busy() || this.overview) return;
       if (over.length > 0) return;
       this.chasing = null;
       this.target = { x: pointer.worldX, y: pointer.worldY };
     });
 
     this.rebuild();
+  }
+
+  /** Tout le village dans l'écran, entre le bandeau du haut et l'invite du bas. */
+  private overviewZoom(): number {
+    const map = this.bridge.session.map;
+    return 0.95 * Math.min(this.scale.width / map.width, (this.scale.height - OVERVIEW_MARGIN.top - OVERVIEW_MARGIN.bottom) / map.height);
+  }
+
+  /**
+   * Deux plans (fiche 0039) : quand la saison passe sans être vécue, la caméra recule sur tout le village et personne ne
+   * marche ; quand on vit une journée, elle revient sur le joueur, chez lui.
+   */
+  private setOverview(on: boolean, instant = false): void {
+    if (on === this.overview && !instant) return;
+    this.overview = on;
+    const cam = this.cameras.main;
+    const map = this.bridge.session.map;
+    const ms = instant ? 0 : 900;
+    this.target = null;
+    this.chasing = null;
+    if (on) {
+      // Sans bornes, pour que le village se centre même quand il est plus petit que l'écran.
+      cam.stopFollow();
+      cam.removeBounds();
+      const zoom = this.overviewZoom();
+      const shift = (OVERVIEW_MARGIN.top - OVERVIEW_MARGIN.bottom) / 2 / zoom;
+      cam.pan(map.width / 2, map.height / 2 - shift, ms, 'Sine.easeInOut', true);
+      cam.zoomTo(zoom, ms, 'Sine.easeInOut', true);
+    } else {
+      cam.setBounds(0, 0, map.width, map.height);
+      this.placePlayerAtHome();
+      cam.pan(this.playerPos.x, this.playerPos.y, ms, 'Sine.easeInOut', true, (_c: Phaser.Cameras.Scene2D.Camera, progress: number) => {
+        if (progress >= 1) cam.startFollow(this.player.root, true, 0.12, 0.12);
+      });
+      cam.zoomTo(this.zoomFor(this.scale.width), ms, 'Sine.easeInOut', true);
+    }
+    this.placeMinimap();
   }
 
   /** Assez près pour lire les personnages, assez loin pour voir autour de soi. */
@@ -143,7 +185,8 @@ export class WalkScene extends Phaser.Scene {
     this.player = this.view.makeBody(session.playerId, true);
     // Quand le plan change, il est recalculé tout entier : on ramène le joueur chez lui.
     this.placePlayerAtHome();
-    this.cameras.main.startFollow(this.player.root, true, 0.12, 0.12);
+    if (this.overview) this.setOverview(true, true);
+    else this.cameras.main.startFollow(this.player.root, true, 0.12, 0.12);
     this.seasonShown = -1;
     this.placeMinimap();
   }
@@ -153,7 +196,7 @@ export class WalkScene extends Phaser.Scene {
     const map = this.bridge.session.map;
     const w = this.scale.width;
     const h = this.scale.height;
-    const show = w >= 720 && h >= 420;
+    const show = w >= 720 && h >= 420 && !this.overview;
     const size = Math.round(Math.min(190, w * 0.18));
     const height = Math.round((size * map.height) / map.width);
     if (!this.minimap) {
@@ -191,10 +234,11 @@ export class WalkScene extends Phaser.Scene {
     const dt = Math.min(delta, 100);
     if (!busy && session.tick(dt * this.bridge.speed())) this.bridge.onSeason();
     if (session.sim.state.season !== this.seasonShown) this.onNewSeason();
-    if (!busy) this.movePlayer(dt);
+    const choreo = session.walking && session.phase === 'alive';
+    // Une carte ou un panneau ouvert laisse la caméra où elle est ; elle change de plan une fois fermés.
+    if (!busy) this.setOverview(!choreo);
+    if (!busy && !this.overview) this.movePlayer(dt);
     const t = session.progress;
-    // Trop vite pour suivre la journée : la carte montre seulement l'état du village.
-    const choreo = choreographyShown(session.seasonMs, this.bridge.pace());
     this.view.drawVillagers(this.walkers(), t, choreo);
     this.view.drawLake(choreo ? session.lakeShown(t) : session.lakeLevel());
     this.view.drawGranary(choreo ? session.granaryShown(t) : session.granaryFish, this.need);
@@ -300,8 +344,8 @@ export class WalkScene extends Phaser.Scene {
   private drawTime(): void {
     const session = this.bridge.session;
     const t = session.progress;
-    // Quand les saisons défilent trop vite, pas d'aube ni de nuit : elles clignoteraient.
-    if (!choreographyShown(session.seasonMs, this.bridge.pace())) {
+    // Quand les saisons défilent, pas d'aube ni de nuit : elles clignoteraient.
+    if (!session.walking) {
       this.night.setFillStyle(0x0b1630, 0);
       this.view.lightWindows(false);
       return;
@@ -321,7 +365,7 @@ export class WalkScene extends Phaser.Scene {
     const session = this.bridge.session;
     const p = this.playerPos;
     let near: number | null = null;
-    let best = TALK_RANGE;
+    let best = this.overview ? 0 : TALK_RANGE;
     for (const [id, b] of this.view.bodies) {
       const d = Math.hypot(b.root.x - p.x, b.root.y - p.y);
       if (d < best) {

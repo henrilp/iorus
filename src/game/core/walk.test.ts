@@ -14,7 +14,7 @@ import {
   onWater,
   placeAt,
 } from './villageMap';
-import { LIFE_PACING, WalkSession, choreographyShown, dueChoices, type LifeSettings } from './walk';
+import { LIFE_PACING, WalkSession, dueChoices, type LifeSettings } from './walk';
 import { granaryArrival, walkPose } from './walkChoreo';
 import { CRATE_MAX, LAKE_FISH, RACK_MAX, granaryCrates, households, lakeFish, rackFish, villageNeed } from './mapState';
 
@@ -266,7 +266,7 @@ describe('une vie à pied', () => {
     expect(s.summary?.lines.length).toBeGreaterThan(0);
   });
 
-  it('les premières saisons d’adulte se vivent à pied et attendent le sommeil ; ensuite, le temps passe vite', () => {
+  it('les premières saisons d’adulte se vivent à pied et attendent le sommeil ; ensuite, le temps passe sans être vécu', () => {
     const s = new WalkSession(SETTINGS);
     for (let k = 0; k < LIFE_PACING.firstAdultWalks; k++) {
       closeCards(s);
@@ -281,7 +281,7 @@ describe('une vie à pied', () => {
     closeCards(s);
     expect(s.walking).toBe(false);
     expect(s.canFish()).toBe(false);
-    expect(s.seasonMs).toBe(LIFE_PACING.yearMs / s.p.seasonsPerYear);
+    expect(s.seasonMs).toBe(LIFE_PACING.passingSeasonMs);
     expect(s.tick(s.seasonMs / 2)).toBe(false);
     expect(s.tick(s.seasonMs / 2)).toBe(true);
   });
@@ -375,25 +375,34 @@ describe('une vie à pied', () => {
 describe('une vie à pied née enfant du chef (fiche 0032)', () => {
   const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
 
-  it('la vie s’ouvre à la naissance ; l’enfance passe vite, sans saut, jusqu’au rendez-vous des 15 ans, vécu à pied', () => {
+  it('la vie s’ouvre à la naissance en deux phrases ; l’enfance passe sans saut, avec trois journées vécues, jusqu’au rendez-vous des 15 ans', () => {
     const s = new WalkSession(LIFE);
     expect(s.phase).toBe('alive');
     expect(s.walking).toBe(false);
     const opening = s.cards[0]!;
     expect(opening.title.key).toBe('life.open.birthTitle');
-    expect(opening.lines.some((l) => l.key === 'life.open.chiefParent')).toBe(true);
+    expect(opening.lines.map((l) => l.key)).toEqual(['life.open.bornChief', 'life.open.passing']);
     expect(s.sim.state.chief?.id).toBe(s.parentId);
     s.resolve(opening.choices.at(-1)!);
-    expect(s.seasonMs).toBe(LIFE_PACING.childYearMs / s.p.seasonsPerYear);
+    expect(s.seasonMs).toBe(LIFE_PACING.passingSeasonMs);
     let seasons = 0;
+    const days: number[] = [];
     while (s.cards[0]?.id !== 'rendezvous' && s.phase === 'alive' && seasons < 200) {
-      if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.at(-1)!);
-      else {
-        expect(s.walking).toBe(false);
+      if (s.cards.length > 0) {
+        if (s.cards[0]!.id === 'childDay') {
+          expect(s.walking).toBe(true);
+          days.push(s.ageYears);
+        }
+        s.resolve(s.cards[0]!.choices.at(-1)!);
+      } else if (s.walking) {
+        s.sleep();
+        seasons++;
+      } else {
         expect(s.tick(s.seasonMs)).toBe(true);
         seasons++;
       }
     }
+    expect(days).toEqual([...LIFE_PACING.childDays]);
     expect(seasons).toBe(s.p.adultAge * s.p.seasonsPerYear);
     expect(s.ageYears).toBe(s.p.adultAge);
     expect(s.walking).toBe(true);
@@ -475,19 +484,23 @@ describe('le temps continu sur 40 vies (fiche 0032, étape 5)', () => {
   });
 });
 
-describe('la vitesse du temps (fiche 0032, étape 5b)', () => {
-  it('la journée des villageois se joue tant qu’une saison dure au moins trois secondes à l’écran', () => {
-    const child = LIFE_PACING.childYearMs / 4;
-    const adult = LIFE_PACING.yearMs / 4;
-    expect(choreographyShown(child, 1)).toBe(true);
-    expect(choreographyShown(child, 2)).toBe(false);
-    expect(choreographyShown(adult, 2)).toBe(true);
-    expect(choreographyShown(adult, 4)).toBe(false);
-    expect(choreographyShown(LIFE_PACING.walkDayMs, 4)).toBe(true);
-    expect(LIFE_PACING.speeds).toContain(1);
+describe('deux plans, le temps qui passe et la journée vécue (fiche 0039)', () => {
+  it('adulte, une journée se vit au printemps tous les trois ans, en plus des premières fois', () => {
+    const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
+    const s = new WalkSession(LIFE);
+    const walkedAt: number[] = [];
+    for (let guard = 0; guard < 400 && s.phase === 'alive' && s.ageYears < 40; guard++) {
+      if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.find((c) => c.id === 'go' || c.id === 'keep') ?? s.cards[0]!.choices.at(-1)!);
+      else if (s.walking) {
+        if (s.playerAdult && s.seasonOfYear === 0 && !s.playerIsChief) walkedAt.push(s.ageYears);
+        s.sleep();
+      } else s.tick(s.seasonMs);
+    }
+    const p = s.p;
+    for (const age of walkedAt) if (age > p.adultAge) expect((age - p.adultAge) % LIFE_PACING.adultDayYears).toBe(0);
+    expect(walkedAt.filter((a) => a > p.adultAge).length).toBeGreaterThan(2);
   });
 });
-
 
 describe('les récits de l’enfance (fiche 0032, étape 5c)', () => {
   const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };

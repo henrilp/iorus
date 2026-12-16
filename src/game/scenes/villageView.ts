@@ -16,12 +16,14 @@ import {
   homeAngle,
   housePoint,
   lineEndPoint,
+  onWater,
   polar,
   shoreRadius,
   HOUSE_SIZE,
   type Point,
   type VillageMap,
 } from '../core/villageMap';
+import { VILLAGER_MAX_SPEED } from '../core/choreography';
 import { atGranary, hasFished, hasGiven, walkPose, type Pose, type Role } from '../core/walkChoreo';
 import { hash01 } from '../core/visualHash';
 import { PALETTE, makeArt, villagerLook } from './art';
@@ -104,6 +106,9 @@ export class VillageView {
   readonly bodies = new Map<number, Body>();
   /** Ceux dont le dépôt a déjà été montré cette saison. */
   private readonly floated = new Set<number>();
+  /** Où chaque villageois est montré pendant une journée vécue : il suit sa journée sans dépasser `VILLAGER_MAX_SPEED`. */
+  private readonly shown = new Map<number, { x: number; y: number }>();
+  private lastDraw = 0;
   private readonly onPick: ((id: number) => void) | null;
   /** Les textes flottants ne sont créés que s'ils sont dans cette caméra. */
   private readonly mainCamera: () => Phaser.Cameras.Scene2D.Camera;
@@ -414,6 +419,8 @@ export class VillageView {
     const time = this.scene.time.now;
     const afloatHomes = new Set<number>();
     const fishingHomes = new Set<number>();
+    const maxStep = (VILLAGER_MAX_SPEED * Math.min(100, Math.max(0, time - this.lastDraw))) / 1000;
+    this.lastDraw = time;
     for (const w of walkers) {
       live.add(w.id);
       let b = this.bodies.get(w.id);
@@ -422,6 +429,19 @@ export class VillageView {
         this.bodies.set(w.id, b);
       }
       const pose = walking ? walkPose(this.map, w.home, w.id, w.role, t) : { ...walkPose(this.map, w.home, w.id, w.role, 1), moving: false, fishing: false };
+      // Pendant une journée vécue, personne ne va plus vite que `VILLAGER_MAX_SPEED` ; sinon, chacun est chez lui.
+      const was = this.shown.get(w.id);
+      if (walking && was) {
+        const d = Math.hypot(pose.x - was.x, pose.y - was.y);
+        if (d > maxStep && d < 600) {
+          pose.x = was.x + ((pose.x - was.x) * maxStep) / d;
+          pose.y = was.y + ((pose.y - was.y) * maxStep) / d;
+          pose.moving = true;
+          pose.fishing = false;
+          pose.afloat = onWater(this.map, pose);
+        }
+      }
+      this.shown.set(w.id, { x: pose.x, y: pose.y });
       // Sur sa cabane, on se tient sur le plancher : pas de barque.
       if (this.onDeck(pose, w.home)) pose.afloat = false;
       b.root.setScale(w.role === 'child' ? 0.75 : 1);
@@ -442,6 +462,7 @@ export class VillageView {
       if (live.has(id)) continue;
       destroyBody(b);
       this.bodies.delete(id);
+      this.shown.delete(id);
     }
     for (const [h, boat] of this.boats) boat.setVisible(!this.winter && this.lived.has(h) && !afloatHomes.has(h));
     this.drawLines(fishingHomes, time);

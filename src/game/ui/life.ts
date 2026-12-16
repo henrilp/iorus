@@ -107,8 +107,6 @@ export class LifeUI {
   private noticesTaken = 0;
   private readonly storyQueue: string[][] = [];
   private firstGranaryShown = false;
-  /** La vitesse du temps choisie (fiche 0032, étape 5) ; jamais enregistrée, elle ne change rien à la partie. */
-  private pace_ = 1;
   private paused = false;
   private firstCabinShown = false;
   /** Sur petit écran, les boutons du bandeau se replient derrière « Menu ». */
@@ -135,22 +133,13 @@ export class LifeUI {
     window.clearTimeout(this.toastTimer);
   }
 
-  /** La vitesse à laquelle le temps passe : 0 en pause. */
+  /** La vitesse à laquelle le temps passe : 0 en pause, 1 sinon (fiche 0039 : plus de vitesses à choisir). */
   speed(): number {
-    return this.paused ? 0 : this.pace_;
+    return this.paused ? 0 : 1;
   }
 
-  /** La vitesse choisie, même en pause. */
-  pace(): number {
-    return this.pace_;
-  }
-
-  private setSpeed(pace: number | 'pause'): void {
-    if (pace === 'pause') this.paused = !this.paused;
-    else {
-      this.pace_ = pace;
-      this.paused = false;
-    }
+  private togglePause(): void {
+    this.paused = !this.paused;
     this.renderBar();
     this.renderPrompt();
   }
@@ -168,17 +157,18 @@ export class LifeUI {
 
   interact(): void {
     const s = this.session;
-    if (this.busy()) return;
+    if (this.busy() || !s.walking) return;
     const { place, near } = this.context;
     // Au grenier, à la cabane et devant chez soi, il y a du monde : le geste passe avant la conversation (un clic sur
     // quelqu'un pour lui parler). On ne rentre dormir que d'une saison vécue à pied : les autres passent d'elles-mêmes.
     if (place === 'granary' && s.canGive()) this.openGranary();
     else if (place === 'cabin' && s.canFish()) this.openCabin();
-    else if (place === 'home' && s.walking) this.open('sleep');
+    else if (place === 'home' && this.canSleep()) this.open('sleep');
     else if (near !== null) this.openTalk(near);
   }
 
   pick(id: number): void {
+    if (!this.session.walking) return;
     if (this.hooks.distanceTo(id) < 40) this.openTalk(id);
     else this.hooks.walkTo(id);
   }
@@ -228,22 +218,19 @@ export class LifeUI {
       this.button('life.bar.rules', () => this.open('rules')),
       this.button('life.bar.help', () => this.open('help')),
     );
+
+    const pause = el('button', { type: 'button', 'aria-pressed': String(this.paused), title: tr('life.speed.pauseHelp') }, tr(this.paused ? 'life.speed.resume' : 'life.speed.pause'));
+    pause.addEventListener('click', () => this.togglePause());
+    const speed = el('span', { class: 'life-speed' }, pause);
+    // Le seul geste quand le temps passe : descendre vivre la saison ; toujours visible, même sur petit écran.
     if (s.canWalk()) {
-      buttons.prepend(
+      speed.append(
         this.button('life.walk.button', () => {
           s.walkThisSeason();
           this.refresh();
         }),
       );
     }
-    const pause = el('button', { type: 'button', 'aria-pressed': String(this.paused), title: tr('life.speed.pauseHelp') }, tr(this.paused ? 'life.speed.resume' : 'life.speed.pause'));
-    pause.addEventListener('click', () => this.setSpeed('pause'));
-    const speeds = LIFE_PACING.speeds.map((x) => {
-      const b = el('button', { type: 'button', 'aria-pressed': String(!this.paused && x === this.pace_) }, `×${x === 0.5 ? '½' : formatNumber(x)}`);
-      b.addEventListener('click', () => this.setSpeed(x));
-      return b;
-    });
-    const speed = el('span', { class: 'life-speed', role: 'group', 'aria-label': tr('life.speed.label') }, pause, ...speeds);
     const menu = el('button', { type: 'button', class: 'life-menu', 'aria-expanded': String(this.menuOpen) }, tr('life.bar.menu'));
     menu.addEventListener('click', () => {
       this.menuOpen = !this.menuOpen;
@@ -265,6 +252,15 @@ export class LifeUI {
     return b;
   }
 
+  /**
+   * On peut rentrer dormir une fois la journée finie, ou plus tôt quand on n'a plus rien à faire comme adulte. Un enfant
+   * vit sa journée jusqu'au soir : sinon, l'invite du sommeil, devant sa porte, la ferait sauter dès le matin.
+   */
+  private canSleep(): boolean {
+    const s = this.session;
+    return s.walking && (s.dayOver || (s.playerAdult && !this.hasTodo()));
+  }
+
   /** Vrai s'il reste au joueur, cette saison, à pêcher ou à passer au grenier. */
   private hasTodo(): boolean {
     const s = this.session;
@@ -278,9 +274,11 @@ export class LifeUI {
     const orClick = near !== null ? tr('life.prompt.orClick') : '';
     let text = '';
     if (this.busy() || s.phase !== 'alive') text = '';
+    // Quand la saison passe sans être vécue, on regarde le village d'en haut : rien à faire que regarder.
+    else if (!s.walking) text = tr(this.paused ? 'life.prompt.paused' : 'life.prompt.passing');
     else if (place === 'granary' && s.canGive()) text = tr('life.prompt.granary') + orClick;
     else if (place === 'cabin' && s.canFish()) text = tr('life.prompt.cabin') + orClick;
-    else if (place === 'home' && s.walking) text = tr('life.prompt.home') + orClick;
+    else if (place === 'home' && this.canSleep()) text = tr('life.prompt.home') + orClick;
     else if (near !== null) text = tr('life.prompt.talk', { name: villagerName(near) });
     else if (place === 'granary') {
       if (s.playerIsChief) text = tr('life.prompt.granaryChief');
@@ -715,13 +713,13 @@ export class LifeUI {
         'ul',
         {},
         el('li', {}, tr('life.help.season', { s: Math.round(P.walkDayMs / 1000) })),
-        el('li', {}, tr('life.help.speed', { s: Math.round(P.choreographyMinMs / 1000) })),
+        el('li', {}, tr('life.help.speed', { s: formatNumber(P.passingSeasonMs / 1000) })),
         el(
           'li',
           {},
           tr('life.help.pace', {
-            child: Math.round(P.childYearMs / 1000),
-            adult: Math.round(P.yearMs / 1000),
+            days: P.childDays.join(', '),
+            every: P.adultDayYears,
             walks: P.firstAdultWalks,
             rdv: P.rendezvousYears,
             age: this.session.p.adultAge,
@@ -919,7 +917,7 @@ export class LifeUI {
     // P : pause, quand aucune carte ni aucun panneau n'est ouvert.
     if ((e.key === 'p' || e.key === 'P') && !this.busy()) {
       e.preventDefault();
-      this.setSpeed('pause');
+      this.togglePause();
       return;
     }
     if (this.panel === null) return;

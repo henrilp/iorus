@@ -7,6 +7,15 @@
  * réelle : la règle reste « on voit ses voisins », pas « on voit ceux qui passent avant soi ».
  */
 
+/** Vitesse du joueur, à pied, en barque ou sur la glace, en pixels du monde par seconde. */
+export const PLAYER_SPEED = 120;
+
+/**
+ * Vitesse la plus haute d'un villageois à l'écran, pendant une journée vécue (fiche 0039) : un peu moins que le joueur,
+ * pour qu'il puisse toujours les rattraper. Un villageois que sa journée presse prend du retard, puis le rattrape.
+ */
+export const VILLAGER_MAX_SPEED = 0.8 * PLAYER_SPEED;
+
 /** Bornes des étapes, en fraction de la saison. */
 export const PHASES = {
   /** On quitte sa porte pour sa cabane. */
