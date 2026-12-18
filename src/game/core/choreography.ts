@@ -1,6 +1,7 @@
 /**
  * Le déroulé d'une saison à l'écran (fiche 0031) : chacun pêche depuis sa cabane, puis va en barque au grenier, sur
- * l'îlot, à son tour dans l'ordre de la rive, et rentre. Le chef ne pêche pas ; il passe au grenier au moment des repas.
+ * l'îlot, à son tour dans l'ordre de la rive, et rentre. Le chef passe au grenier au moment des repas ; il ne va pêcher
+ * que si le grenier ne le nourrit pas (fiche 0042).
  *
  * La saison est déjà calculée (ou prévue) par le moteur quand on la joue : l'animation ne fait que raconter, dans
  * l'ordre des règles, la pêche, les dépôts, les sanctions, puis les repas et le secours. Rien ici ne dépend d'une durée

@@ -81,4 +81,5 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0038](0038-ce-que-disent-les-villageois.md) | Ce que disent les villageois : des questions, des réponses tirées du moteur par un registre de tiers égaux, un visage en pixels | Acceptée |
 | [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) | Deux plans : le temps qui passe, vu d'en haut, et la journée vécue, où personne ne va plus vite que le joueur | Proposée, en partie remplacée par 0042 |
 | [0040](0040-ce-qu-un-foyer-peche.md) | Ce qu'un foyer pêche : ce qu'il lui faut (repas, dû, réserve d'hiver), plus un excès borné ; le poisson qui se perd | Proposée, en partie remplacée par 0042 |
+| [0041](0041-la-mort-comme-un-moment-et-une-premiere-vie-guidee.md) | La mort comme un moment : un cimetière, des enterrements vécus, un chemin rouge qui guide, l'intérieur du grenier et une première vie guidée | Acceptée |
 | [0042](0042-le-chef-peche-ce-qui-lui-manque.md) | Le chef pêche ce que le grenier ne lui donne pas, et une saison vécue sans pêcher ne rapporte rien | Acceptée |

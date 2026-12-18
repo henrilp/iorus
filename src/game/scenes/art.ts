@@ -56,6 +56,14 @@ export const PALETTE = {
   player: 0xd4553a,
   mark: 0xd8432f,
   eye: 0xffffff,
+  /** Les croix du cimetière (fiche 0041) : rouges pour les morts de faim, grises pour les autres. */
+  crossStarved: 0xb8352a,
+  crossStarvedDark: 0x7a2018,
+  crossOld: 0x9a978f,
+  crossOldDark: 0x6c6962,
+  soil: 0x7a5a3a,
+  soilDark: 0x5a4028,
+  path: 0xd8402f,
 } as const;
 
 type G = Phaser.GameObjects.Graphics;
@@ -91,6 +99,7 @@ export function makeArt(scene: Phaser.Scene): void {
   person(scene);
   marks(scene);
   decor(scene);
+  cemetery(scene);
 }
 
 function grassTile(scene: Phaser.Scene, s: number): void {
@@ -383,3 +392,40 @@ function decor(scene: Phaser.Scene): void {
   });
 }
 
+
+/** Le cimetière (fiche 0041) : croix rouges (morts de faim) et grises, terre fraîche, tas de pierres, clôture, ombre. */
+function cemetery(scene: Phaser.Scene): void {
+  const cross = (key: string, color: number, dark: number) =>
+    make(scene, key, 12, 16, (g) => {
+      g.fillStyle(0x000000, 0.18).fillEllipse(7, 14.5, 10, 3);
+      px(g, dark, 5, 2, 3, 13);
+      px(g, dark, 1, 5, 11, 3);
+      px(g, color, 5, 1, 2, 13);
+      px(g, color, 1, 4, 10, 2);
+    });
+  cross('cross-starved', PALETTE.crossStarved, PALETTE.crossStarvedDark);
+  cross('cross-old', PALETTE.crossOld, PALETTE.crossOldDark);
+  make(scene, 'grave-mound', 14, 8, (g) => {
+    g.fillStyle(PALETTE.soilDark, 1).fillEllipse(7, 5, 13, 6);
+    g.fillStyle(PALETTE.soil, 1).fillEllipse(7, 4, 11, 4);
+  });
+  make(scene, 'cairn', 22, 16, (g) => {
+    g.fillStyle(0x000000, 0.18).fillEllipse(11, 14, 20, 4);
+    const stones: [number, number, number][] = [[5, 11, 4], [11, 12, 5], [17, 11, 4], [8, 7, 4], [14, 7, 4], [11, 3, 3]];
+    for (const [x, y, r] of stones) {
+      g.fillStyle(PALETTE.stoneDark, 1).fillCircle(x, y + 1, r);
+      g.fillStyle(PALETTE.stone, 1).fillCircle(x, y, r);
+    }
+  });
+  make(scene, 'fence-post', 4, 10, (g) => {
+    px(g, PALETTE.woodDark, 0, 0, 4, 10);
+    px(g, PALETTE.wood, 1, 0, 2, 9);
+  });
+  make(scene, 'shadow', 16, 6, (g) => {
+    g.fillStyle(0x000000, 0.22).fillEllipse(8, 3, 14, 4);
+  });
+  make(scene, 'goal-ring', 34, 34, (g) => {
+    g.lineStyle(3, PALETTE.path, 1).strokeCircle(17, 17, 14);
+    g.lineStyle(1, 0xffffff, 0.8).strokeCircle(17, 17, 11);
+  });
+}

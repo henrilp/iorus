@@ -2,7 +2,8 @@
  * Le village où l'on vit à pied (fiches 0030 et 0031). La scène lit la session, ne décide de rien et ne tire jamais
  * dans le hasard du moteur : elle dessine le village (`VillageView`), fait aller et venir les villageois selon leur
  * journée, déplace le joueur (à pied, en barque sur l'eau, sur la glace l'hiver) et dit à l'interface où il se trouve
- * et à côté de qui.
+ * et à côté de qui. Elle dessine aussi le cimetière et ses tombes, les proches réunis pour un enterrement, et le chemin
+ * rouge vers le but du moment (fiche 0041).
  */
 import * as Phaser from 'phaser';
 import { tr } from '../../i18n';
@@ -10,11 +11,16 @@ import { villagerName } from '../../vie/names';
 import { households, villageNeed } from '../core/mapState';
 import { PLAYER_SPEED } from '../core/choreography';
 import type { WalkSession } from '../core/walk';
+import type { GuideTarget } from '../core/guide';
+import { findPath, goalPoint } from '../core/path';
 import {
   blocked,
   cabinPoint,
+  cemeteryCenter,
+  mournerSpot,
   doorPoint,
   homeAngle,
+  housePoint,
   lineEndPoint,
   moveBody,
   onWater,
@@ -26,6 +32,7 @@ import {
 import { hash01 } from '../core/visualHash';
 import { PALETTE } from './art';
 import { VillageView, type Body, type Walker } from './villageView';
+import { GuideView } from './guideView';
 
 export interface WalkContext {
   place: Place;
@@ -51,6 +58,8 @@ export interface WalkBridge {
   onPick(id: number): void;
   /** À chaque image, pour la jauge de la saison. */
   onFrame(): void;
+  /** Le but du moment, et s'il faut montrer le chemin rouge jusqu'à lui (fiche 0041). */
+  guide(): { target: GuideTarget; show: boolean } | null;
 }
 
 const SPEED = PLAYER_SPEED;
@@ -61,6 +70,8 @@ const CHASE_REACH = 30;
 const ZOOM_WIDTH = 430;
 /** Place laissée au bandeau et à l'invite, en pixels d'écran, quand la caméra montre tout le village. */
 const OVERVIEW_MARGIN = { top: 110, bottom: 50 };
+/** Autour du village, quand la caméra le montre tout entier : un peu de forêt, pas toute (fiche 0041). */
+const OVERVIEW_PAD = 70;
 
 export class WalkScene extends Phaser.Scene {
   private readonly bridge: WalkBridge;
@@ -72,6 +83,11 @@ export class WalkScene extends Phaser.Scene {
   private player!: Body;
   private playerPos: Point = { x: 0, y: 0 };
   private target: Point | null = null;
+  /** Le chemin que suit le joueur quand il a demandé d'aller au but (« Y aller ») : les points qui restent. */
+  private route: Point[] = [];
+  private guideView!: GuideView;
+  /** Vrai une fois la caméra posée sur l'enterrement du joueur, après sa mort. */
+  private deathShown = false;
   /** Vrai quand la caméra montre tout le village : la saison passe sans être vécue (fiche 0039). */
   private overview = false;
   /** Le villageois touché ou cliqué de loin : on marche jusqu'à lui en le suivant, puis on lui parle. */
@@ -116,6 +132,7 @@ export class WalkScene extends Phaser.Scene {
     // Sur la petite carte, le joueur est un point bien visible.
     this.minimapDot = this.add.circle(0, 0, 38, PALETTE.player).setStrokeStyle(14, 0xffffff).setDepth(9_800);
     this.cameras.main.ignore(this.minimapDot);
+    this.guideView = new GuideView(this);
 
     const kb = this.input.keyboard!;
     this.cursors = kb.createCursorKeys();
@@ -126,6 +143,7 @@ export class WalkScene extends Phaser.Scene {
       if (this.bridge.busy() || this.overview) return;
       if (over.length > 0) return;
       this.chasing = null;
+      this.route = [];
       this.target = { x: pointer.worldX, y: pointer.worldY };
     });
 
@@ -134,8 +152,23 @@ export class WalkScene extends Phaser.Scene {
 
   /** Tout le village dans l'écran, entre le bandeau du haut et l'invite du bas. */
   private overviewZoom(): number {
+    const box = this.overviewBox();
+    return 0.95 * Math.min(this.scale.width / box.width, (this.scale.height - OVERVIEW_MARGIN.top - OVERVIEW_MARGIN.bottom) / box.height);
+  }
+
+  /** Ce que la vue d'ensemble cadre : le lac, les maisons et le cimetière, avec un peu de forêt autour. */
+  private overviewBox(): Phaser.Geom.Rectangle {
     const map = this.bridge.session.map;
-    return 0.95 * Math.min(this.scale.width / map.width, (this.scale.height - OVERVIEW_MARGIN.top - OVERVIEW_MARGIN.bottom) / map.height);
+    const r = map.houseRadius + 40;
+    const c = map.cemetery;
+    const x0 = Math.min(map.center.x - r, c.x) - OVERVIEW_PAD;
+    // Au nord, le lac suffit, à moins que l'arc des maisons n'y soit monté.
+    let top = Math.min(map.center.y - map.lakeRadius - 40, c.y);
+    for (let h = map.minHome; h <= map.maxHome; h++) top = Math.min(top, housePoint(map, h).y - 50);
+    const y0 = top - OVERVIEW_PAD;
+    const x1 = Math.max(map.center.x + r, c.x + c.width) + OVERVIEW_PAD;
+    const y1 = Math.max(map.center.y + r, c.y + c.height) + OVERVIEW_PAD;
+    return new Phaser.Geom.Rectangle(Math.max(0, x0), Math.max(0, y0), Math.min(map.width, x1) - Math.max(0, x0), Math.min(map.height, y1) - Math.max(0, y0));
   }
 
   /**
@@ -150,13 +183,15 @@ export class WalkScene extends Phaser.Scene {
     const ms = instant ? 0 : 900;
     this.target = null;
     this.chasing = null;
+    this.route = [];
     if (on) {
       // Sans bornes, pour que le village se centre même quand il est plus petit que l'écran.
       cam.stopFollow();
       cam.removeBounds();
       const zoom = this.overviewZoom();
       const shift = (OVERVIEW_MARGIN.top - OVERVIEW_MARGIN.bottom) / 2 / zoom;
-      cam.pan(map.width / 2, map.height / 2 - shift, ms, 'Sine.easeInOut', true);
+      const box = this.overviewBox();
+      cam.pan(box.centerX, box.centerY - shift, ms, 'Sine.easeInOut', true);
       cam.zoomTo(zoom, ms, 'Sine.easeInOut', true);
     } else {
       cam.setBounds(0, 0, map.width, map.height);
@@ -182,7 +217,7 @@ export class WalkScene extends Phaser.Scene {
     this.player?.boat.destroy();
     this.view.build(session.map, session.seasonOfYear, session.winter);
     this.cameras.main.setBounds(0, 0, session.map.width, session.map.height);
-    this.hudOnly = [this.night, this.nameLabel, this.view.granaryText, this.view.birdGfx];
+    this.hudOnly = [this.night, this.nameLabel, this.view.granaryText, this.view.birdGfx, ...this.guideView.objects];
 
     this.player = this.view.makeBody(session.playerId, true);
     // Quand le plan change, il est recalculé tout entier : on ramène le joueur chez lui.
@@ -227,6 +262,7 @@ export class WalkScene extends Phaser.Scene {
     this.chasing = null;
     this.player.root.setPosition(this.playerPos.x, this.playerPos.y);
     this.player.last = { ...this.playerPos };
+    this.route = [];
   }
 
   update(_time: number, delta: number): void {
@@ -237,15 +273,20 @@ export class WalkScene extends Phaser.Scene {
     if (!busy && session.tick(dt * this.bridge.speed())) this.bridge.onSeason();
     if (session.sim.state.season !== this.seasonShown) this.onNewSeason();
     const choreo = session.walking && session.phase === 'alive';
-    // Une carte ou un panneau ouvert laisse la caméra où elle est ; elle change de plan une fois fermés.
-    if (!busy) this.setOverview(!choreo);
-    if (!busy && !this.overview) this.movePlayer(dt);
+    // Une carte ou un panneau ouvert laisse la caméra où elle est ; elle change de plan une fois fermés. Après la mort,
+    // la caméra va au cimetière, où l'on enterre le joueur.
+    if (session.phase === 'dead' && !this.deathShown) this.showDeath();
+    else if (!busy && session.phase !== 'dead') this.setOverview(!choreo);
+    if (!busy && !this.overview && session.phase === 'alive') this.movePlayer(dt);
     const t = session.progress;
+    this.view.syncGraves(this.graveViews());
     this.view.drawVillagers(this.walkers(), t, choreo);
     this.view.drawLake(choreo ? session.lakeShown(t) : session.lakeLevel());
     this.view.drawGranary(choreo ? session.granaryShown(t) : session.granaryFish, this.need);
     this.drawPlayer(busy ? 0 : dt);
     this.drawTime(dt);
+    this.view.drawAmbient(this.time.now, session.walking && (t > 0.8 || t < 0.06));
+    this.drawGuide();
     // Pendant que la saison passe, ses couleurs glissent vers celles de la suivante ; une journée vécue garde les siennes.
     this.view.blendSeason(choreo ? 0 : session.progress);
     this.updateContext();
@@ -265,10 +306,12 @@ export class WalkScene extends Phaser.Scene {
     const session = this.bridge.session;
     const observed = new Set(session.observed().map((v) => v.id));
     const out: Walker[] = [];
+    const mourners = this.mournerSpots();
     for (const v of session.sim.state.villagers) {
       if (v.id === session.playerId) continue;
       const f = session.forecastOf(v.id);
       out.push({
+        at: mourners.get(v.id) ?? null,
         id: v.id,
         home: v.home,
         role: session.roleOf(v),
@@ -278,6 +321,88 @@ export class WalkScene extends Phaser.Scene {
       });
     }
     return out;
+  }
+
+  /** Les tombes à dessiner, de la plus ancienne à la plus récente. */
+  private graveViews(): { starved: boolean; label: string; fresh: boolean }[] {
+    const s = this.bridge.session;
+    const fresh = new Set(s.funeral?.dead ?? []);
+    return s.graves.map((g) => ({
+      starved: g.starved,
+      label: tr(g.starved ? 'life.grave.starved' : 'life.grave.old', { name: villagerName(g.id), age: g.ageYears }),
+      fresh: fresh.has(g.id),
+    }));
+  }
+
+  /**
+   * Pendant un enterrement, ou après la mort du joueur : où se tient chacun des proches, en demi-cercle devant les tombes
+   * (fiche 0041). Vide sinon.
+   */
+  private mournerSpots(): Map<number, Point> {
+    const s = this.bridge.session;
+    const f = s.funeral;
+    const out = new Map<number, Point>();
+    const gathering = (s.phase === 'alive' && s.funeralWaiting) || (s.phase === 'dead' && f);
+    if (!f || !gathering) return out;
+    const total = s.graves.length;
+    const graves: Point[] = [];
+    s.graves.forEach((g, i) => {
+      if (!f.dead.includes(g.id)) return;
+      const p = this.view.graveAt(i, total);
+      if (p) graves.push(p);
+    });
+    f.attendees.forEach((id, rank) => out.set(id, mournerSpot(s.map, graves.length > 0 ? graves : [cemeteryCenter(s.map)], rank, f.attendees.length)));
+    return out;
+  }
+
+  /** Après la mort : la caméra va au cimetière, à hauteur de personne. */
+  private showDeath(): void {
+    this.deathShown = true;
+    this.overview = false;
+    this.guideView.hide();
+    const cam = this.cameras.main;
+    const map = this.bridge.session.map;
+    const c = cemeteryCenter(map);
+    cam.stopFollow();
+    cam.setBounds(0, 0, map.width, map.height);
+    cam.pan(c.x, c.y, 1200, 'Sine.easeInOut', true);
+    cam.zoomTo(this.zoomFor(this.scale.width), 1200, 'Sine.easeInOut', true);
+    this.placeMinimap();
+  }
+
+  /** Le point où mène un but : un lieu, ou un villageois (là où il est maintenant). */
+  private targetPoint(target: GuideTarget): Point | null {
+    const s = this.bridge.session;
+    if ('place' in target) return goalPoint(s.map, target.place, s.homeOf(s.playerId));
+    const b = this.view.bodies.get(target.villager);
+    return b ? { x: b.root.x, y: b.root.y + 6 } : null;
+  }
+
+  /** Le chemin rouge, quand l'interface le demande, pendant une journée vécue. */
+  private drawGuide(): void {
+    const s = this.bridge.session;
+    const g = this.bridge.guide();
+    const point = g && !this.overview && s.phase === 'alive' ? this.targetPoint(g.target) : null;
+    if (!g || !g.show || !point || this.bridge.busy()) {
+      this.guideView.hide();
+      return;
+    }
+    this.guideView.draw(s.map, this.playerPos, point, this.time.now, 'villager' in g.target);
+  }
+
+  /**
+   * « Y aller » : le joueur suit le chemin jusqu'au but du moment. Vers un villageois, on le rejoint et on lui parle.
+   * Les flèches ou un clic sur la carte reprennent la main.
+   */
+  goToGoal(): void {
+    const g = this.bridge.guide();
+    if (!g || this.overview) return;
+    if ('villager' in g.target) return this.walkTo(g.target.villager);
+    const point = this.targetPoint(g.target);
+    if (!point) return;
+    this.chasing = null;
+    this.route = findPath(this.bridge.session.map, this.playerPos, point);
+    this.target = this.route.shift() ?? null;
   }
 
   private movePlayer(dt: number): void {
@@ -291,6 +416,7 @@ export class WalkScene extends Phaser.Scene {
     if (dx !== 0 || dy !== 0) {
       this.target = null;
       this.chasing = null;
+      this.route = [];
     } else if (this.chasing !== null) {
       // Il bouge : on vise où il est maintenant ; arrivé assez près, la conversation s'ouvre.
       const b = this.view.bodies.get(this.chasing);
@@ -307,7 +433,7 @@ export class WalkScene extends Phaser.Scene {
       const tx = this.target.x - this.playerPos.x;
       const ty = this.target.y - this.playerPos.y;
       const d = Math.hypot(tx, ty);
-      if (d < 3) this.target = null;
+      if (d < 3) this.target = this.route.shift() ?? null;
       else {
         dx = tx / d;
         dy = ty / d;
@@ -321,6 +447,7 @@ export class WalkScene extends Phaser.Scene {
     if (next.x === this.playerPos.x && next.y === this.playerPos.y) {
       this.target = null;
       this.chasing = null;
+      this.route = [];
     }
     this.playerPos = next;
   }
@@ -354,7 +481,11 @@ export class WalkScene extends Phaser.Scene {
     const t = session.progress;
     let alpha = 0;
     let color = 0x0b1630;
-    if (session.walking) {
+    if (!session.walking && session.phase === 'alive') {
+      // Le temps qui passe, vu d'en haut, d'une teinte un peu passée : ce n'est pas la journée vécue.
+      alpha = 0.16;
+      color = 0x6b5532;
+    } else if (session.walking) {
       if (t < 0.08) {
         alpha = 0.16 * (1 - t / 0.08);
         color = 0xf0b060;
@@ -391,7 +522,12 @@ export class WalkScene extends Phaser.Scene {
       const rel = v ? session.relation(v) : null;
       const label = rel ? tr(rel.key, rel.vars) : villagerName(near);
       this.nameLabel.setText(label).setPosition(b.root.x, b.root.y - (b.eye.visible ? 33 : 26)).setVisible(true);
-    } else this.nameLabel.setVisible(false);
+    } else {
+      // Près d'une tombe : son nom et son âge.
+      const grave = this.overview ? null : this.view.graveLabelNear({ x: p.x, y: p.y - 4 }, 16);
+      if (grave) this.nameLabel.setText(grave.label).setPosition(grave.x, grave.y).setVisible(true);
+      else this.nameLabel.setVisible(false);
+    }
     if (near !== this.context.near || place !== this.context.place || afloat !== this.context.afloat) {
       this.context = { place, near, afloat };
       this.bridge.onContext(this.context);

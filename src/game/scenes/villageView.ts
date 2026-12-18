@@ -1,7 +1,8 @@
 /**
  * Le village de pêcheurs dessiné (fiche 0031, « La carte »), le même pour la vie à pied et pour l'observateur :
  * le lac et son niveau, l'arc des maisons avec leurs cabanes, leurs barques et leurs claies, le déversoir, l'îlot du
- * grenier et son niveau, les villageois qui vont et viennent selon leur journée (`walkPose`).
+ * grenier et son niveau, le cimetière et ses croix (fiche 0041), les villageois qui vont et viennent selon leur journée
+ * (`walkPose`), et ce qui fait vivre l'image : ombres, fumée des cheminées le soir, neige l'hiver, feuilles l'automne.
  *
  * La vue ne décide de rien et ne tire jamais dans le hasard du moteur : les irrégularités (une maison de travers, un
  * rocher, les fleurs) viennent de `hash01`. La cabane, la barque, la glace et l'îlot sont du décor.
@@ -12,6 +13,9 @@ import { granaryCrates, lakeBirds, lakeFish, rackFish, LAKE_BIRDS, LAKE_FISH, ty
 import {
   boatPoint,
   cabinPoint,
+  cairnPoint,
+  graveSpot,
+  GRAVE_SLOTS,
   doorPoint,
   homeAngle,
   housePoint,
@@ -53,6 +57,16 @@ export interface Walker {
   observed?: boolean;
   /** Ce qu'il porte au grenier cette saison, sur quel surplus ; null s'il ne pêche pas. */
   gift: { deposited: number; surplus: number } | null;
+  /** Où il se tient, à la place de sa journée : au cimetière, pendant un enterrement (fiche 0041). */
+  at?: Point | null;
+}
+
+/** Une tombe à dessiner (fiche 0041). */
+export interface GraveView {
+  starved: boolean;
+  label: string;
+  /** Terre fraîche : on l'enterre aujourd'hui. */
+  fresh: boolean;
 }
 
 /** Phaser attend des `Vector2` pour remplir un polygone. */
@@ -111,6 +125,11 @@ export class VillageView {
   private readonly bobbers = new Map<number, Phaser.GameObjects.Image>();
   private readonly holes = new Map<number, Phaser.GameObjects.Image>();
   private crates: Phaser.GameObjects.Image[] = [];
+  private graveImages: Phaser.GameObjects.GameObject[] = [];
+  private graveKey = '';
+  /** La fumée des cheminées, la neige et les feuilles : redessinées à chaque image, sans rien tirer au hasard. */
+  private ambientGfx!: Phaser.GameObjects.Graphics;
+  private smokeGfx!: Phaser.GameObjects.Graphics;
   private banner!: Phaser.GameObjects.Image;
   private granaryLabel!: Phaser.GameObjects.Text;
   private lived = new Set<number>();
@@ -201,6 +220,8 @@ export class VillageView {
       const r = shoreRadius(map, a) + 44 + (map.houseRadius - map.lakeRadius + 120) * hash01(i, 62);
       const p = polar(map, a, r);
       if (this.nearHouse(p, 30)) continue;
+      const yardRect = map.cemetery;
+      if (p.x > yardRect.x - 10 && p.x < yardRect.x + yardRect.width + 10 && p.y > yardRect.y - 10 && p.y < yardRect.y + yardRect.height + 10) continue;
       const rock = hash01(i, 64) < 0.1;
       const img = s.add.image(p.x, p.y, rock ? 'rock' : `flower-${seasonOfYear}`).setDepth(rock ? p.y : -60);
       if (!rock) {
@@ -234,6 +255,24 @@ export class VillageView {
     }
     this.banner = s.add.image(0, 0, 'banner').setOrigin(0.25, 0.95).setVisible(false);
 
+    // Le cimetière : une clôture basse, une entrée côté village, un sentier jusqu'aux maisons.
+    const yard = map.cemetery;
+    ground.fillStyle(PALETTE.soilDark, 0.18).fillRect(yard.x, yard.y, yard.width, yard.height);
+    const gate = { x: yard.x + yard.width / 2, y: yard.y };
+    const toward = polar(map, Math.atan2(gate.y - c.y, gate.x - c.x), map.houseRadius + 26);
+    ground.lineStyle(7, PALETTE.road, 0.7).lineBetween(gate.x, gate.y, toward.x, toward.y);
+    for (let x = yard.x; x <= yard.x + yard.width; x += 12) {
+      if (Math.abs(x - gate.x) < 12) continue;
+      s.add.image(x, yard.y, 'fence-post').setOrigin(0.5, 1).setDepth(yard.y);
+      s.add.image(x, yard.y + yard.height, 'fence-post').setOrigin(0.5, 1).setDepth(yard.y + yard.height);
+    }
+    for (let y = yard.y + 12; y < yard.y + yard.height; y += 12) {
+      s.add.image(yard.x, y, 'fence-post').setOrigin(0.5, 1).setDepth(y);
+      s.add.image(yard.x + yard.width, y, 'fence-post').setOrigin(0.5, 1).setDepth(y);
+    }
+    this.smokeGfx = s.add.graphics().setDepth(8_500);
+    this.ambientGfx = s.add.graphics().setDepth(9_100);
+
     this.objects = s.children.list.filter((o) => !before.has(o));
     this.lived.clear();
     this.drawnLake = { level: -1, frost: -1 };
@@ -252,9 +291,12 @@ export class VillageView {
   private clear(): void {
     for (const o of this.objects) o.destroy();
     for (const c of this.crates) c.destroy();
+    for (const g of this.graveImages) g.destroy();
     for (const b of this.bodies.values()) destroyBody(b);
     this.objects = [];
     this.crates = [];
+    this.graveImages = [];
+    this.graveKey = '';
     this.fish = [];
     this.trees = [];
     this.flowers = [];
@@ -324,6 +366,88 @@ export class VillageView {
       this.banner.setPosition(p.x, p.y).setDepth(p.y).setVisible(true);
     } else this.banner.setVisible(false);
     this.applyWinter();
+  }
+
+  /**
+   * Les tombes (fiche 0041), de la plus ancienne à la plus récente : une croix rouge pour un mort de faim, grise sinon.
+   * Au-delà des places du cimetière, les plus anciennes rejoignent le tas de pierres commun.
+   */
+  syncGraves(graves: readonly GraveView[]): void {
+    const key = graves.map((g) => `${g.starved ? 1 : 0}${g.fresh ? 1 : 0}${g.label}`).join('|');
+    if (key === this.graveKey) return;
+    this.graveKey = key;
+    for (const g of this.graveImages) g.destroy();
+    this.graveImages = [];
+    const s = this.scene;
+    const hidden = Math.max(0, graves.length - GRAVE_SLOTS);
+    if (hidden > 0) {
+      const c = cairnPoint(this.map);
+      this.graveImages.push(s.add.image(c.x, c.y + 8, 'cairn').setOrigin(0.5, 1).setDepth(c.y + 8));
+    }
+    graves.slice(hidden).forEach((g, i) => {
+      const p = graveSpot(this.map, i);
+      if (g.fresh) this.graveImages.push(s.add.image(p.x, p.y + 4, 'grave-mound').setDepth(p.y - 1));
+      const cross = s.add.image(p.x, p.y + 2, g.starved ? 'cross-starved' : 'cross-old').setOrigin(0.5, 1).setDepth(p.y + 2);
+      cross.setData('label', g.label);
+      this.graveImages.push(cross);
+    });
+  }
+
+  /** La tombe la plus proche d'un point, à portée de lecture : son nom et son âge. */
+  graveLabelNear(p: Point, range = 14): { label: string; x: number; y: number } | null {
+    let best: { label: string; x: number; y: number } | null = null;
+    let d = range;
+    for (const o of this.graveImages) {
+      const img = o as Phaser.GameObjects.Image;
+      const label = img.getData?.('label') as string | undefined;
+      if (!label) continue;
+      const k = Math.hypot(img.x - p.x, img.y - 6 - p.y);
+      if (k < d) {
+        d = k;
+        best = { label, x: img.x, y: img.y - 16 };
+      }
+    }
+    return best;
+  }
+
+  /** La place d'une tombe montrée, par son rang parmi toutes les tombes ; null si elle est dans le tas de pierres. */
+  graveAt(index: number, total: number): Point | null {
+    const hidden = Math.max(0, total - GRAVE_SLOTS);
+    return index < hidden ? null : graveSpot(this.map, index - hidden);
+  }
+
+  /**
+   * Ce qui fait vivre l'image (décor seul, tiré de `hash01` et de l'heure, jamais du hasard du moteur) : la fumée des
+   * maisons habitées le soir, la neige l'hiver, quelques feuilles l'automne, dans ce que montre la caméra.
+   */
+  drawAmbient(time: number, smoke: boolean): void {
+    const now = time / 1000;
+    const sm = this.smokeGfx;
+    sm.clear();
+    if (smoke) {
+      for (const h of this.lived) {
+        const p = housePoint(this.map, h);
+        const top = { x: p.x + 8, y: p.y - HOUSE_SIZE.height / 2 - 12 };
+        for (let k = 0; k < 4; k++) {
+          const u = (now * 0.35 + k / 4 + hash01(h, 41)) % 1;
+          sm.fillStyle(0xe8e4dc, 0.35 * (1 - u)).fillCircle(top.x + Math.sin(now + k + h) * 3 + u * 6, top.y - u * 22, 2 + u * 4);
+        }
+      }
+    }
+    const g = this.ambientGfx;
+    g.clear();
+    const season = this.season;
+    if (season !== SEASON_COUNT - 1 && season !== 2) return;
+    const view = this.mainCamera().worldView;
+    const snow = season === SEASON_COUNT - 1;
+    const n = snow ? 90 : 22;
+    for (let i = 0; i < n; i++) {
+      const fall = snow ? 18 + 14 * hash01(i, 301) : 10 + 8 * hash01(i, 301);
+      const x = view.x + ((hash01(i, 302) * view.width + Math.sin(now * 0.8 + i) * (snow ? 8 : 20) + now * (snow ? 4 : 14)) % view.width + view.width) % view.width;
+      const y = view.y + ((hash01(i, 303) * view.height + now * fall) % view.height);
+      if (snow) g.fillStyle(0xffffff, 0.75).fillRect(Math.round(x), Math.round(y), 1.5, 1.5);
+      else g.fillStyle(hash01(i, 304) < 0.5 ? 0xc0672b : 0xdc8a3a, 0.9).fillRect(Math.round(x), Math.round(y), 2, 1);
+    }
   }
 
   /** Les fenêtres s'allument le soir. */
@@ -432,6 +556,7 @@ export class VillageView {
     const s = this.scene;
     const look = villagerLook(id);
     const boat = s.add.image(0, 0, 'boat').setVisible(false);
+    const shadow = s.add.image(0, 1, 'shadow');
     const body = s.add.image(0, 1, 'body-0').setOrigin(0.5, 1).setTint(isPlayer ? PALETTE.player : look.tunic);
     const head = s.add.image(0, 1, 'head').setOrigin(0.5, 1).setTint(look.skin);
     const hair = s.add.image(0, 1, 'hair').setOrigin(0.5, 1).setTint(look.hair);
@@ -439,7 +564,7 @@ export class VillageView {
     const mark = s.add.image(isPlayer ? 0 : 8, isPlayer ? -30 : -24, isPlayer ? 'player-mark' : 'sanction-mark').setVisible(isPlayer);
     const carried = s.add.image(8, -8, 'basket').setVisible(false);
     const rod = s.add.graphics();
-    const root = s.add.container(0, 0, [body, head, hair, carried, rod, eye, mark]);
+    const root = s.add.container(0, 0, [shadow, body, head, hair, carried, rod, eye, mark]);
     root.setSize(16, 24);
     if (!isPlayer && this.onPick) {
       const pick = this.onPick;
@@ -497,10 +622,14 @@ export class VillageView {
         b = this.makeBody(w.id, false);
         this.bodies.set(w.id, b);
       }
-      const pose = walking ? walkPose(this.map, w.home, w.id, w.role, t) : { ...walkPose(this.map, w.home, w.id, w.role, 1), moving: false, fishing: false };
+      const pose = w.at
+        ? { x: w.at.x, y: w.at.y, moving: false, fishing: false, afloat: false }
+        : walking
+          ? walkPose(this.map, w.home, w.id, w.role, t)
+          : { ...walkPose(this.map, w.home, w.id, w.role, 1), moving: false, fishing: false };
       // Pendant une journée vécue, personne ne va plus vite que `VILLAGER_MAX_SPEED` ; sinon, chacun est chez lui.
       const was = this.shown.get(w.id);
-      if (walking && was) {
+      if (walking && was && !w.at) {
         const d = Math.hypot(pose.x - was.x, pose.y - was.y);
         if (d > maxStep && d < 600) {
           pose.x = was.x + ((pose.x - was.x) * maxStep) / d;

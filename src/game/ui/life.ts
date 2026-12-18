@@ -4,12 +4,17 @@
  * du village (que le joueur chef peut changer pendant son mandat).
  *
  * Tant qu'un panneau ou une carte est ouvert, le joueur ne bouge plus et le temps ne passe pas.
+ *
+ * Fiche 0041 : le but du moment en bandeau (« Y aller »), le guide d'une première vie en bulle, l'enterrement, l'intérieur
+ * du grenier, et le chemin rouge (montré aux événements, toujours ou jamais, au choix du joueur).
  */
 import { DICTIONARIES, formatNumber, tr as trBase, type TextKey } from '../../i18n';
 import { isAdult, type PlayerConduct } from '../../sim';
 import { villagerName } from '../../vie/names';
 import type { LifeBook } from '../core/lifeBook';
 import { HAULS, LIFE_PACING, dueChoices, type Card, type CardChoice, type Line, type TimelineMark, type WalkSession } from '../core/walk';
+import { Guide, type GuideTarget } from '../core/guide';
+import { GRANARY_HIGH, granaryLevel, villageNeed } from '../core/mapState';
 import { SCALES, type Face, type QuestionId } from '../core/speech';
 import { hasGiven } from '../core/walkChoreo';
 import type { WalkContext } from '../scenes/WalkScene';
@@ -30,9 +35,28 @@ export interface LifeHooks {
   newLife(): void;
   /** Revenir au geste `index` de cette vie : la refaire jusque-là, puis rejouer depuis ce choix (fiche 0034). */
   rewind(index: number): void;
+  /** Le joueur suit le chemin jusqu'au but du moment (fiche 0041). */
+  goToGoal(): void;
+  /** Entrer dans le grenier, et en sortir : la vue d'intérieur (fiche 0041). */
+  enterGranary(): void;
+  leaveGranary(): void;
 }
 
-type Panel = 'talk' | 'granary' | 'cabin' | 'conduct' | 'neighbors' | 'rules' | 'help' | 'sleep';
+/** Quand montrer le chemin rouge : aux événements (par défaut), toujours, ou jamais. */
+export type PathMode = 'events' | 'always' | 'never';
+const PATH_KEY = 'iorus.path';
+
+function storedPathMode(): PathMode {
+  try {
+    const v = globalThis.localStorage?.getItem(PATH_KEY);
+    if (v === 'always' || v === 'never' || v === 'events') return v;
+  } catch {
+    // Stockage indisponible : le réglage par défaut.
+  }
+  return 'events';
+}
+
+type Panel = 'talk' | 'granary' | 'cabin' | 'chiefCabin' | 'funeral' | 'conduct' | 'neighbors' | 'rules' | 'help' | 'sleep';
 
 /**
  * Les mots de la ligne de conduite au grenier et ce que reçoit le moteur (fiches 0022 et 0035) : la part du dû payée,
@@ -72,6 +96,42 @@ const tr = (key: TextKey, vars?: Record<string, string | number>): string => trB
 
 export const line = (l: Line): string => tr(l.key, formatVars(l.vars));
 
+/** Les saisons, du printemps à l'hiver, dans le bandeau. */
+const SEASON_ICONS = ['🌱', '☀️', '🍂', '❄️'];
+
+/** Le jour en arc de soleil (journée vécue), ou la saison qui passe (vue d'en haut) : un point sur un demi-cercle. */
+function sunDial(progress: number, day: boolean, title: string): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 44 26');
+  svg.setAttribute('class', `life-sun${day ? ' day' : ''}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', title);
+  const t = document.createElementNS(ns, 'title');
+  t.textContent = title;
+  const arc = document.createElementNS(ns, 'path');
+  arc.setAttribute('d', 'M4 23 A18 18 0 0 1 40 23');
+  arc.setAttribute('class', 'life-sun-arc');
+  const ground = document.createElementNS(ns, 'line');
+  ground.setAttribute('x1', '1');
+  ground.setAttribute('x2', '43');
+  ground.setAttribute('y1', '23.5');
+  ground.setAttribute('y2', '23.5');
+  ground.setAttribute('class', 'life-sun-ground');
+  const dot = document.createElementNS(ns, 'circle');
+  dot.setAttribute('r', '4');
+  dot.setAttribute('class', 'life-sun-dot');
+  placeSun(dot, progress);
+  svg.append(t, arc, ground, dot);
+  return svg;
+}
+
+function placeSun(dot: SVGCircleElement, progress: number): void {
+  const a = Math.PI * (1 - Math.max(0, Math.min(1, progress)));
+  dot.setAttribute('cx', (22 + 18 * Math.cos(a)).toFixed(2));
+  dot.setAttribute('cy', (23 - 18 * Math.sin(a)).toFixed(2));
+}
+
 function formatVars(vars: Line['vars'] = {}): Record<string, string | number> {
   const out: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(vars)) out[k] = typeof v === 'number' && !Number.isInteger(v) ? formatNumber(v) : v;
@@ -84,6 +144,13 @@ export class LifeUI {
   private readonly bar = el('div', { class: 'life-bar' });
   /** L'invite du moment ; on peut aussi la toucher ou la cliquer à la place de la touche E. */
   private readonly prompt = el('button', { type: 'button', class: 'life-prompt' });
+  private readonly goalBox = el('div', { class: 'life-goal', hidden: true });
+  private readonly hintBox = el('div', { class: 'life-hint', hidden: true, role: 'note' });
+  private goalKey = '';
+  /** Le guide d'une première vie, s'il est actif. */
+  readonly guide: Guide | null;
+  private pathMode: PathMode = storedPathMode();
+  private lastPlace: WalkContext['place'] = null;
   private readonly panelBox = el('section', { class: 'life-panel', hidden: true });
   private readonly cardBox = el('div', { class: 'life-card-wrap', hidden: true });
   private readonly toast = el('div', { class: 'life-toast', hidden: true, role: 'status' });
@@ -115,11 +182,12 @@ export class LifeUI {
   private menuOpen = false;
   private readonly onKey = (e: KeyboardEvent) => this.key(e);
 
-  constructor(root: HTMLElement, session: WalkSession, hooks: LifeHooks, book: LifeBook) {
+  constructor(root: HTMLElement, session: WalkSession, hooks: LifeHooks, book: LifeBook, options: { guided: boolean } = { guided: false }) {
     this.session = session;
     this.hooks = hooks;
     this.book = book;
-    root.replaceChildren(this.bar, this.prompt, this.panelBox, this.toast, this.cardBox, this.timelineBox);
+    this.guide = options.guided ? new Guide(session) : null;
+    root.replaceChildren(this.bar, this.goalBox, this.hintBox, this.prompt, this.panelBox, this.toast, this.cardBox, this.timelineBox);
     this.toast.addEventListener('click', () => this.hideToast());
     // Une vie reprise à un geste a déjà vécu ses récits : on ne les remontre pas.
     this.storiesTaken = session.stories.length;
@@ -154,7 +222,19 @@ export class LifeUI {
 
   setContext(ctx: WalkContext): void {
     this.context = ctx;
+    const s = this.session;
+    if (ctx.place !== this.lastPlace) {
+      this.lastPlace = ctx.place;
+      if (ctx.place && ctx.place !== 'cemetery' && s.walking) this.guide?.notify({ kind: 'arrive', place: ctx.place });
+      // Arrivé au cimetière, l'enterrement commence, le temps de voir les proches réunis.
+      if (ctx.place === 'cemetery' && s.funeralWaiting) {
+        window.setTimeout(() => {
+          if (this.context.place === 'cemetery' && s.funeralWaiting && !this.busy()) this.open('funeral');
+        }, 1200);
+      }
+    }
     this.renderPrompt();
+    this.renderGoal();
   }
 
   interact(): void {
@@ -163,10 +243,84 @@ export class LifeUI {
     const { place, near } = this.context;
     // Au grenier, à la cabane et devant chez soi, il y a du monde : le geste passe avant la conversation (un clic sur
     // quelqu'un pour lui parler). On ne rentre dormir que d'une saison vécue à pied : les autres passent d'elles-mêmes.
-    if (place === 'granary' && s.canGive()) this.openGranary();
-    else if (place === 'cabin' && s.canFish()) this.openCabin();
-    else if (place === 'home' && this.canSleep()) this.open('sleep');
+    if (place === 'cemetery' && s.funeralWaiting) this.open('funeral');
+    else if (place === 'granary' && !s.funeralWaiting) this.openGranary();
+    else if (place === 'cabin' && s.canFish() && !s.funeralWaiting) {
+      if (s.playerIsChief) this.open('chiefCabin');
+      else this.openCabin();
+    } else if (place === 'home' && this.canSleep()) this.open('sleep');
     else if (near !== null) this.openTalk(near);
+  }
+
+  /**
+   * Ce que la scène montre du but du moment : l'étape du guide, sinon le but de la session ; et si le chemin rouge se
+   * montre (aux événements, toujours ou jamais ; toujours pendant le guide).
+   */
+  guideInfo(): { target: GuideTarget; show: boolean } | null {
+    const s = this.session;
+    if (s.phase !== 'alive' || !s.walking) return null;
+    const step = this.guide?.current();
+    if (step?.target) return { target: step.target, show: this.pathMode !== 'never' };
+    const goal = s.goal();
+    if (!goal) return null;
+    const show = this.pathMode === 'always' || (this.pathMode === 'events' && goal.event);
+    return { target: { place: goal.place }, show };
+  }
+
+  /** Le bandeau du but (« Y aller », « Passer l'enterrement ») et la bulle du guide ; redessinés quand ils changent. */
+  private renderGoal(): void {
+    const s = this.session;
+    const step = this.guide?.current() ?? null;
+    const goal = s.goal();
+    // Le bandeau dit où aller, en peu de mots ; la bulle du guide explique pourquoi.
+    const t = step?.target;
+    const text = t
+      ? 'place' in t
+        ? tr(`life.goal.to.${t.place}`)
+        : tr('life.goal.to.villager', { name: villagerName(t.villager) })
+      : goal
+        ? line(goal.text)
+        : '';
+    const showGoal = s.phase === 'alive' && s.walking && text !== '' && !this.busy();
+    const hint = step && !this.guide!.hidden && !this.busy() ? step.text.map(line) : [];
+    const key = `${showGoal}|${text}|${s.funeralWaiting}|${hint.join('|')}|${this.pathMode}`;
+    if (key === this.goalKey) return;
+    this.goalKey = key;
+    this.goalBox.hidden = !showGoal;
+    if (showGoal) {
+      const go = el('button', { type: 'button', class: 'primary' }, tr('life.goal.go'));
+      go.addEventListener('click', () => this.hooks.goToGoal());
+      const parts: Node[] = [el('span', { class: 'life-goal-pin', 'aria-hidden': 'true' }), el('span', { class: 'life-goal-text' }, text), go];
+      if (s.funeralWaiting) {
+        const skip = el('button', { type: 'button' }, tr('life.funeral.skip'));
+        skip.addEventListener('click', () => this.endFuneral());
+        parts.push(skip);
+      }
+      this.goalBox.replaceChildren(...parts);
+    }
+    this.hintBox.hidden = hint.length === 0;
+    if (hint.length > 0) {
+      const close = el('button', { type: 'button', class: 'life-close', 'aria-label': tr('life.close') }, '×');
+      close.addEventListener('click', () => {
+        this.guide?.dismiss();
+        this.renderGoal();
+      });
+      const parent = s.byId(s.parentId);
+      const face = parent && !s.playerAdult ? s.faceOf(parent.id) : null;
+      const portrait = face ? el('canvas', { class: 'life-hint-portrait', 'aria-hidden': 'true' }) : null;
+      if (portrait && face) drawPortrait(portrait, face);
+      this.hintBox.replaceChildren(close, ...(portrait ? [portrait] : []), el('div', {}, ...hint.map((t) => el('p', {}, t))));
+    }
+  }
+
+  /** L'enterrement est fini, ou passé : la journée commence. */
+  private endFuneral(): void {
+    const s = this.session;
+    const starved = !!s.funeral?.starved;
+    s.endFuneral();
+    this.guide?.notify({ kind: 'funeralDone', starved });
+    if (this.panel !== null) this.close();
+    else this.refresh();
   }
 
   pick(id: number): void {
@@ -195,6 +349,7 @@ export class LifeUI {
     this.renderBar();
     this.renderPrompt();
     this.renderCard();
+    this.renderGoal();
   }
 
   // --- Bandeau ---
@@ -204,24 +359,27 @@ export class LifeUI {
     const v = s.player;
     const name = villagerName(s.playerId);
     const year = Math.floor(s.sim.state.season / s.p.seasonsPerYear) + 1;
-    const progress = el('span', { class: 'life-clock', title: tr('life.bar.clock') }, el('span', { style: `width:${Math.round(s.progress * 100)}%` }));
-    const info = el(
+    const face = s.faceOf(s.playerId);
+    const portrait = el('canvas', { class: 'life-bar-portrait', 'aria-hidden': 'true' });
+    if (face) drawPortrait(portrait, face);
+    const who = el(
       'span',
-      { class: 'life-info' },
-      el('strong', {}, name),
-      ` · ${v ? tr('life.bar.age', { age: s.ageYears }) : tr('life.bar.died', { age: s.ageYears })} · ${line(s.seasonName)}, ${tr('life.bar.year', { year })}`,
-      v ? ` · ${tr('life.bar.wealth', { wealth: Math.round(v.wealth) })}` : '',
+      { class: 'life-who' },
+      portrait,
+      el('span', { class: 'life-who-text' }, el('strong', {}, name), el('small', {}, v ? tr('life.bar.age', { age: s.ageYears }) : tr('life.bar.died', { age: s.ageYears }))),
     );
-    const buttons = el(
+    const season = el(
       'span',
-      { class: 'life-buttons' },
-      this.button('life.bar.conduct', () => this.open('conduct')),
-      this.button('life.bar.neighbors', () => this.open('neighbors')),
-      this.button('life.bar.rules', () => this.open('rules')),
-      this.button('life.bar.help', () => this.open('help')),
+      { class: 'life-chip', title: tr('life.bar.seasonHelp') },
+      el('span', { class: 'life-icon', 'aria-hidden': 'true' }, SEASON_ICONS[s.seasonOfYear] ?? ''),
+      `${line(s.seasonName)} · ${tr('life.bar.year', { year })}`,
     );
+    const reserve = v
+      ? el('span', { class: 'life-chip', title: tr('life.bar.wealthHelp') }, el('span', { class: 'life-icon', 'aria-hidden': 'true' }, '🐟'), tr('life.bar.wealthShort', { wealth: Math.round(v.wealth) }))
+      : el('span');
+    const dial = sunDial(s.progress, s.walking, tr(s.walking ? 'life.bar.clock' : 'life.bar.clockPassing'));
 
-    const pause = el('button', { type: 'button', 'aria-pressed': String(this.paused), title: tr('life.speed.pauseHelp') }, tr(this.paused ? 'life.speed.resume' : 'life.speed.pause'));
+    const pause = el('button', { type: 'button', class: 'life-icon-button', 'aria-pressed': String(this.paused), title: tr('life.speed.pauseHelp'), 'aria-label': tr(this.paused ? 'life.speed.resume' : 'life.speed.pause') }, this.paused ? '▶' : '❚❚');
     pause.addEventListener('click', () => this.togglePause());
     const speed = el('span', { class: 'life-speed' }, pause);
     // Le seul geste quand le temps passe : descendre vivre la saison ; toujours visible, même sur petit écran.
@@ -230,22 +388,46 @@ export class LifeUI {
         this.button('life.walk.button', () => {
           s.walkThisSeason();
           this.refresh();
-        }),
+        }, { class: 'life-walk' }),
       );
     }
-    const menu = el('button', { type: 'button', class: 'life-menu', 'aria-expanded': String(this.menuOpen) }, tr('life.bar.menu'));
+    const menu = el('button', { type: 'button', class: 'life-menu life-icon-button', 'aria-expanded': String(this.menuOpen), 'aria-label': tr('life.bar.menu'), title: tr('life.bar.menu') }, '☰');
     menu.addEventListener('click', () => {
       this.menuOpen = !this.menuOpen;
       this.renderBar();
     });
+    const modes = (['events', 'always', 'never'] as const).map((m) => {
+      const b = el('button', { type: 'button', 'aria-pressed': String(this.pathMode === m) }, tr(`life.path.${m}`));
+      b.addEventListener('click', () => {
+        this.pathMode = m;
+        try {
+          globalThis.localStorage?.setItem(PATH_KEY, m);
+        } catch {
+          // Le réglage vaut pour cette vie seulement.
+        }
+        this.renderBar();
+        this.renderGoal();
+      });
+      return b;
+    });
+    const drawer = el(
+      'div',
+      { class: 'life-drawer', hidden: !this.menuOpen },
+      this.button('life.bar.conduct', () => this.open('conduct')),
+      this.button('life.bar.neighbors', () => this.open('neighbors')),
+      this.button('life.bar.rules', () => this.open('rules')),
+      this.button('life.bar.help', () => this.open('help')),
+      el('div', { class: 'life-path-modes' }, el('span', {}, tr('life.path.title')), ...modes),
+    );
     this.bar.classList.toggle('open', this.menuOpen);
-    this.bar.replaceChildren(info, speed, menu, progress, buttons);
+    this.bar.replaceChildren(who, season, reserve, dial, speed, menu, drawer);
   }
 
   /** Avance la jauge de la saison sans tout redessiner. */
   tickBar(): void {
-    const fill = this.bar.querySelector<HTMLElement>('.life-clock > span');
-    if (fill) fill.style.width = `${Math.round(this.session.progress * 100)}%`;
+    const sun = this.bar.querySelector<SVGCircleElement>('.life-sun-dot');
+    if (sun) placeSun(sun, this.session.progress);
+    this.renderGoal();
   }
 
   private button(key: TextKey, run: () => void, attrs: Record<string, string> = {}): HTMLButtonElement {
@@ -266,7 +448,9 @@ export class LifeUI {
   /** Vrai s'il reste au joueur, cette saison, à pêcher ou à passer au grenier. */
   private hasTodo(): boolean {
     const s = this.session;
-    if (!s.walking || !s.playerAdult || s.playerIsChief || s.given !== null) return false;
+    if (!s.walking || !s.playerAdult) return false;
+    if (s.playerIsChief) return s.chiefMustFish && s.casts === null;
+    if (s.given !== null) return false;
     return s.casts === null || s.carryMax > 0;
   }
 
@@ -278,17 +462,14 @@ export class LifeUI {
     if (this.busy() || s.phase !== 'alive') text = '';
     // Quand la saison passe sans être vécue, on regarde le village d'en haut : rien à faire que regarder.
     else if (!s.walking) text = tr(this.paused ? 'life.prompt.paused' : 'life.prompt.passing');
-    else if (place === 'granary' && s.canGive()) text = tr('life.prompt.granary') + orClick;
+    else if (place === 'cemetery' && s.funeralWaiting) text = tr('life.prompt.funeral');
+    else if (s.funeralWaiting) text = tr('life.prompt.funeralWait');
+    else if (place === 'cabin' && s.canFish() && s.playerIsChief) text = tr('life.prompt.chiefCabin', { n: Math.ceil(s.chiefTarget - 1e-9) });
+    else if (place === 'granary') text = tr(s.canGive() ? 'life.prompt.granary' : 'life.prompt.granaryEnter') + orClick;
     else if (place === 'cabin' && s.canFish()) text = tr('life.prompt.cabin') + orClick;
     else if (place === 'home' && this.canSleep()) text = tr('life.prompt.home') + orClick;
     else if (near !== null) text = tr('life.prompt.talk', { name: villagerName(near) });
-    else if (place === 'granary') {
-      if (s.playerIsChief) text = tr('life.prompt.granaryChief');
-      else if (!s.playerAdult) text = tr('life.prompt.granaryYoung');
-      else if (!s.walking) text = tr('life.prompt.fast');
-      else if (s.given !== null) text = tr('life.prompt.granaryDone');
-      else text = tr('life.prompt.granaryEmpty');
-    } else if (place === 'cabin') {
+    else if (place === 'cabin') {
       if (s.playerIsChief) text = tr('life.prompt.cabinChief');
       else if (!s.playerAdult) text = tr('life.prompt.cabinYoung');
       else if (!s.walking) text = tr('life.prompt.fast');
@@ -312,16 +493,24 @@ export class LifeUI {
 
   private close(): void {
     this.stopTyping();
+    const was = this.panel;
+    if (was === 'granary') this.hooks.leaveGranary();
     this.panel = null;
     this.talking = null;
     this.panelBox.hidden = true;
     this.panelBox.replaceChildren();
+    // Fermer la carte de l'enterrement, c'est le finir.
+    if (was === 'funeral' && this.session.funeralWaiting) return this.endFuneral();
+    // Au cimetière, après avoir parlé à un proche, l'enterrement commence.
+    if (this.session.funeralWaiting && this.context.place === 'cemetery' && this.session.cards.length === 0) return this.open('funeral');
     this.renderBar();
     this.renderPrompt();
     this.renderCard();
+    this.renderGoal();
   }
 
   private openTalk(id: number): void {
+    this.guide?.notify({ kind: 'talk', id });
     this.talking = id;
     this.talkAsked = null;
     this.talkSeen.clear();
@@ -341,6 +530,8 @@ export class LifeUI {
     const s = this.session;
     const given = s.forecastOf(s.playerId)?.deposited ?? 0;
     this.pending = Math.min(s.carryMax, Math.round(given));
+    this.hooks.enterGranary();
+    this.guide?.notify({ kind: 'granaryInside' });
     this.open('granary');
   }
 
@@ -354,11 +545,15 @@ export class LifeUI {
   private renderPanel(): void {
     const box = this.panelBox;
     box.hidden = false;
+    box.classList.toggle('inside', this.panel === 'granary');
+    box.classList.toggle('funeral', this.panel === 'funeral');
     const closeBtn = el('button', { type: 'button', class: 'life-close', 'aria-label': tr('life.close') }, '×');
     closeBtn.addEventListener('click', () => this.close());
     const content = this.panelContent();
     box.replaceChildren(closeBtn, ...content);
-    box.querySelector<HTMLElement>('[data-focus]')?.focus();
+    // Le panneau se lit depuis son titre, même quand le bouton mis en avant est en bas.
+    box.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
+    box.scrollTop = 0;
   }
 
   private panelContent(): Node[] {
@@ -369,6 +564,10 @@ export class LifeUI {
         return this.granaryPanel();
       case 'cabin':
         return this.cabinPanel();
+      case 'chiefCabin':
+        return this.chiefCabinPanel();
+      case 'funeral':
+        return this.funeralPanel();
       case 'rules':
         return this.rulesPanel();
       case 'conduct':
@@ -480,34 +679,102 @@ export class LifeUI {
     this.finishTyping = null;
   }
 
+  /**
+   * L'intérieur du grenier (fiche 0041) : son niveau, ce que la dernière saison y a fait, ce que les voisins y ont déjà
+   * porté ; et, pour un adulte qui pêche, ce qu'il y porte.
+   */
   private granaryPanel(): Node[] {
     const s = this.session;
-    const surplus = s.surplusFish;
-    const max = s.carryMax;
-    const count = el('output', { class: 'life-count' }, `${this.pending} / ${max}`);
-    const minus = this.button('life.granary.less', () => this.adjust(-1, max));
-    const plus = this.button('life.granary.more', () => this.adjust(1, max));
-    const ok = this.button('life.granary.give', () => this.confirmGive(), { class: 'primary', 'data-focus': '' });
-    ok.textContent = tr('life.granary.give', { n: this.pending });
+    const fish = Math.round(s.granaryShown(s.progress));
+    const need = villageNeed(s.sim);
+    const level = granaryLevel(fish, need);
     const out: Node[] = [
-      el('h3', {}, tr('life.granary.title')),
-      el('p', {}, tr('life.granary.catch', { caught: Math.round(s.expectedCatch), need: s.need, surplus, wealth: Math.round(s.player?.wealth ?? 0) })),
-      el('p', {}, s.due > 0 ? tr('life.granary.due', { due: s.due }) : tr('life.granary.noDue')),
-      el('p', {}, s.due > 0 && s.payableDue < s.due ? tr('life.granary.cannotPay', { payable: s.payableDue, due: s.due }) : tr('life.granary.max', { max, gift: s.giftMax })),
-      el('p', {}, tr('life.granary.question')),
-      el('div', { class: 'life-row life-stepper' }, minus, count, plus),
-      el('p', { class: 'help' }, tr('life.granary.rule', { granary: Math.round(s.granaryShown(s.progress)) })),
+      el('h3', {}, tr('life.inside.heading')),
+      el('p', { class: `life-level life-level-${level}` }, tr('life.inside.state', { n: fish, level: tr(`life.inside.level.${level}`), seasons: formatNumber(need > 0 ? fish / need : 0), need: Math.round(need) })),
     ];
-    // Ce que font les voisins cette saison, s'ils sont déjà passés (moment 2 de MOMENTS.md).
+    const f = s.flows;
+    if (f) {
+      out.push(
+        el('h4', {}, tr('life.inside.lastSeason')),
+        el(
+          'ul',
+          { class: 'life-flows' },
+          el('li', {}, tr('life.inside.flow.in', { n: formatNumber(f.deposited) })),
+          el('li', {}, tr('life.inside.flow.chief', { n: formatNumber(f.chiefTake) })),
+          el('li', {}, tr('life.inside.flow.relief', { n: formatNumber(f.relief), missing: formatNumber(f.missing) })),
+          el('li', {}, tr('life.inside.flow.spoiled', { n: formatNumber(f.spoiled), pct: pct(s.p.spoilage) })),
+        ),
+      );
+    }
     const seen = this.neighborGifts();
     out.push(el('p', {}, seen.length > 0 ? tr('life.granary.neighbors', { list: seen.join(', ') }) : tr('life.granary.nobodyYet')));
-    if (!this.firstGranaryShown) {
-      this.firstGranaryShown = true;
-      out.push(el('p', { class: 'help' }, tr('life.granary.first')));
+    if (s.canGive()) {
+      const surplus = s.surplusFish;
+      const max = s.carryMax;
+      const count = el('output', { class: 'life-count' }, `${this.pending} / ${max}`);
+      const minus = this.button('life.granary.less', () => this.adjust(-1, max));
+      const plus = this.button('life.granary.more', () => this.adjust(1, max));
+      const ok = this.button('life.granary.give', () => this.confirmGive(), { class: 'primary', 'data-focus': '' });
+      ok.textContent = tr('life.granary.give', { n: this.pending });
+      out.push(
+        el('h4', {}, tr('life.granary.title')),
+        el('p', {}, tr('life.granary.catch', { caught: Math.round(s.expectedCatch), need: s.need, surplus, wealth: Math.round(s.player?.wealth ?? 0) })),
+        el('p', {}, s.due > 0 ? tr('life.granary.due', { due: s.due }) : tr('life.granary.noDue')),
+        el('p', {}, s.due > 0 && s.payableDue < s.due ? tr('life.granary.cannotPay', { payable: s.payableDue, due: s.due }) : tr('life.granary.max', { max, gift: s.giftMax })),
+        el('p', {}, tr('life.granary.question')),
+        el('div', { class: 'life-row life-stepper' }, minus, count, plus),
+      );
+      if (!this.firstGranaryShown) {
+        this.firstGranaryShown = true;
+        out.push(el('p', { class: 'help' }, tr('life.granary.first')));
+      }
+      out.push(el('div', { class: 'life-row' }, ok, this.button('life.inside.leave', () => this.close())));
+      if (!TOUCH) out.push(el('p', { class: 'help' }, tr('life.granary.keys')));
+    } else {
+      const why = !s.playerAdult ? 'life.inside.young' : s.playerIsChief ? 'life.inside.chief' : s.given !== null ? 'life.inside.done' : s.casts === null ? 'life.inside.notFished' : 'life.inside.nothing';
+      out.push(el('p', { class: 'help' }, tr(why)), el('div', { class: 'life-row' }, this.button('life.inside.leave', () => this.close(), { class: 'primary', 'data-focus': '' })));
     }
-    out.push(el('div', { class: 'life-row' }, ok));
-    if (!TOUCH) out.push(el('p', { class: 'help' }, tr('life.granary.keys')));
+    out.push(el('p', { class: 'help' }, tr('life.inside.levels', { high: GRANARY_HIGH })));
     return out;
+  }
+
+  /** La cabane du chef : il pêche ce que le grenier et sa réserve ne couvrent pas de ses repas (fiche 0042). */
+  private chiefCabinPanel(): Node[] {
+    const s = this.session;
+    const n = Math.ceil(s.chiefTarget - 1e-9);
+    const go = this.button('life.chiefCabin.fish', () => {
+      s.fish(0);
+      this.hooks.cast(Math.min(6, Math.max(1, Math.round(n / 2))));
+      this.close();
+    }, { class: 'primary', 'data-focus': '' });
+    return [
+      el('h3', {}, tr('life.chiefCabin.title')),
+      el('p', {}, tr('life.chiefCabin.text', { granary: Math.round(s.granaryFish), wealth: Math.round(s.player?.wealth ?? 0), need: s.need, n })),
+      el('p', { class: 'help' }, tr('life.chiefCabin.rule')),
+      el('div', { class: 'life-row' }, go, this.button('life.close', () => this.close())),
+    ];
+  }
+
+  /** L'enterrement (fiche 0041) : qui est mort, de quoi, ce qu'il y avait au grenier, qui est là. Rien n'y est conclu. */
+  private funeralPanel(): Node[] {
+    const s = this.session;
+    const f = s.funeral;
+    if (!f) return [];
+    const faces = f.attendees.slice(0, 8).flatMap((id) => {
+      const face = s.faceOf(id);
+      if (!face) return [];
+      const c = el('canvas', { class: 'life-mourner', title: villagerName(id) });
+      drawPortrait(c, face);
+      return [el('figure', {}, c, el('figcaption', {}, villagerName(id)))];
+    });
+    const done = this.button('life.funeral.done', () => this.close(), { class: 'primary', 'data-focus': '' });
+    return [
+      el('h3', {}, line(f.title)),
+      faces.length > 0 ? el('div', { class: 'life-mourners' }, ...faces) : el('span'),
+      ...f.lines.map((l) => el('p', {}, line(l))),
+      el('p', { class: 'help' }, tr('life.funeral.talk')),
+      el('div', { class: 'life-row' }, done),
+    ];
   }
 
   private neighborGifts(): string[] {
@@ -676,7 +943,7 @@ export class LifeUI {
         }),
       ),
     );
-    // Le chef ne pêche ni ne porte au grenier : de sa ligne de conduite, seuls les enfants comptent encore.
+    // Le chef ne porte rien au grenier et ne pêche que ce qui lui manque : de sa ligne de conduite, seuls les enfants comptent.
     const chief = s.playerIsChief;
     return [
       el('h3', {}, tr('life.conduct.title')),
@@ -736,6 +1003,8 @@ export class LifeUI {
             walks: P.firstAdultWalks,
             rdv: P.rendezvousYears,
             age: this.session.p.adultAge,
+            funeral: P.funeralFromAge,
+            cooldown: P.funeralCooldown,
           }),
         ),
         el('li', {}, tr('life.help.casts', { max: P.maxCasts })),
@@ -760,17 +1029,20 @@ export class LifeUI {
   private sleepPanel(): Node[] {
     const s = this.session;
     const warn = this.hasTodo();
+    // Dormir sans avoir pêché, quand il faut pêcher pour manger cette saison : on demande (fiche 0042).
+    const hungry = s.sleepWithoutFishing;
     const sleep = this.button('life.sleep.go', () => {
       this.close();
       s.sleep();
       this.seasonEnded();
-    }, { class: 'primary', 'data-focus': '' });
+    }, { class: hungry ? '' : 'primary', ...(hungry ? {} : { 'data-focus': '' }) });
+    if (hungry) sleep.textContent = tr('life.sleep.anyway');
     return [
-      el('h3', {}, tr('life.sleep.title')),
-      el('p', {}, tr('life.sleep.text')),
-      warn ? el('p', { class: 'help' }, tr('life.sleep.warn')) : el('span'),
+      el('h3', {}, tr(hungry ? 'life.sleep.noFishTitle' : 'life.sleep.title')),
+      el('p', {}, hungry ? tr(s.playerIsChief ? 'life.sleep.noFishChief' : 'life.sleep.noFish', { need: s.need, wealth: Math.round(s.player?.wealth ?? 0) }) : tr('life.sleep.text')),
+      warn && !hungry ? el('p', { class: 'help' }, tr('life.sleep.warn')) : el('span'),
       ...s.conductLines().map((l) => el('p', { class: 'help' }, line(l))),
-      el('div', { class: 'life-row' }, sleep, this.button('life.sleep.stay', () => this.close())),
+      el('div', { class: 'life-row' }, sleep, this.button('life.sleep.stay', () => this.close(), hungry ? { class: 'primary', 'data-focus': '' } : {})),
     ];
   }
 
@@ -794,11 +1066,13 @@ export class LifeUI {
       b.addEventListener('click', () => this.choose(c));
       return b;
     });
+    const face = speaker ? this.session.faceOf(speaker.id) : null;
+    const portrait = face ? el('canvas', { class: 'life-card-portrait', 'aria-hidden': 'true' }) : null;
+    if (portrait && face) drawPortrait(portrait, face);
     const box = el(
       'div',
-      { class: 'life-card', role: 'dialog', 'aria-modal': 'true' },
-      el('h2', {}, line(card.title)),
-      speaker ? el('p', { class: 'life-speaker' }, villagerName(speaker.id)) : '',
+      { class: `life-card life-card-${card.id}`, role: 'dialog', 'aria-modal': 'true' },
+      el('div', { class: 'life-card-head' }, ...(portrait ? [portrait] : []), el('div', {}, el('h2', {}, line(card.title)), speaker ? el('p', { class: 'life-speaker' }, villagerName(speaker.id)) : '')),
       ...card.lines.map((l) => el('p', {}, line(l))),
       el('div', { class: 'life-row life-card-choices' }, ...choices),
     );

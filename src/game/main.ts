@@ -12,6 +12,8 @@ import { GameSession } from './core/session';
 import { WalkSession, type LifeTrace } from './core/walk';
 import { VillageScene, type VillageBridge } from './scenes/VillageScene';
 import { WalkScene } from './scenes/WalkScene';
+import { GranaryScene } from './scenes/GranaryScene';
+import { villageNeed } from './core/mapState';
 import { defaultLife, renderHome, type LifeChoice } from './ui/home';
 import { LifeUI } from './ui/life';
 import { el } from './ui/dom';
@@ -92,6 +94,11 @@ function startLife(choice: LifeChoice, from?: { trace: LifeTrace; upTo: number }
   // En développement seulement : pour inspecter la partie depuis la console.
   if (import.meta.env.DEV) Object.assign(globalThis, { iorusWalk: session });
   let walkScene: WalkScene | null = null;
+  const granaryScene = new GranaryScene({
+    fish: () => session.granaryShown(session.progress),
+    villageNeed: () => villageNeed(session.sim),
+    playerId: () => session.playerId,
+  });
   const ui = new LifeUI(lifeUiRoot, session, {
     give: (n) => walkScene?.animateGive(n),
     cast: (fish) => walkScene?.animateCast(fish),
@@ -101,9 +108,17 @@ function startLife(choice: LifeChoice, from?: { trace: LifeTrace; upTo: number }
     rewind: (index) => startLife(choice, { trace: session.trace(), upTo: index }),
     newLife: () => {
       choice.seed = Math.floor(Math.random() * 1_000_000);
+      choice.guided = false;
       showHome();
     },
-  }, book);
+    goToGoal: () => walkScene?.goToGoal(),
+    enterGranary: () => {
+      if (game && !game.scene.isActive('granary')) game.scene.run('granary');
+    },
+    leaveGranary: () => {
+      if (game?.scene.isActive('granary')) game.scene.stop('granary');
+    },
+  }, book, { guided: choice.guided });
   lifeUi = ui;
   walkScene = new WalkScene({
     session,
@@ -114,6 +129,7 @@ function startLife(choice: LifeChoice, from?: { trace: LifeTrace; upTo: number }
     onSeason: () => ui.seasonEnded(),
     onPick: (id) => ui.pick(id),
     onFrame: () => ui.tickBar(),
+    guide: () => ui.guideInfo(),
   });
   if (import.meta.env.DEV) Object.assign(globalThis, { iorusScene: walkScene, iorusUi: ui });
   game = new Phaser.Game({
@@ -122,7 +138,7 @@ function startLife(choice: LifeChoice, from?: { trace: LifeTrace; upTo: number }
     backgroundColor: '#1d2a1a',
     pixelArt: true,
     scale: { mode: Phaser.Scale.RESIZE, width: lifeCanvas.clientWidth || 960, height: lifeCanvas.clientHeight || 600 },
-    scene: [walkScene],
+    scene: [walkScene, granaryScene],
     banner: false,
   });
 }

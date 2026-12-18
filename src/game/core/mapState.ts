@@ -86,3 +86,23 @@ export function lakeBirds(level: number): number {
 export function lakeFish(level: number): number {
   return Math.round(LAKE_FISH * Math.max(0, Math.min(1, level)));
 }
+
+/**
+ * Le niveau du grenier, vu de l'intérieur (fiche 0041), en saisons de repas de tout le village : vide, bas (moins d'une
+ * saison), moyen (moins de `GRANARY_HIGH`), haut. Ces seuils ne servent qu'à l'affichage ; ils sont dits dans l'aide.
+ */
+export const GRANARY_HIGH = 3;
+export type GranaryLevel = 'empty' | 'low' | 'medium' | 'high';
+
+export function granaryLevel(granary: number, need: number): GranaryLevel {
+  if (granary < 0.5) return 'empty';
+  const seasons = need > 0 ? granary / need : Infinity;
+  return seasons < 1 ? 'low' : seasons < GRANARY_HIGH ? 'medium' : 'high';
+}
+
+/** Claies remplies à l'intérieur du grenier, sur `slots` : proportionnelles aux saisons de repas, pleines à une de plus que « haut ». */
+export function granarySlots(granary: number, need: number, slots: number): number {
+  if (granary < 0.5) return 0;
+  const seasons = need > 0 ? granary / need : Infinity;
+  return Math.max(1, Math.min(slots, Math.round((slots * seasons) / (GRANARY_HIGH + 1))));
+}

@@ -2,7 +2,8 @@
  * La journée d'un villageois (fiche 0031) : où il se trouve à chaque instant de la saison.
  *
  * Un adulte sort de chez lui, pêche depuis sa cabane, prend sa barque jusqu'à l'îlot du grenier, à son tour dans
- * l'ordre de la rive, puis rentre. Le chef ne pêche pas : il passe au grenier au moment des repas. Les enfants jouent
+ * l'ordre de la rive, puis rentre. Le chef passe au grenier au moment des repas ; quand le grenier ne le nourrit pas, il
+ * va d'abord pêcher ce qui lui manque (fiche 0042). Les enfants jouent
  * devant chez eux. La position ne dépend que du plan, de la maison, de l'identifiant et de l'instant : aucun tirage dans
  * le hasard du moteur. Sur l'eau, la scène montre une barque (ou la glace en hiver) : voir `onWater`.
  */
@@ -10,7 +11,7 @@ import { PHASES } from './choreography';
 import { cabinPoint, doorPoint, onWater, shoreRank, type Point, type VillageMap } from './villageMap';
 import { hash01 } from './visualHash';
 
-export type Role = 'adult' | 'chief' | 'child';
+export type Role = 'adult' | 'chief' | 'chiefFishing' | 'child';
 
 interface Leg {
   t0: number;
@@ -69,6 +70,15 @@ function computeLegs(map: VillageMap, home: number, id: number, role: Role): Leg
   const h = walkHomeSpot(map, home, id);
   const c = walkCabinSpot(map, home, id);
   const g = walkGranarySpot(map, home, id);
+  if (role === 'chiefFishing') {
+    // Il pêche avec les autres, rentre, puis passe au grenier au moment des repas.
+    return [
+      { t0: PHASES.cabinLeave + l, t1: PHASES.fishStart + l, path: [h, c] },
+      { t0: PHASES.fishEnd + 0.04 + l, t1: PHASES.fishEnd + 0.1 + l, path: [c, h] },
+      { t0: PHASES.chiefGranary - PHASES.crossing - 0.04 + l, t1: PHASES.chiefGranary + l, path: [h, c, g] },
+      { t0: PHASES.chiefLeave + l, t1: PHASES.homeArrive - 0.02 + l, path: [g, c, h] },
+    ];
+  }
   if (role === 'chief') {
     return [
       { t0: PHASES.chiefGranary - PHASES.crossing - 0.04 + l, t1: PHASES.chiefGranary + l, path: [h, c, g] },
@@ -133,7 +143,7 @@ export function walkPose(map: VillageMap, home: number, id: number, role: Role, 
   for (const [i, leg] of all.entries()) {
     if (t < leg.t0) {
       // Entre l'arrivée à la cabane et le départ en barque, l'adulte pêche.
-      fishing = role === 'adult' && i === 1 && t >= PHASES.fishStart && t <= PHASES.fishEnd + 0.04;
+      fishing = (role === 'adult' || role === 'chiefFishing') && i === 1 && t >= PHASES.fishStart && t <= PHASES.fishEnd + 0.04;
       return { ...last, moving: false, fishing, afloat: onWater(map, last) };
     }
     if (t <= leg.t1) {

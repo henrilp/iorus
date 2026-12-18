@@ -22,7 +22,8 @@
  * - au grenier, il voit sa prise, ce que mange son foyer, ce qui reste et le dû, et choisit combien de poissons il
  *   porte : d'abord le dû, puis un don, au plus `giftShare` de ce qui reste de sa pêche, et toujours un poisson s'il
  *   en reste un (fiche 0035).
- * Chaque geste fixe sa ligne de conduite jusqu'au prochain changement. Le chef ne pêche ni ne verse.
+ * Chaque geste fixe sa ligne de conduite jusqu'au prochain changement. Le chef ne verse rien, et ne pêche que ce que le
+ * grenier ne lui donnera pas (fiche 0042). Une saison vécue à pied sans aller pêcher, on ne pêche rien.
  *
  * Les cartes (un rendez-vous, un moment grave) arrêtent le temps jusqu'à la réponse du joueur.
  *
@@ -55,7 +56,7 @@ import {
 import { villagerName } from '../../vie/names';
 import { LAKE_WINDOW, levelAt } from './choreography';
 import { buildVillageMap, type VillageMap } from './villageMap';
-import { speak, type Face, type Question } from './speech';
+import { ELDER_AGE, speak, type Face, type Question } from './speech';
 import { hasFished, hasGiven, type Role } from './walkChoreo';
 
 /**
@@ -91,6 +92,12 @@ export const LIFE_PACING = {
   maxCasts: 5,
   /** Délai minimal, en saisons, avant qu'une même carte revienne. */
   cooldown: 8,
+  /**
+   * Les enterrements vécus à pied (fiche 0041) : à partir de cet âge (avant, le joueur ne se déplace pas), ceux de la
+   * famille toujours ; ceux des maisons voisines et des morts de faim, au plus une fois tous les N saisons.
+   */
+  funeralFromAge: 6,
+  funeralCooldown: 4,
   /** Décennies racontées après la mort. */
   epilogueDecades: 5,
 } as const;
@@ -160,6 +167,57 @@ export interface SeasonSummary {
   lines: Line[];
 }
 
+/** Une tombe du cimetière (fiche 0041) : chaque mort a la sienne, dans l'ordre des morts. */
+export interface Grave {
+  id: number;
+  ageYears: number;
+  starved: boolean;
+  season: number;
+}
+
+/**
+ * Un enterrement (fiche 0041). Vécu à pied : la saison qui suit la mort s'ouvre à l'aube, les proches attendent au
+ * cimetière et le temps ne passe pas tant que le joueur n'est pas venu (ou n'a pas passé l'enterrement). Rien ici ne
+ * touche le moteur.
+ */
+export interface Funeral {
+  /** Les morts enterrés ce jour-là. */
+  dead: number[];
+  /** Ceux qui viennent : la famille du mort, les adultes des maisons voisines de la sienne, le chef. */
+  attendees: number[];
+  starved: boolean;
+  title: Line;
+  lines: Line[];
+  /** « gather » : on attend le joueur au cimetière ; « done » : la journée a commencé. */
+  stage: 'gather' | 'done';
+}
+
+/** Ce que la dernière saison a fait au grenier (fiche 0041, l'intérieur du grenier). */
+export interface GranaryFlows {
+  start: number;
+  deposited: number;
+  chiefTake: number;
+  relief: number;
+  /** Ce qui manquait encore à ceux que le grenier secourait. */
+  missing: number;
+  /** Ce qui s'est perdu après les repas. */
+  spoiled: number;
+  end: number;
+}
+
+/** Où le joueur doit aller (fiche 0041) : le but du moment, qu'un chemin rouge peut montrer. */
+export type GoalPlace = 'cemetery' | 'granary' | 'cabin' | 'home';
+
+export interface Goal {
+  place: GoalPlace;
+  text: Line;
+  /** Vrai pour un événement (un enterrement, les premières fois) : le chemin s'y montre par défaut. */
+  event: boolean;
+}
+
+/** Pourquoi la saison en cours se vit à pied. */
+export type WalkReason = 'child' | 'firstAdult' | 'firstChief' | 'adultDay' | 'asked' | 'funeral';
+
 /** Vivant, mort (la carte de la mort), ou la chronique racontée. */
 export type LifePhase = 'alive' | 'dead' | 'over';
 
@@ -172,7 +230,7 @@ export interface LifeSettings {
 
 /** Ce qu'un adulte fera cette saison, d'après la prévision. */
 export interface Forecast {
-  /** Faux pour le chef, qui ne pêche ni ne verse. */
+  /** Faux pour le chef, qui ne verse rien et ne pêche que ce qui lui manque. */
   actor: boolean;
   caught: number;
   /** Ce que mange son foyer cette saison. */
@@ -194,7 +252,7 @@ export interface Forecast {
  * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
  * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
  */
-export const WALK_VERSION = 5;
+export const WALK_VERSION = 6;
 
 /** Un geste du joueur, dans l'ordre où il l'a fait. */
 export type WalkInput =
@@ -327,6 +385,18 @@ export class WalkSession {
   casts: number | null = null;
   /** Villageois que le joueur veut sanctionner cette saison. */
   readonly wantsToSanction = new Set<number>();
+  /** Les tombes du cimetière, de la plus ancienne à la plus récente (fiche 0041). */
+  readonly graves: Grave[] = [];
+  /** L'enterrement de la saison en cours, s'il en est un (ou celui du joueur, après sa mort). */
+  funeral: Funeral | null = null;
+  private pendingFuneral: Omit<Funeral, 'stage'> | null = null;
+  private lastFuneralSeason = -Infinity;
+  /** Pourquoi la saison en cours se vit à pied ; null si elle passe. */
+  walkReason: WalkReason | null = null;
+  /** Ce que la dernière saison a fait au grenier. */
+  flows: GranaryFlows | null = null;
+  /** Le dernier mort de faim enterré à pied : son nom et ce qu'il restait au grenier (pour la carte du chef). */
+  lastStarved: { id: number; granary: number } | null = null;
 
   private readonly lastCard = new Map<string, number>();
   private childAnswer: 'yes' | 'later' | 'never' | null = null;
@@ -551,7 +621,7 @@ export class WalkSession {
     return !!v && isAdult(v, this.p);
   }
 
-  /** Vrai si le joueur est le chef en place : il ne pêche ni ne verse. */
+  /** Vrai si le joueur est le chef en place : il ne verse rien, et ne pêche que si le grenier ne le nourrit pas. */
   get playerIsChief(): boolean {
     return !!this.player && this.sim.state.chief?.id === this.playerId;
   }
@@ -606,6 +676,7 @@ export class WalkSession {
    * (« comme mes voisins » suit sa croyance, qui ne change pas pendant la saison : la prévision la donne).
    */
   get expectedCatch(): number {
+    if (this.playerIsChief) return this.forecast.get(this.playerId)?.caught ?? 0;
     if (this.casts !== null) return this.catchFor(this.casts);
     const r = this.conduct?.restraint;
     if (typeof r === 'number' && this.forecast.get(this.playerId)?.actor) return this.catchAt(r);
@@ -658,7 +729,9 @@ export class WalkSession {
   /** Ce que fait un villageois cette saison à l'écran : pêcher et déposer, passer au grenier en chef, ou jouer. */
   roleOf(v: Villager): Role {
     if (!isAdult(v, this.p)) return 'child';
-    return this.sim.state.chief?.id === v.id ? 'chief' : 'adult';
+    if (this.sim.state.chief?.id !== v.id) return 'adult';
+    // Le chef va pêcher quand le grenier ne le nourrit pas (fiche 0042) ; le joueur chef, lui, y va de lui-même.
+    return v.id !== this.playerId && (this.forecast.get(v.id)?.caught ?? 0) > 0 ? 'chiefFishing' : 'chief';
   }
 
   /**
@@ -729,6 +802,20 @@ export class WalkSession {
     return fish + (this.given ?? 0);
   }
 
+  /** Le visage d'un villageois pour un portrait (cartes, bandeau) : son âge, sa faim, sa place de chef. */
+  faceOf(id: number): Face | null {
+    const v = this.byId(id);
+    if (!v) return null;
+    const age = Math.floor(v.ageSeasons / this.p.seasonsPerYear);
+    const fines = v.last.sanctionsReceived + v.last.lakeSanctionsReceived;
+    return {
+      id: v.id,
+      stage: !isAdult(v, this.p) ? 'child' : age >= ELDER_AGE ? 'elder' : 'adult',
+      mood: v.hungerSeasons > 0 ? 'hungry' : fines > 0 ? 'fined' : 'neutral',
+      chief: this.sim.state.chief?.id === v.id,
+    };
+  }
+
   relation(v: Villager): Line | null {
     const name = villagerName(v.id);
     if (v.id === this.playerId) return null;
@@ -749,6 +836,8 @@ export class WalkSession {
    */
   tick(dtMs: number): boolean {
     if (this.phase !== 'alive' || this.cards.length > 0) return false;
+    // Un enterrement : les proches attendent le joueur à l'aube, le temps ne passe pas (fiche 0041).
+    if (this.walking && this.funeral?.stage === 'gather') return false;
     this.clock += dtMs;
     if (this.walking) {
       this.clock = Math.min(this.clock, LIFE_PACING.walkDayMs);
@@ -770,6 +859,7 @@ export class WalkSession {
     this.gesture({ kind: 'walk' }, () => {
       const t = this.progress;
       this.walking = true;
+      this.walkReason = 'asked';
       this.clock = t * LIFE_PACING.walkDayMs;
     });
   }
@@ -777,6 +867,57 @@ export class WalkSession {
   /** Dormir chez soi : la saison se termine tout de suite. */
   sleep(): void {
     this.endSeasonNow();
+  }
+
+  /** L'enterrement est fini (ou passé) : la journée commence. Ne change rien à la partie. */
+  endFuneral(): void {
+    if (this.funeral && this.funeral.stage === 'gather') this.funeral.stage = 'done';
+  }
+
+  /** Vrai tant que les proches attendent le joueur au cimetière. */
+  get funeralWaiting(): boolean {
+    return this.phase === 'alive' && this.walking && this.funeral?.stage === 'gather';
+  }
+
+  /** Ce que le chef joueur doit pêcher cette saison, faute de grenier (fiche 0042) ; 0 s'il n'est pas chef. */
+  get chiefTarget(): number {
+    const v = this.player;
+    return v && this.playerIsChief ? this.sim.chiefFishingTarget(v) : 0;
+  }
+
+  /** Vrai si le joueur chef doit aller pêcher cette saison : le grenier et sa réserve ne couvrent pas ses repas. */
+  get chiefMustFish(): boolean {
+    return this.chiefTarget > 1e-9;
+  }
+
+  /**
+   * Vrai s'il faut prévenir le joueur qui va dormir sans avoir pêché (fiche 0042) : dans une saison vécue, ne pas
+   * pêcher, c'est ne rien pêcher, et sa réserve ne couvre pas les repas de la saison (pour le chef : ni le grenier).
+   */
+  get sleepWithoutFishing(): boolean {
+    if (!this.walking || this.casts !== null || !this.playerAdult) return false;
+    if (this.playerIsChief) return this.chiefMustFish;
+    return (this.player?.wealth ?? 0) < this.need;
+  }
+
+  /**
+   * Le but du moment (fiche 0041) : le cimetière quand on attend le joueur à un enterrement ; à l'âge adulte, sa cabane
+   * s'il n'a pas pêché, le grenier s'il peut y porter du poisson, sa porte une fois la journée finie. Null quand la
+   * saison passe sans être vécue ou que rien ne presse.
+   */
+  goal(): Goal | null {
+    if (this.phase !== 'alive' || !this.walking || !this.player) return null;
+    const f = this.funeral;
+    if (f && f.stage === 'gather') return { place: 'cemetery', text: { key: 'life.goal.funeral', vars: { names: namesOf(f.dead) } }, event: true };
+    const event = this.walkReason !== 'adultDay' && this.walkReason !== 'asked';
+    if (this.playerAdult && !this.playerIsChief) {
+      if (this.casts === null) return { place: 'cabin', text: { key: 'life.goal.fish' }, event };
+      if (this.canGive()) return { place: 'granary', text: { key: 'life.goal.give', vars: { due: this.due } }, event };
+    }
+    if (this.playerIsChief && this.chiefMustFish && this.casts === null)
+      return { place: 'cabin', text: { key: 'life.goal.chiefFish', vars: { n: Math.ceil(this.chiefTarget - 1e-9) } }, event: true };
+    if (this.dayOver || (this.playerAdult && !this.playerIsChief)) return { place: 'home', text: { key: 'life.goal.sleep' }, event };
+    return null;
   }
 
   /** La saison se termine : un geste, qu'il vienne du temps écoulé ou du sommeil. */
@@ -800,7 +941,10 @@ export class WalkSession {
   // --- Gestes et décisions ---
 
   canFish(): boolean {
-    return this.phase === 'alive' && this.walking && this.casts === null && this.given === null && this.playerAdult && !this.playerIsChief;
+    if (this.phase !== 'alive' || !this.walking || this.casts !== null || !this.playerAdult) return false;
+    // Le chef ne pêche que si le grenier ne le nourrit pas (fiche 0042).
+    if (this.playerIsChief) return this.chiefMustFish;
+    return this.given === null;
   }
 
   /**
@@ -809,6 +953,11 @@ export class WalkSession {
    */
   fish(n: number): void {
     if (!this.canFish()) return;
+    // Le chef pêche ce qui manque à ses repas, sans lancers à choisir : le geste dit seulement qu'il est allé pêcher.
+    if (this.playerIsChief) {
+      this.gesture({ kind: 'fish', casts: 0 }, () => (this.casts = 0));
+      return;
+    }
     const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));
     this.gesture({ kind: 'fish', casts: k }, () => {
       this.casts = k;
@@ -984,6 +1133,9 @@ export class WalkSession {
 
   private endSeason(): void {
     this.lastWalked = this.walking;
+    // Une saison vécue à pied sans aller pêcher : on ne pêche rien (fiche 0042). Le chef, seulement s'il devait pêcher.
+    if (this.walking && this.player && this.casts === null && this.playerAdult && (!this.playerIsChief || this.chiefMustFish))
+      this.sim.act({ kind: 'skipFishing' });
     this.advance();
     if (this.phase === 'alive') this.startSeason();
   }
@@ -998,6 +1150,8 @@ export class WalkSession {
     this.casts = null;
     this.wantsToSanction.clear();
     this.walking = false;
+    this.walkReason = null;
+    this.funeral = null;
     const v = this.player;
     if (!v) return;
     const p = this.p;
@@ -1005,16 +1159,27 @@ export class WalkSession {
     const spring = v.ageSeasons % p.seasonsPerYear === 0;
     if (this.playerIsChief && !this.chiefWalked) {
       this.walking = true;
+      this.walkReason = 'firstChief';
       this.chiefWalked = true;
     } else if (this.playerAdult && !this.playerIsChief && this.firstWalks < LIFE_PACING.firstAdultWalks) {
       this.walking = true;
+      this.walkReason = 'firstAdult';
       this.firstWalks++;
     } else if (spring && !this.playerAdult && (LIFE_PACING.childDays as readonly number[]).includes(age)) {
       // Une journée de l'enfance : le parent montre une règle du village.
       this.walking = true;
+      this.walkReason = 'child';
       this.childDay(age);
     } else if (spring && this.playerAdult && age > p.adultAge && (age - p.adultAge) % LIFE_PACING.adultDayYears === 0) {
       this.walking = true;
+      this.walkReason = 'adultDay';
+    }
+    // Un enterrement : la journée s'ouvre au cimetière (fiche 0041).
+    if (this.pendingFuneral) {
+      this.funeral = { ...this.pendingFuneral, stage: 'gather' };
+      this.pendingFuneral = null;
+      this.walking = true;
+      this.walkReason = 'funeral';
     }
     if (spring && age >= p.adultAge && (age - p.adultAge) % LIFE_PACING.rendezvousYears === 0 && age !== this.lastRendezvousAge) this.rendezvous(age);
     this.forecastSeason = -1;
@@ -1024,6 +1189,8 @@ export class WalkSession {
   private advance(): void {
     const sim = this.sim;
     const before = new Map(sim.state.villagers.map((v) => [v.id, { age: v.ageSeasons, life: v.lifespanYears }]));
+    const snapshot = new Map(sim.state.villagers.map((v) => [v.id, { ...v, last: { ...v.last } }]));
+    const chiefBefore = sim.state.chief?.id ?? null;
     const me = this.player;
     const wealthBefore = me?.wealth ?? 0;
     const need = this.need;
@@ -1037,9 +1204,11 @@ export class WalkSession {
     if (Math.min(...now) < Math.min(...homes) || Math.max(...now) > Math.max(...homes)) this.map = this.buildMap();
     for (const v of sim.state.villagers) if (v.last.actor) this.lastShare.set(v.id, v.last.deposited);
 
+    this.flows = this.granaryFlows();
     const lines = this.familyNews(before);
     const v = this.player;
-    if (v && !this.lastWalked && lines.length > 0) this.notices.push([{ key: 'life.notice.title', vars: { age: this.ageYears } }, ...lines]);
+    const deaths = this.bury(snapshot, before, chiefBefore);
+    if (v && !this.lastWalked && lines.length + deaths.length > 0) this.notices.push([{ key: 'life.notice.title', vars: { age: this.ageYears } }, ...lines, ...deaths]);
     if (!v) {
       const b = before.get(this.playerId);
       this.deathAge = Math.floor((me?.ageSeasons ?? 0) / this.p.seasonsPerYear);
@@ -1052,9 +1221,168 @@ export class WalkSession {
     if (sim.state.chief?.id === this.playerId) this.chiefSeasons++;
     if (!isAdult(v, this.p)) this.childhood(v, before);
     lines.push(...this.villageNews(before));
-    this.summary = this.summarize(v, need, lines);
+    this.summary = this.summarize(v, need, [...lines, ...deaths]);
     this.news.push(...lines);
     this.graveMoments(v);
+  }
+
+  /** Ce que la saison qui vient d'être calculée a fait au grenier. */
+  private granaryFlows(): GranaryFlows | null {
+    const m = this.lastSeason;
+    if (!m) return null;
+    const beforeSpoil = this.granaryBefore + m.deposited - m.chiefTake - m.relief;
+    return {
+      start: this.granaryBefore,
+      deposited: m.deposited,
+      chiefTake: m.chiefTake,
+      relief: m.relief,
+      missing: m.reliefUncovered,
+      spoiled: Math.max(0, beforeSpoil - this.granaryNow),
+      end: this.granaryNow,
+    };
+  }
+
+  /**
+   * Les morts de la saison (fiche 0041) : une tombe pour chacun ; un enterrement vécu à pied la saison suivante pour
+   * ceux de la famille, des maisons voisines et les morts de faim (voir `LIFE_PACING`) ; un bandeau pour les autres.
+   * Renvoie les lignes du bandeau (les morts de la famille sont déjà dits par `familyNews`).
+   */
+  private bury(snapshot: Map<number, Villager>, before: Map<number, { age: number; life: number }>, chiefBefore: number | null): Line[] {
+    const s = this.sim.state;
+    const p = this.p;
+    const spy = p.seasonsPerYear;
+    const alive = new Set(s.villagers.map((o) => o.id));
+    const dead = [...snapshot.values()].filter((d) => !alive.has(d.id));
+    if (dead.length === 0) return [];
+    const starvedOf = (d: Villager) => {
+      const b = before.get(d.id)!;
+      return (b.age + 1) / spy < b.life;
+    };
+    const ageOf = (d: Villager) => Math.floor((d.ageSeasons + 1) / spy);
+    for (const d of dead) this.graves.push({ id: d.id, ageYears: ageOf(d), starved: starvedOf(d), season: s.season });
+
+    const me = snapshot.get(this.playerId);
+    if (!me) return [];
+    const attendees = (list: Villager[]) => this.mourners(list, snapshot, chiefBefore);
+    if (!this.player) {
+      // La mort du joueur : la caméra montre son enterrement, sans marcher.
+      this.funeral = { dead: [this.playerId], attendees: attendees([me]), starved: this.starved, title: { key: 'life.funeral.title', vars: { names: villagerName(this.playerId) } }, lines: [], stage: 'gather' };
+      return [];
+    }
+    const others = dead.filter((d) => d.id !== this.playerId);
+    const homes = [...new Set([...snapshot.values()].map((o) => o.home))].sort((a, b) => a - b);
+    const adjacent = (a: number, b: number) => Math.abs(homes.indexOf(a) - homes.indexOf(b)) === 1;
+    const family = (d: Villager) =>
+      d.id === me.parentId ||
+      d.parentId === me.id ||
+      (d.parentId !== null && d.parentId === me.parentId) ||
+      (me.parentId !== null && d.id === snapshot.get(me.parentId)?.parentId) ||
+      d.home === me.home;
+    const age = ageOf(me);
+    const anyFamily = others.some(family);
+    const anyNear = others.some((d) => adjacent(d.home, me.home) || starvedOf(d));
+    const cooled = s.season - this.lastFuneralSeason >= LIFE_PACING.funeralCooldown;
+    const walked = age >= LIFE_PACING.funeralFromAge && (anyFamily || (anyNear && cooled));
+    if (walked) {
+      this.lastFuneralSeason = s.season;
+      this.pendingFuneral = this.funeralOf(others, attendees(others), starvedOf, ageOf, snapshot, chiefBefore);
+      return [];
+    }
+    // Pas d'enterrement vécu : un bandeau, sans répéter les morts de la famille (dites par `familyNews`).
+    const told = others.filter((d) => !(d.id === me.parentId || d.parentId === me.id));
+    const out: Line[] = [];
+    const starved = told.filter(starvedOf);
+    const old = told.filter((d) => !starvedOf(d));
+    if (starved.length > 0) out.push({ key: 'life.notice.starved', vars: { n: starved.length, names: namesOf(starved.map((d) => d.id)) } });
+    if (old.length > 0) out.push({ key: 'life.notice.died', vars: { n: old.length, names: namesOf(old.map((d) => d.id)) } });
+    return out;
+  }
+
+  /** Ceux qui viennent à l'enterrement : la famille des morts, les adultes des maisons voisines des leurs, le chef. */
+  private mourners(dead: Villager[], snapshot: Map<number, Villager>, chiefBefore: number | null): number[] {
+    const s = this.sim.state;
+    const p = this.p;
+    const living = s.villagers;
+    const deadIds = new Set(dead.map((d) => d.id));
+    const homes = [...new Set([...snapshot.values()].map((o) => o.home))].sort((a, b) => a - b);
+    const out: number[] = [];
+    const add = (id: number | null | undefined) => {
+      if (id === null || id === undefined || id === this.playerId || deadIds.has(id) || out.includes(id)) return;
+      if (!living.some((o) => o.id === id)) return;
+      out.push(id);
+    };
+    for (const d of dead) {
+      add(d.parentId);
+      for (const o of living) if (o.parentId === d.id || (d.parentId !== null && o.parentId === d.parentId)) add(o.id);
+    }
+    for (const d of dead) {
+      const i = homes.indexOf(d.home);
+      for (const h of [homes[i - 1], homes[i + 1]]) {
+        if (h === undefined) continue;
+        for (const o of living) if (o.home === h && isAdult(o, p)) add(o.id);
+      }
+    }
+    add(s.chief?.id ?? chiefBefore);
+    // L'enfant vient avec son parent.
+    if (this.player && !isAdult(this.player, p)) add(this.parentId);
+    return out.slice(0, 12);
+  }
+
+  /** L'enterrement vécu : son titre, et ce que dit la carte, tiré du moteur, sans conclusion. */
+  private funeralOf(
+    dead: Villager[],
+    attendees: number[],
+    starvedOf: (d: Villager) => boolean,
+    ageOf: (d: Villager) => number,
+    snapshot: Map<number, Villager>,
+    chiefBefore: number | null,
+  ): Omit<Funeral, 'stage'> {
+    const s = this.sim.state;
+    const p = this.p;
+    const lines: Line[] = [];
+    const alive = (id: number | null) => id !== null && s.villagers.some((o) => o.id === id);
+    const shown = dead.slice(0, 4);
+    for (const d of shown) {
+      const name = villagerName(d.id);
+      if (starvedOf(d)) {
+        lines.push({ key: 'life.funeral.starved', vars: { name, age: ageOf(d), n: p.starvationSeasons } });
+        if (!isAdult(d, p) && d.parentId !== null && !alive(d.parentId)) lines.push({ key: 'life.funeral.orphan', vars: { name, parent: villagerName(d.parentId) } });
+      } else lines.push({ key: 'life.funeral.old', vars: { name, age: ageOf(d) } });
+      if (isAdult(d, p) && d.wealth >= 1) {
+        const heirs = s.villagers.filter((o) => o.parentId === d.id).length;
+        lines.push(heirs > 0 ? { key: 'life.funeral.heirs', vars: { name, wealth: Math.round(d.wealth), n: heirs } } : { key: 'life.funeral.lost', vars: { name, wealth: Math.round(d.wealth) } });
+      }
+    }
+    if (dead.length > shown.length) lines.push({ key: 'life.funeral.others', vars: { n: dead.length - shown.length } });
+    const starved = dead.some(starvedOf);
+    const f = this.flows;
+    if (starved && f) {
+      lines.push({ key: 'life.funeral.granary', vars: { start: Math.round(f.start), deposited: r1(f.deposited) } });
+      if (chiefBefore !== null) {
+        const chief = snapshot.get(chiefBefore);
+        const caught = s.villagers.find((o) => o.id === chiefBefore)?.last.caught ?? 0;
+        lines.push({ key: 'life.funeral.chiefTake', vars: { name: villagerName(chiefBefore), take: r1(f.chiefTake) } });
+        if (chief && caught > 0) lines.push({ key: 'life.funeral.chiefFished', vars: { name: villagerName(chiefBefore), caught: r1(caught) } });
+      }
+      lines.push({ key: 'life.funeral.relief', vars: { relief: r1(f.relief), missing: r1(f.missing) } });
+      const actors = s.villagers.filter((o) => o.last.actor && o.last.owed > 0);
+      if (actors.length > 0) {
+        const full = actors.filter((o) => o.last.paid >= o.last.owed - 0.01);
+        lines.push({ key: 'life.funeral.due', vars: { due: s.history.at(-1)?.due ?? s.due, paid: full.length, n: actors.length } });
+        const could = actors.filter((o) => o.last.paid < o.last.owed - 0.01 && o.last.payable >= o.last.owed - 0.01);
+        if (could.length > 0) lines.push({ key: 'life.funeral.unpaid', vars: { names: namesOf(could.map((o) => o.id)) } });
+      }
+      const richest = s.villagers
+        .filter((o) => isAdult(o, p) && o.wealth >= 1)
+        .sort((a, b) => b.wealth - a.wealth || a.id - b.id)
+        .slice(0, 3)
+        .map((o) => `${villagerName(o.id)} (${Math.round(o.wealth)})`);
+      if (richest.length > 0) lines.push({ key: 'life.funeral.richest', vars: { list: richest.join(', ') } });
+      const first = dead.find(starvedOf)!;
+      this.lastStarved = { id: first.id, granary: Math.round(f.start) };
+    }
+    if (attendees.length > 0) lines.push({ key: 'life.funeral.present', vars: { names: namesOf(attendees, 12) } });
+    return { dead: dead.map((d) => d.id), attendees, starved, title: { key: 'life.funeral.title', vars: { names: namesOf(dead.map((d) => d.id)) } }, lines };
   }
 
   /** Raconte une fois ce que l'enfant voit pour la première fois. */
@@ -1131,6 +1459,7 @@ export class WalkSession {
       if (l.relief > 0) lines.push({ key: 'life.summary.relief', vars: { relief: r1(l.relief) } });
     } else if (chief) {
       lines.push(l.chiefTake > 0 ? { key: 'life.summary.chief', vars: { take: r1(l.chiefTake), need } } : { key: 'life.summary.chiefEmpty', vars: { need } });
+      if (l.caught > 0) lines.push({ key: 'life.summary.chiefFished', vars: { caught: r1(l.caught) } });
     } else {
       const parent = this.byId(this.parentId);
       lines.push(parent ? { key: 'life.summary.child', vars: { parent: villagerName(parent.id) } } : { key: 'life.summary.alone' });
@@ -1300,6 +1629,7 @@ export class WalkSession {
           ...[this.chiefTerm('life.card.chiefTerm')].filter((l): l is Line => l !== null),
           { key: 'life.card.chiefLife', vars: { granary: Math.round(this.sim.state.granary) } },
           { key: 'life.card.chiefDue', vars: { due: this.due, max: p.dueAmountMax, need: p.consumption } },
+          ...this.chiefFacts(),
         ],
         choices: dueChoices(p.dueAmountMax).map((due) => ({
           id: `due-${due}`,
@@ -1347,6 +1677,24 @@ export class WalkSession {
         });
       }
     }
+  }
+
+  /**
+   * Des faits pour le choix du dû, sans conseil (fiche 0041) : le dernier mort de faim enterré et ce que gardait alors le
+   * grenier ; ce que rapporterait chaque dû possible, par saison, avec les foyers d'aujourd'hui.
+   */
+  private chiefFacts(): Line[] {
+    const p = this.p;
+    const out: Line[] = [];
+    const st = this.lastStarved;
+    if (st) out.push({ key: 'life.card.chiefMemory', vars: { name: villagerName(st.id), granary: st.granary } });
+    const households = this.adults().filter((v) => v.id !== this.playerId).length;
+    const list = dueChoices(p.dueAmountMax)
+      .filter((d) => d > 0)
+      .map((d) => `${d} → ${d * households}`)
+      .join(', ');
+    out.push({ key: 'life.card.dueYield', vars: { n: households, list, need: Math.round(this.need) } });
+    return out;
   }
 
   private openingCard(): Card {
@@ -1426,7 +1774,7 @@ export class WalkSession {
 
   /**
    * La ligne de conduite, dite en clair, pour rappeler ce qui s'appliquera dans les saisons rapides : rien pour un
-   * enfant, seulement les enfants pour le chef, qui ne pêche ni ne porte au grenier.
+   * enfant, seulement les enfants pour le chef, qui ne porte rien au grenier et ne pêche que ce qui lui manque.
    */
   conductLines(): Line[] {
     const c = this.conduct;
@@ -1485,7 +1833,7 @@ export class WalkSession {
     this.rendezvousCount++;
     const choices: CardChoice[] = [];
     if (this.playerIsChief) {
-      // Le chef ne pêche ni ne porte au grenier : de sa ligne de conduite, seuls les enfants comptent encore.
+      // Le chef ne porte rien au grenier et ne pêche que ce qui lui manque : de sa ligne de conduite, seuls les enfants comptent.
       choices.push({ id: 'rules', label: { key: 'life.rdv.rules' } });
       if (this.fertile(v)) choices.push({ id: 'conduct', label: { key: 'life.rdv.children' } });
     } else choices.push({ id: 'conduct', label: { key: 'life.card.changeConduct' } });
@@ -1508,6 +1856,7 @@ export class WalkSession {
   /** Après la mort : ce que deviennent la lignée et le village, décennie par décennie. */
   private epilogue(): void {
     const sim = this.sim;
+    this.funeral = null;
     const spy = this.p.seasonsPerYear;
     const show = (x: number | null) => (x === null ? '—' : `${pct(x)} %`);
     const start = show(shareOver(sim.state.history.slice(-spy)));
@@ -1586,4 +1935,10 @@ function lifeFacts(s: {
 function rulesKey(granary: boolean, lake: boolean, prefix: string): TextKey {
   const k = granary && lake ? 'both' : granary ? 'granary' : lake ? 'lake' : 'none';
   return `${prefix}.${k}` as TextKey;
+}
+
+/** Des noms, joints par des virgules ; au-delà de `max`, « … ». */
+function namesOf(ids: readonly number[], max = 4): string {
+  const names = ids.slice(0, max).map((id) => villagerName(id));
+  return ids.length > max ? `${names.join(', ')}…` : names.join(', ');
 }

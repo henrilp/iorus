@@ -330,7 +330,7 @@ describe('une vie à pied', () => {
     expect(again.state).toEqual(s.sim.state);
   });
 
-  it('le joueur chef fixe le dû puis les sanctions, et ne pêche pas pendant son mandat', () => {
+  it('le joueur chef fixe le dû puis les sanctions ; il ne verse pas, et ne pêche que si le grenier ne le nourrit pas', () => {
     expect(dueChoices(4)).toEqual([0, 1, 2, 3, 4]);
     for (let seed = 1; seed <= 80; seed++) {
       const s = new WalkSession({ ...SETTINGS, seed });
@@ -350,10 +350,13 @@ describe('une vie à pied', () => {
       expect(s.p.lakeSanctionsEnabled).toBe(true);
       expect(s.sim.state.due).toBe(4);
       expect(s.playerIsChief).toBe(true);
-      expect(s.canFish()).toBe(false);
+      expect(s.canFish()).toBe(s.walking && s.chiefMustFish);
       expect(s.canGive()).toBe(false);
+      const target = s.chiefTarget;
       s.sim.step();
       expect(s.player!.last.actor).toBe(false);
+      expect(s.player!.last.deposited).toBe(0);
+      if (target === 0) expect(s.player!.last.caught).toBe(0);
       return;
     }
     throw new Error('aucune graine où le joueur devient chef');

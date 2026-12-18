@@ -413,10 +413,6 @@ button.back {
   touch-action: manipulation;
 }
 
-.life-menu {
-  display: none;
-}
-
 .life-bar {
   position: absolute;
   top: 0.6rem;
@@ -425,65 +421,238 @@ button.back {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 0.8rem;
-  background: rgb(255 250 240 / 0.92);
+  gap: 0.4rem 0.7rem;
+  background: linear-gradient(#fffaf0f2, #f4ead6f2);
   color: #2b2620;
-  border: 1px solid #d8ccb6;
-  border-radius: 8px;
-  padding: 0.35rem 0.7rem;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+  border: 1px solid #c9b896;
+  border-radius: 12px;
+  padding: 0.3rem 0.5rem 0.3rem 0.35rem;
+  box-shadow: 0 3px 14px rgb(0 0 0 / 0.28), inset 0 1px 0 #fff;
 }
 
-.life-info {
+.life-who {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.life-bar-portrait {
+  width: 34px;
+  height: 34px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  background: #e8dcc4;
+  border: 1px solid #c9b896;
+}
+
+.life-who-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.life-who-text small {
+  color: #6b6257;
   font-variant-numeric: tabular-nums;
 }
 
-.life-clock {
-  flex: 1;
-  min-width: 5rem;
-  height: 0.45rem;
-  border-radius: 1rem;
-  background: #e8dcc4;
-  overflow: hidden;
-}
-
-.life-clock > span {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #f0c25a, #d07a5f 85%, #3a4a7a);
-}
-
-.life-buttons {
-  display: flex;
+.life-chip {
+  display: inline-flex;
+  align-items: center;
   gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 1rem;
+  background: #efe4cc;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.life-icon {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.life-sun {
+  width: 48px;
+  height: 28px;
+  flex: none;
+}
+
+.life-sun-arc {
+  fill: none;
+  stroke: #c9b896;
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+
+.life-sun-ground {
+  stroke: #8a6a48;
+  stroke-width: 1.5;
+}
+
+.life-sun-dot {
+  fill: #a8b4c4;
+}
+
+.life-sun.day .life-sun-dot {
+  fill: #f0b33a;
+  stroke: #d07a2f;
+  stroke-width: 1;
 }
 
 .life-speed {
   display: flex;
-  gap: 0.2rem;
+  gap: 0.3rem;
+  margin-left: auto;
 }
 
-.life-speed button {
+.life-bar button {
   font-size: 0.85rem;
-  padding: 0.2rem 0.45rem;
+  padding: 0.25rem 0.6rem;
   background: #fffaf0;
   color: #2b2620;
-  border-color: #d8ccb6;
-  font-variant-numeric: tabular-nums;
+  border: 1px solid #c9b896;
+  border-radius: 8px;
 }
 
-.life-speed button[aria-pressed='true'] {
+.life-bar button.life-icon-button {
+  min-width: 2.1rem;
+  font-weight: 700;
+}
+
+.life-bar button[aria-pressed='true'],
+.life-bar button[aria-expanded='true'] {
   background: #8f4a37;
   color: #fff;
   border-color: #8f4a37;
 }
 
-.life-buttons button {
+.life-bar button.life-walk {
+  background: #8f4a37;
+  color: #fff;
+  border-color: #8f4a37;
+}
+
+.life-drawer {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.35rem 0 0.15rem;
+  border-top: 1px solid #d8ccb6;
+}
+
+.life-path-modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
   font-size: 0.85rem;
-  padding: 0.2rem 0.55rem;
+  color: #6b6257;
+}
+
+.life-goal {
+  position: absolute;
+  top: 4.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 1.2rem);
+  background: rgb(43 38 32 / 0.88);
+  color: #fffaf0;
+  border: 1px solid #d8402f;
+  border-radius: 2rem;
+  padding: 0.3rem 0.35rem 0.3rem 0.7rem;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.3);
+  animation: life-rise 0.3s ease-out;
+}
+
+.life-goal-pin {
+  width: 0.8rem;
+  height: 0.8rem;
+  flex: none;
+  border-radius: 50%;
+  background: #d8402f;
+  box-shadow: 0 0 0 3px rgb(216 64 47 / 0.35);
+  animation: life-pulse 1.4s ease-in-out infinite;
+}
+
+.life-goal-text {
+  font-size: 0.9rem;
+}
+
+.life-goal button {
+  font-size: 0.85rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 2rem;
   background: #fffaf0;
   color: #2b2620;
-  border-color: #d8ccb6;
+  border: 1px solid #c9b896;
+  white-space: nowrap;
+}
+
+.life-goal button.primary {
+  background: #d8402f;
+  color: #fff;
+  border-color: #d8402f;
+}
+
+.life-hint {
+  position: absolute;
+  top: 7.4rem;
+  left: 0.6rem;
+  width: min(22rem, calc(100% - 1.2rem));
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  background: #fffaf0;
+  color: #2b2620;
+  border: 1px solid #c9b896;
+  border-left: 4px solid #d8402f;
+  border-radius: 10px;
+  padding: 0.5rem 2rem 0.5rem 0.6rem;
+  font-size: 0.88rem;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.25);
+  animation: life-rise 0.3s ease-out;
+}
+
+.life-hint p {
+  margin: 0 0 0.3rem;
+}
+
+.life-hint p:last-child {
+  margin-bottom: 0;
+}
+
+.life-hint-portrait {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  background: #e8dcc4;
+}
+
+@keyframes life-rise {
+  from {
+    opacity: 0;
+    transform: translate(var(--tx, 0), 6px);
+  }
+}
+
+.life-goal {
+  --tx: -50%;
+}
+
+@keyframes life-pulse {
+  50% {
+    box-shadow: 0 0 0 6px rgb(216 64 47 / 0.1);
+  }
 }
 
 .life-prompt {
@@ -492,14 +661,15 @@ button.back {
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 2rem);
-  background: rgb(43 38 32 / 0.85);
+  background: rgb(43 38 32 / 0.88);
   color: #fffaf0;
-  padding: 0.35rem 0.9rem;
-  border: none;
+  padding: 0.4rem 1rem;
+  border: 1px solid rgb(255 250 240 / 0.25);
   border-radius: 2rem;
   text-align: center;
   font: inherit;
   cursor: pointer;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.3);
 }
 
 .life-panel,
@@ -742,8 +912,112 @@ button.back {
 }
 
 .life-card h2 {
-  margin: 0.2rem 0 0.5rem;
+  margin: 0.2rem 0 0.3rem;
   font-size: 1.3rem;
+}
+
+.life-card {
+  animation: life-card-in 0.25s ease-out;
+  background: linear-gradient(#fffaf0, #f6ecd8);
+  border-top: 4px solid #8f4a37;
+}
+
+@keyframes life-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.life-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 0.4rem;
+}
+
+.life-card-head .life-speaker {
+  margin: 0;
+}
+
+.life-card-portrait {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  image-rendering: pixelated;
+  border-radius: 10px;
+  background: #e8dcc4;
+  border: 1px solid #c9b896;
+}
+
+.life-panel.inside {
+  left: auto;
+  right: 0.8rem;
+  top: 4.4rem;
+  bottom: 0.8rem;
+  transform: none;
+  width: min(26rem, 44%);
+  max-height: none;
+}
+
+.life-panel.funeral {
+  left: auto;
+  right: 0.8rem;
+  top: 4.4rem;
+  bottom: auto;
+  transform: none;
+  width: min(25rem, 42%);
+  max-height: calc(100% - 5.2rem);
+  border-top: 4px solid #6c6962;
+}
+
+.life-mourners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.3rem 0 0.6rem;
+}
+
+.life-mourners figure {
+  margin: 0;
+  text-align: center;
+  font-size: 0.72rem;
+  color: #6b6257;
+}
+
+.life-mourner {
+  display: block;
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  background: #e8dcc4;
+}
+
+.life-level {
+  font-weight: 600;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  background: #efe4cc;
+}
+
+.life-level-empty {
+  background: #f1d2cc;
+  color: #7a2018;
+}
+
+.life-level-low {
+  background: #f4e0c4;
+}
+
+.life-level-high {
+  background: #dcebcc;
+}
+
+.life-flows {
+  margin: 0.2rem 0 0.6rem;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
 }
 
 .life-speaker {
@@ -832,34 +1106,45 @@ button.back {
     top: 0.4rem;
     left: 0.4rem;
     right: 0.4rem;
-    gap: 0.35rem 0.5rem;
-    padding: 0.3rem 0.5rem;
+    gap: 0.3rem 0.4rem;
+    padding: 0.25rem 0.4rem;
   }
-  .life-bar .life-buttons {
+  .life-bar-portrait {
+    width: 28px;
+    height: 28px;
+  }
+  .life-chip {
+    font-size: 0.8rem;
+    padding: 0.1rem 0.4rem;
+  }
+  .life-sun {
     display: none;
   }
-  .life-bar.open .life-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    width: 100%;
-  }
-  .life-bar .life-menu {
-    display: inline-block;
-    margin-left: auto;
+  .life-goal {
+    --tx: 0;
+    top: 3.6rem;
+    left: 0.4rem;
+    right: 0.4rem;
+    transform: none;
+    max-width: none;
     font-size: 0.85rem;
-    padding: 0.2rem 0.55rem;
-    background: #fffaf0;
-    color: #2b2620;
-    border-color: #d8ccb6;
   }
-  .life-bar .life-menu[aria-expanded='true'] {
-    background: #8f4a37;
-    color: #fff;
-    border-color: #8f4a37;
+  .life-goal-text {
+    flex: 1;
   }
-  .life-clock {
-    order: 10;
-    flex-basis: 100%;
+  .life-hint {
+    top: 6.6rem;
+    left: 0.4rem;
+    width: calc(100% - 0.8rem);
+  }
+  .life-panel.inside,
+  .life-panel.funeral {
+    left: 0.5rem;
+    right: 0.5rem;
+    top: 47%;
+    bottom: 0.5rem;
+    width: auto;
+    max-height: none;
   }
   .life-panel {
     bottom: 0.5rem;
@@ -879,4 +1164,21 @@ button.back {
     top: auto;
     bottom: 3.5rem;
   }
+}
+
+.home .field.check {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.home .field.check input {
+  width: auto;
+}
+
+/* La fin d'une vie : la carte descend, pour laisser voir l'enterrement au cimetière (fiche 0041). */
+.life-card-wrap:has(.life-card-death) {
+  place-items: end center;
+  background: rgb(20 18 14 / 0.2);
 }

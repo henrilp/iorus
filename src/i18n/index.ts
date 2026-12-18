@@ -45,9 +45,18 @@ export function onLangChange(listener: () => void): void {
   listeners.push(listener);
 }
 
-/** Texte du jeu, avec ses variables : tr('hud.year', { year: 3 }). */
+/**
+ * Texte du jeu, avec ses variables : tr('hud.year', { year: 3 }). Un accord en nombre s'écrit `{n|an|ans}` : le
+ * singulier pour 0 et 1 en français, pour 1 seulement en anglais.
+ */
 export function tr(key: TextKey, vars: Record<string, string | number> = {}): string {
-  return DICTS[lang][key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`));
+  return DICTS[lang][key]
+    .replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (_, name: string, one: string, many: string) => {
+      // Un nombre déjà mis en forme (« 0,5 ») se relit aussi.
+      const n = Math.abs(Number(String(vars[name]).replace(/\s/g, '').replace(',', '.')));
+      return (lang === 'fr' ? n < 2 : n === 1) ? one : many;
+    })
+    .replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`));
 }
 
 /** Texte bilingue venu des registres du moteur. */

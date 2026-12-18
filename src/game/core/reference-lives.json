@@ -3,7 +3,7 @@
   "name": "village mêlé, graine 7",
   "trace": {
    "engine": 7,
-   "walk": 5,
+   "walk": 6,
    "settings": {
     "seed": 7,
     "size": 12,
@@ -587,6 +587,14 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
      "kind": "season"
     },
     {
@@ -614,6 +622,14 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
      "kind": "season"
     },
     {
@@ -628,7 +644,7 @@
     },
     {
      "kind": "give",
-     "fish": 1
+     "fish": 2
     },
     {
      "kind": "season"
@@ -709,6 +725,10 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
@@ -728,6 +748,10 @@
     },
     {
      "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -755,6 +779,10 @@
      "kind": "walk"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
@@ -773,10 +801,18 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
      "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -803,13 +839,21 @@
      "kind": "walk"
     },
     {
-     "kind": "season"
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
     },
     {
      "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -821,6 +865,10 @@
      "kind": "walk"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "rules",
      "granary": false,
      "lake": false,
@@ -828,6 +876,10 @@
     },
     {
      "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -873,7 +925,8 @@
      "kind": "walk"
     },
     {
-     "kind": "season"
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -883,6 +936,13 @@
     },
     {
      "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "rules",
@@ -897,10 +957,18 @@
      "kind": "walk"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
      "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -939,6 +1007,10 @@
      "kind": "walk"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
@@ -950,6 +1022,10 @@
      "granary": true,
      "lake": false,
      "due": 0.3
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -1006,10 +1082,18 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
      "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -1033,9 +1117,6 @@
      "kind": "season"
     },
     {
-     "kind": "walk"
-    },
-    {
      "kind": "season"
     },
     {
@@ -1116,6 +1197,10 @@
     },
     {
      "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "rules",
@@ -1194,6 +1279,14 @@
     },
     {
      "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 1
     },
     {
      "kind": "season"
@@ -1472,13 +1565,13 @@
     }
    ]
   },
-  "fingerprint": "d0bc244ba43c17dd"
+  "fingerprint": "73cdc3120a70b390"
  },
  {
   "name": "village de profiteurs, graine 42",
   "trace": {
    "engine": 7,
-   "walk": 5,
+   "walk": 6,
    "settings": {
     "seed": 42,
     "size": 12,
@@ -1736,6 +1829,14 @@
      "choice": "keep"
     },
     {
+     "kind": "fish",
+     "casts": 1
+    },
+    {
+     "kind": "give",
+     "fish": 3
+    },
+    {
      "kind": "season"
     },
     {
@@ -2080,6 +2181,14 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 4
+    },
+    {
+     "kind": "give",
+     "fish": 2
+    },
+    {
      "kind": "season"
     },
     {
@@ -2249,6 +2358,10 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "rules",
      "granary": true,
      "lake": false,
@@ -2372,6 +2485,10 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
@@ -2379,6 +2496,10 @@
     },
     {
      "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "rules",
@@ -2517,6 +2638,10 @@
      "kind": "walk"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
@@ -2534,6 +2659,10 @@
     },
     {
      "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "rules",
@@ -2581,9 +2710,6 @@
      "kind": "season"
     },
     {
-     "kind": "walk"
-    },
-    {
      "kind": "season"
     },
     {
@@ -2591,6 +2717,10 @@
     },
     {
      "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -2610,13 +2740,13 @@
     }
    ]
   },
-  "fingerprint": "3e2a5224aff9cfde"
+  "fingerprint": "40178ac3140a9f19"
  },
  {
   "name": "sanctions autorisées, graine 3",
   "trace": {
    "engine": 7,
-   "walk": 5,
+   "walk": 6,
    "settings": {
     "seed": 3,
     "size": 12,
@@ -3572,6 +3702,10 @@
      "kind": "season"
     },
     {
+     "kind": "fish",
+     "casts": 2
+    },
+    {
      "kind": "sanction",
      "targetId": 0,
      "domain": "granary"
@@ -3585,6 +3719,6 @@
     }
    ]
   },
-  "fingerprint": "436425a8d3e6d872"
+  "fingerprint": "14a74b12087f0758"
  }
 ]

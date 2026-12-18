@@ -6,6 +6,7 @@
  * voisines dans le moteur. L'arc couvre environ la moitié du tour au départ et grandit par ses deux bouts. Un déversoir,
  * au nord, sépare les deux bouts : l'arc ne se referme jamais, comme les deux bouts de la rive ne sont pas voisins.
  * Chaque maison a sa cabane de pêche sur l'eau et sa barque. Le grenier est sur un îlot, face au milieu de l'arc.
+ * Le cimetière est derrière les maisons, au sud-ouest, dans la clairière (fiche 0041) : une tombe par mort, rangée par rangée.
  *
  * L'eau n'est pas un obstacle : on la traverse en barque (en hiver, sur la glace), à la même vitesse qu'à pied.
  * La cabane, la barque, la glace, l'îlot et le déversoir sont du décor : ils ne changent aucune règle.
@@ -62,6 +63,8 @@ export interface VillageMap {
   granary: Rect;
   /** Le déversoir : l'eau sort du lac au nord, entre les deux bouts de l'arc. */
   spillway: { angle: number; halfAngle: number; channel: Rect };
+  /** Le cimetière, derrière les maisons (fiche 0041). Du décor : il ne bloque pas la marche. */
+  cemetery: Rect;
   trees: Tree[];
 }
 
@@ -80,6 +83,14 @@ export const CABIN_SIZE = { width: 20, height: 16 } as const;
 const GRANARY_SIZE = { width: 74, height: 62 } as const;
 const MARGIN = 260;
 const MIN_HOUSE_RADIUS = 360;
+/** Le cimetière : sa taille, et où il est, derrière les maisons (angle depuis le sud, vers l'ouest, et distance aux maisons). */
+const CEMETERY_SIZE = { width: 156, height: 104 } as const;
+const CEMETERY_ANGLE = 0.34;
+const CEMETERY_BEHIND = 150;
+/** Tombes par rangée, et rangées : au-delà, les plus anciennes rejoignent le tas de pierres commun. */
+export const GRAVE_COLUMNS = 8;
+export const GRAVE_ROWS = 5;
+export const GRAVE_SLOTS = GRAVE_COLUMNS * GRAVE_ROWS;
 /** Rayon d'un personnage, pour les collisions. */
 export const BODY_RADIUS = 6;
 
@@ -126,8 +137,11 @@ export function buildVillageMap(minHome: number, maxHome: number, startCount = m
     islet,
     granary,
     spillway: { angle: NORTH, halfAngle: SPILLWAY_HALF, channel: { x: 0, y: 0, width: 0, height: 0 } },
+    cemetery: { x: 0, y: 0, ...CEMETERY_SIZE },
     trees: [],
   };
+  const yard = polar(map, SOUTH + CEMETERY_ANGLE, houseRadius + CEMETERY_BEHIND);
+  map.cemetery = { x: yard.x - CEMETERY_SIZE.width / 2, y: yard.y - CEMETERY_SIZE.height / 2, ...CEMETERY_SIZE };
   const top = center.y - shoreRadius(map, NORTH);
   map.spillway.channel = { x: center.x - 22, y: 0, width: 44, height: top + 8 };
   map.shore = Array.from({ length: 180 }, (_, i) => {
@@ -235,6 +249,7 @@ function plantTrees(map: VillageMap): Tree[] {
       const fromCenter = dist(p, map.center);
       if (fromCenter < map.houseRadius + 60) continue;
       if (inRect(p, map.spillway.channel, 30) || nearSpillway(map, angleOf(map, p), 0.02)) continue;
+      if (inRect(p, map.cemetery, 34)) continue;
       // Plus dense loin du village : une clairière derrière les maisons, la forêt au bord du monde.
       const edge = Math.min(p.x, p.y, map.width - p.x, map.height - p.y);
       const density = edge < 150 ? 0.95 : fromCenter < map.houseRadius + 180 ? 0.12 : 0.4;
@@ -273,13 +288,54 @@ export function moveBody(map: VillageMap, from: Point, dx: number, dy: number, o
   return from;
 }
 
-/** Les lieux où le joueur peut agir : le grenier (sur l'îlot), sa cabane (pêcher), sa porte (dormir). */
-export type Place = 'granary' | 'cabin' | 'home' | null;
+/** Les lieux où le joueur peut agir : le grenier (sur l'îlot), sa cabane (pêcher), sa porte (dormir), le cimetière. */
+export type Place = 'granary' | 'cabin' | 'home' | 'cemetery' | null;
 
 /** Où se trouve le joueur, pour les gestes. `home` : l'emplacement de sa maison. */
 export function placeAt(map: VillageMap, p: Point, home: number): Place {
   if (inEllipse(p, map.islet, 1.35)) return 'granary';
+  if (inRect(p, map.cemetery, 14)) return 'cemetery';
   if (dist(p, cabinPoint(map, home)) < 40) return 'cabin';
   if (dist(p, doorPoint(map, home)) < 34) return 'home';
   return null;
+}
+
+/** Le milieu du cimetière. */
+export function cemeteryCenter(map: VillageMap): Point {
+  const c = map.cemetery;
+  return { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+}
+
+/**
+ * La place d'une tombe dans le cimetière, par rang d'ancienneté parmi les tombes montrées (0 : la plus ancienne), rangée
+ * par rangée depuis le haut. Le haut du cimetière garde la place du tas de pierres commun.
+ */
+export function graveSpot(map: VillageMap, slot: number): Point {
+  const c = map.cemetery;
+  const i = Math.max(0, Math.min(GRAVE_SLOTS - 1, Math.floor(slot)));
+  const col = i % GRAVE_COLUMNS;
+  const row = Math.floor(i / GRAVE_COLUMNS);
+  const dx = (c.width - 24) / (GRAVE_COLUMNS - 1);
+  const dy = (c.height - 34) / (GRAVE_ROWS - 1);
+  return { x: c.x + 12 + col * dx, y: c.y + 26 + row * dy };
+}
+
+/** Le tas de pierres commun, où vont les plus anciennes tombes quand les rangées sont pleines. */
+export function cairnPoint(map: VillageMap): Point {
+  const c = map.cemetery;
+  return { x: c.x + c.width - 16, y: c.y + 10 };
+}
+
+/**
+ * Où se tiennent les présents d'un enterrement : en demi-cercle devant les tombes, à distance égale, dans l'ordre
+ * donné. Ne dépend que du plan et du rang.
+ */
+export function mournerSpot(map: VillageMap, graves: readonly Point[], rank: number, count: number): Point {
+  const fallback = cemeteryCenter(map);
+  const cx = graves.length > 0 ? graves.reduce((a, g) => a + g.x, 0) / graves.length : fallback.x;
+  const cy = graves.length > 0 ? graves.reduce((a, g) => a + g.y, 0) / graves.length : fallback.y;
+  const n = Math.max(1, count);
+  const a = Math.PI * (0.12 + (0.76 * (rank + 0.5)) / n);
+  const spread = Math.max(0, Math.max(...graves.map((g) => Math.abs(g.x - cx)), 0));
+  return { x: cx + (30 + spread) * Math.cos(a), y: cy + 8 + 22 * Math.sin(a) };
 }
