@@ -2,10 +2,25 @@
  * L'accueil du jeu : une première vie guidée (fiche 0041), vivre une vie à pied (fiche 0030), ou régler un village et le
  * regarder (fiche 0019).
  */
-import { tr } from '../../i18n';
-import { LIFE_PARAMS, LIFE_SIZE, type Composition } from '../../sim';
+import { getLang, tr } from '../../i18n';
+import { LIFE_PARAMS, LIFE_SIZE, canonicalJson, type Composition } from '../../sim';
+import { playable, type SavedLife } from '../core/lifeStore';
 import type { LifeSettings } from '../core/walk';
 import { el } from './dom';
+import { line } from './life';
+
+/** Les vies gardées dans le navigateur, et ce qu'on peut en faire depuis l'accueil (fiche 0043). */
+export interface LivesView {
+  list(): SavedLife[];
+  /** Un mot à montrer en haut de la liste (une vie reçue, un code illisible). */
+  notice: string | null;
+  /** Reprendre une vie en cours, ou revoir une vie finie (sa frise, les vies de la graine). */
+  resume(life: SavedLife): void;
+  remove(life: SavedLife): void;
+  /** Le lien de la vie. */
+  share(life: SavedLife): Promise<string>;
+  importCode(text: string): Promise<void>;
+}
 
 type Village = 'mix' | 'free';
 
@@ -41,7 +56,87 @@ export function defaultLife(): LifeChoice {
   };
 }
 
-export function renderHome(root: HTMLElement, life: LifeChoice, onLife: (c: LifeChoice) => void, onWatch: () => void): void {
+/** Le nom du village d'une vie gardée : l'un des deux proposés, ou un autre (une vie reçue d'un autre réglage). */
+function villageName(settings: LifeSettings): string {
+  const key = canonicalJson(settings.composition);
+  for (const [k, c] of Object.entries(VILLAGES)) if (canonicalJson(c) === key) return tr(`home.village.${k as Village}`);
+  return tr('lives.village.other');
+}
+
+/** Une vie gardée, en une ligne : quand, quelle graine, où elle en est ; et ses gestes. */
+function lifeItem(l: SavedLife, view: LivesView): HTMLElement {
+  const ok = playable(l);
+  const date = new Date(l.savedAt).toLocaleDateString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' });
+  const fact = l.facts?.[0];
+  const state = !ok
+    ? tr('lives.oldVersion', { engine: l.trace.engine, walk: l.trace.walk })
+    : l.over && fact
+      ? tr('lives.over', { life: line(fact.value) })
+      : tr('lives.alive', { age: l.ageYears });
+  const buttons: HTMLElement[] = [];
+  if (ok) {
+    const go = el('button', { type: 'button', class: 'primary' }, tr(l.over ? 'lives.review' : l.shared ? 'lives.continueShared' : 'lives.resume'));
+    go.addEventListener('click', () => view.resume(l));
+    buttons.push(go);
+  }
+  const share = el('button', { type: 'button' }, tr('lives.share'));
+  const out = el('div', { class: 'lives-share', hidden: true });
+  share.addEventListener('click', async () => {
+    const url = await view.share(l);
+    const field = el('input', { type: 'text', readonly: true, value: url, 'aria-label': tr('lives.link') });
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } catch {
+      // Le presse-papiers est refusé : le lien reste dans le champ.
+    }
+    out.replaceChildren(el('small', {}, tr(copied ? 'lives.copied' : 'lives.copyThis')), field);
+    out.hidden = false;
+    field.select();
+  });
+  buttons.push(share);
+  const del = el('button', { type: 'button', class: 'link' }, tr('lives.remove'));
+  del.addEventListener('click', () => {
+    if (confirm(tr('lives.removeConfirm'))) view.remove(l);
+  });
+  buttons.push(del);
+  return el(
+    'li',
+    { class: ok ? '' : 'old' },
+    el(
+      'div',
+      { class: 'lives-what' },
+      el('strong', {}, tr('lives.seed', { seed: l.trace.settings.seed })),
+      ` · ${villageName(l.trace.settings)}${l.guided ? ` · ${tr('lives.guided')}` : ''}${l.shared ? ` · ${tr('lives.shared')}` : ''}`,
+      el('br'),
+      el('small', {}, `${date} · ${state}`),
+    ),
+    el('div', { class: 'lives-buttons' }, ...buttons),
+    out,
+  );
+}
+
+/** « Tes vies » : les vies gardées dans ce navigateur, et un champ pour ajouter une vie reçue. */
+function livesCard(view: LivesView): HTMLElement {
+  const lives = view.list();
+  const field = el('input', { type: 'text', name: 'code', placeholder: tr('lives.importPlaceholder'), 'aria-label': tr('lives.importPlaceholder') });
+  const add = el('button', { type: 'button' }, tr('lives.import'));
+  add.addEventListener('click', () => {
+    if (field.value.trim() !== '') void view.importCode(field.value);
+  });
+  return el(
+    'article',
+    { class: 'home-card lives' },
+    el('h3', {}, tr('lives.title')),
+    view.notice ? el('p', { class: 'lives-notice', role: 'status' }, view.notice) : '',
+    lives.length > 0 ? el('ul', { class: 'lives-list' }, ...lives.map((l) => lifeItem(l, view))) : el('p', { class: 'help' }, tr('lives.none')),
+    el('p', { class: 'help' }, tr('lives.where')),
+    el('div', { class: 'lives-import' }, field, add),
+  );
+}
+
+export function renderHome(root: HTMLElement, life: LifeChoice, onLife: (c: LifeChoice) => void, onWatch: () => void, lives: LivesView): void {
   const village = el(
     'select',
     { name: 'village' },
@@ -72,6 +167,8 @@ export function renderHome(root: HTMLElement, life: LifeChoice, onLife: (c: Life
       el('h2', {}, tr('home.heading')),
       el('p', { class: 'lead' }, tr('home.lead')),
       el('article', { class: 'home-card main' }, el('h3', {}, tr('home.first.title')), el('p', {}, tr('home.first.text', { seed: GUIDED_SEED })), first),
+      // Les vies gardées, avant d'en commencer une autre.
+      livesCard(lives),
       el(
         'article',
         { class: 'home-card' },

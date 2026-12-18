@@ -609,5 +609,32 @@
   "life.goal.to.home": "Rentre chez toi.",
   "life.goal.to.villager": "Va parler à {name}.",
 
-  "life.summary.chiefFished": "Le grenier ne suffisant pas, tu as pêché ce qui manquait : {caught}."
+  "life.summary.chiefFished": "Le grenier ne suffisant pas, tu as pêché ce qui manquait : {caught}.",
+
+  "life.bar.home": "Accueil (ta vie est gardée)",
+  "lives.title": "Tes vies",
+  "lives.none": "Aucune vie gardée pour l’instant. Chaque vie l’est à chaque saison, dans ce navigateur.",
+  "lives.where": "Tes vies restent dans ce navigateur : rien n’est envoyé nulle part. Pour en montrer une, partage son lien. Une vie jouée avec une version précédente du jeu ne se reprend plus, mais ce qu’elle a été reste écrit.",
+  "lives.seed": "Graine {seed}",
+  "lives.guided": "guidée",
+  "lives.shared": "partagée",
+  "lives.village.other": "un autre village",
+  "lives.alive": "en cours, {age} {age|an|ans}",
+  "lives.over": "finie : {life}",
+  "lives.oldVersion": "version précédente du jeu (moteur {engine}, vie à pied {walk})",
+  "lives.resume": "Reprendre",
+  "lives.continueShared": "Continuer cette vie",
+  "lives.review": "Revoir",
+  "lives.share": "Partager",
+  "lives.link": "Lien de la vie",
+  "lives.copied": "Lien copié : envoie-le à qui tu veux.",
+  "lives.copyThis": "Copie ce lien pour le partager :",
+  "lives.remove": "Oublier",
+  "lives.removeConfirm": "Oublier cette vie ? Elle sera effacée de ce navigateur.",
+  "lives.import": "Ajouter",
+  "lives.importPlaceholder": "Colle le lien ou le code d’une vie reçue",
+  "lives.imported": "Une vie partagée a rejoint tes vies (graine {seed}).",
+  "lives.unreadable": "Ce lien ou ce code ne se lit pas : il est peut-être incomplet.",
+
+  "lives.already": "Cette vie est déjà dans tes vies."
 }

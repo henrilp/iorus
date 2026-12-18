@@ -609,5 +609,32 @@
   "life.goal.to.home": "Go home.",
   "life.goal.to.villager": "Go and talk to {name}.",
 
-  "life.summary.chiefFished": "As the granary was not enough, you caught what was missing: {caught}."
+  "life.summary.chiefFished": "As the granary was not enough, you caught what was missing: {caught}.",
+
+  "life.bar.home": "Home (your life is kept)",
+  "lives.title": "Your lives",
+  "lives.none": "No life kept yet. Each life is kept every season, in this browser.",
+  "lives.where": "Your lives stay in this browser: nothing is sent anywhere. To show one, share its link. A life played with an earlier version of the game can no longer be resumed, but what it was remains written.",
+  "lives.seed": "Seed {seed}",
+  "lives.guided": "guided",
+  "lives.shared": "shared",
+  "lives.village.other": "another village",
+  "lives.alive": "in progress, age {age}",
+  "lives.over": "over: {life}",
+  "lives.oldVersion": "earlier version of the game (engine {engine}, life on foot {walk})",
+  "lives.resume": "Resume",
+  "lives.continueShared": "Continue this life",
+  "lives.review": "Look back",
+  "lives.share": "Share",
+  "lives.link": "Link to the life",
+  "lives.copied": "Link copied: send it to whoever you like.",
+  "lives.copyThis": "Copy this link to share it:",
+  "lives.remove": "Forget",
+  "lives.removeConfirm": "Forget this life? It will be erased from this browser.",
+  "lives.import": "Add",
+  "lives.importPlaceholder": "Paste the link or code of a life you received",
+  "lives.imported": "A shared life has joined your lives (seed {seed}).",
+  "lives.unreadable": "This link or code cannot be read: it may be incomplete.",
+
+  "lives.already": "This life is already among your lives."
 }

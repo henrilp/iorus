@@ -40,6 +40,12 @@ export interface LifeHooks {
   /** Entrer dans le grenier, et en sortir : la vue d'intérieur (fiche 0041). */
   enterGranary(): void;
   leaveGranary(): void;
+  /** Garder la vie dans le navigateur (fiche 0043). */
+  persist(): void;
+  /** Le lien de cette vie, à partager. */
+  share(): Promise<string>;
+  /** Revenir à l'accueil ; la vie est gardée. */
+  home(): void;
 }
 
 /** Quand montrer le chemin rouge : aux événements (par défaut), toujours, ou jamais. */
@@ -188,7 +194,10 @@ export class LifeUI {
     this.book = book;
     this.guide = options.guided ? new Guide(session) : null;
     root.replaceChildren(this.bar, this.goalBox, this.hintBox, this.prompt, this.panelBox, this.toast, this.cardBox, this.timelineBox);
-    this.toast.addEventListener('click', () => this.hideToast());
+    // Un bandeau à lire (un lien à copier) ne se ferme que par sa croix.
+    this.toast.addEventListener('click', () => {
+      if (!this.toast.classList.contains('sticky')) this.hideToast();
+    });
     // Une vie reprise à un geste a déjà vécu ses récits : on ne les remontre pas.
     this.storiesTaken = session.stories.length;
     this.noticesTaken = session.notices.length;
@@ -214,8 +223,9 @@ export class LifeUI {
     this.renderPrompt();
   }
 
+  /** Un panneau, une carte, la frise ou le menu ouvert : le joueur ne bouge plus et le temps s'arrête. */
   busy(): boolean {
-    return this.panel !== null || this.session.cards.length > 0 || !this.timelineBox.hidden;
+    return this.panel !== null || this.session.cards.length > 0 || !this.timelineBox.hidden || this.menuOpen;
   }
 
   // --- Ce que la scène dit à l'interface ---
@@ -329,8 +339,14 @@ export class LifeUI {
     else this.hooks.walkTo(id);
   }
 
+  /** Garder la vie dans le navigateur, telle qu'elle est (fiche 0043). */
+  persist(): void {
+    this.hooks.persist();
+  }
+
   /** Une saison vient de se terminer : bilan, cartes. */
   seasonEnded(): void {
+    this.hooks.persist();
     const sum = this.session.summary;
     // Le bilan d'une saison vécue à pied ; les saisons rapides passent sans bilan, le rendez-vous les résume.
     if (sum && this.session.phase === 'alive' && this.session.lastWalked) this.showToast(sum.lines.map(line));
@@ -417,10 +433,32 @@ export class LifeUI {
       this.button('life.bar.neighbors', () => this.open('neighbors')),
       this.button('life.bar.rules', () => this.open('rules')),
       this.button('life.bar.help', () => this.open('help')),
+      this.shareButton(),
+      this.button('life.bar.home', () => this.hooks.home()),
       el('div', { class: 'life-path-modes' }, el('span', {}, tr('life.path.title')), ...modes),
     );
     this.bar.classList.toggle('open', this.menuOpen);
     this.bar.replaceChildren(who, season, reserve, dial, speed, menu, drawer);
+  }
+
+  /**
+   * « Partager cette vie » : le lien est copié s'il peut l'être, et montré dans un champ pour le copier à la main sinon
+   * (fiche 0043). Rien n'est envoyé : c'est le joueur qui le transmet.
+   */
+  private shareButton(): HTMLButtonElement {
+    const b = el('button', { type: 'button' }, tr('lives.share'));
+    b.addEventListener('click', async () => {
+      const url = await this.hooks.share();
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch {
+        // Le presse-papiers est refusé : le lien est montré.
+      }
+      this.showToast([tr(copied ? 'lives.copied' : 'lives.copyThis'), url], true);
+    });
+    return b;
   }
 
   /** Avance la jauge de la saison sans tout redessiner. */
@@ -1092,6 +1130,7 @@ export class LifeUI {
     if (c.id === 'new') return this.hooks.newLife();
     if (c.id === 'timeline') return this.openTimeline();
     s.resolve(c);
+    this.hooks.persist();
     this.cardShown = null;
     if (c.id === 'conduct') this.open('conduct');
     else if (c.id === 'rules') this.open('rules');
@@ -1116,7 +1155,7 @@ export class LifeUI {
       el('p', { class: 'help' }, tr('life.timeline.help')),
       this.timelineList(s.timeline()),
       ...this.livesTable(),
-      el('div', { class: 'life-row life-card-choices' }, close),
+      el('div', { class: 'life-row life-card-choices' }, this.shareButton(), close),
     );
     this.timelineBox.replaceChildren(box);
     this.timelineBox.hidden = false;
@@ -1178,12 +1217,19 @@ export class LifeUI {
 
   // --- Bilan ---
 
-  private showToast(lines: string[]): void {
+  /** Le bandeau du bas : il se ferme seul au bout de 9 secondes, ou d'un clic seulement s'il faut le lire (un lien). */
+  private showToast(lines: string[], sticky = false): void {
     const [title, ...rest] = lines;
-    this.toast.replaceChildren(el('strong', {}, title ?? ''), ...rest.map((t) => el('p', {}, t)));
+    const close = el('button', { type: 'button', class: 'life-close', 'aria-label': tr('life.close') }, '×');
+    close.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.hideToast();
+    });
+    this.toast.replaceChildren(...(sticky ? [close] : []), el('strong', {}, title ?? ''), ...rest.map((t) => el('p', {}, t)));
     this.toast.hidden = false;
+    this.toast.classList.toggle('sticky', sticky);
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.hideToast(), 9000);
+    if (!sticky) this.toastTimer = window.setTimeout(() => this.hideToast(), 9000);
   }
 
   /** Le bandeau se ferme (au bout de 9 secondes, ou d'un clic) : le récit suivant prend sa place. */

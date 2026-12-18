@@ -83,3 +83,4 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0040](0040-ce-qu-un-foyer-peche.md) | Ce qu'un foyer pêche : ce qu'il lui faut (repas, dû, réserve d'hiver), plus un excès borné ; le poisson qui se perd | Proposée, en partie remplacée par 0042 |
 | [0041](0041-la-mort-comme-un-moment-et-une-premiere-vie-guidee.md) | La mort comme un moment : un cimetière, des enterrements vécus, un chemin rouge qui guide, l'intérieur du grenier et une première vie guidée | Acceptée |
 | [0042](0042-le-chef-peche-ce-qui-lui-manque.md) | Le chef pêche ce que le grenier ne lui donne pas, et une saison vécue sans pêcher ne rapporte rien | Acceptée |
+| [0043](0043-garder-ses-vies.md) | Garder ses vies : dans le navigateur, et un lien pour les partager | Acceptée |
