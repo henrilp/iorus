@@ -104,7 +104,6 @@
   "life.prompt.talk": "E : parler à {name}",
   "life.prompt.granary": "E : porter du poisson au grenier",
   "life.prompt.orClick": " · clic sur un villageois pour lui parler",
-  "life.prompt.home": "E : rentrer dormir jusqu’à la saison suivante",
   "life.prompt.todo": "Pêche depuis ta cabane, au bord de l’eau devant chez toi, puis prends ta barque jusqu’au grenier, sur l’îlot.",
   "life.prompt.cabin": "E : pêcher depuis ta cabane",
   "life.prompt.cabinDone": "Tu as déjà pêché cette saison.",
@@ -217,11 +216,9 @@
   "life.granary.first": "Le dû est la règle ; au-delà, personne ne te dit combien porter.",
 
 
-  "life.sleep.title": "Rentrer chez toi",
   "life.sleep.text": "Dormir jusqu’à la saison suivante ? Le moteur calcule alors la saison.",
   "life.sleep.warn": "Tu n’es pas passé au grenier : ta ligne de conduite s’appliquera.",
   "life.sleep.go": "Dormir",
-  "life.sleep.stay": "Rester dehors",
 
   "life.summary.child": "Tu vis chez {parent}, qui te nourrit sur sa réserve.",
   "life.summary.alone": "Tu vis seul et te nourris sur ta réserve.",
@@ -491,7 +488,6 @@
   "life.help.birds": "Le lac se lit à ses oiseaux et à ses ombres de poissons : il y en a d’autant plus que le lac est plein ({birds} oiseaux et {fish} ombres quand il l’est). À ta cabane, le filet montre ce que rapporte un coup de filet, à côté de ce qu’il rapporterait le lac plein.",
   "life.prompt.talk.touch": "Parler à {name}",
   "life.prompt.granary.touch": "Porter du poisson au grenier",
-  "life.prompt.home.touch": "Rentrer dormir jusqu’à la saison suivante",
   "life.prompt.cabin.touch": "Pêcher depuis ta cabane",
   "life.prompt.orClick.touch": " · touche un villageois pour lui parler",
   "life.prompt.paused.touch": "En pause : le temps ne passe pas.",
@@ -514,7 +510,7 @@
   "life.funeral.starved": "{name}, {age} {age|an|ans}, n’a pas survécu à {n} saisons sans manger à sa faim.",
   "life.funeral.orphan": "{name} n’avait plus de parent depuis la mort de {parent} : ses repas venaient de sa propre réserve, puis du grenier.",
   "life.funeral.old": "{name} a vécu {age} {age|an|ans} ; la vieillesse l’a emporté.",
-  "life.funeral.heirs": "Sa réserve, {wealth} {wealth|poisson|poissons}, va à ses enfants ({n}).",
+  "life.funeral.heirs": "Sa réserve, {wealth} {wealth|poisson|poissons}, est partagée entre ses {n} enfants : {names}.",
   "life.funeral.lost": "{name} n’avait pas d’enfant vivant : sa réserve, {wealth} {wealth|poisson|poissons}, est perdue.",
   "life.funeral.others": "Et {n} autres, la même saison.",
   "life.funeral.granary": "Au début de cette saison, le grenier gardait {start} {start|poisson|poissons} ; les foyers y en ont porté {deposited}.",
@@ -582,7 +578,6 @@
   "life.chiefCabin.text": "Le grenier garde {granary} {granary|poisson|poissons} et ta réserve {wealth} ; ton foyer en mange {need} cette saison. Il te manque {n} {n|poisson|poissons} : tu les pêches.",
   "life.chiefCabin.rule": "Le chef ne pêche que ce que le grenier ne lui donnera pas : ni plus, ni dû, ni don (fiche 0042).",
   "life.chiefCabin.fish": "Pêcher",
-  "life.sleep.noFishTitle": "Tu n’as rien pêché aujourd’hui",
   "life.sleep.noFish": "Dormir quand même ? Tu ne pêcheras rien cette saison, et ta réserve ({wealth}) ne couvre pas les repas de ton foyer ({need}).",
   "life.sleep.noFishChief": "Dormir quand même ? Le grenier et ta réserve ({wealth}) ne couvrent pas les repas de ton foyer ({need}), et tu ne pêcheras rien cette saison.",
   "life.sleep.anyway": "Dormir quand même",
@@ -636,5 +631,27 @@
   "lives.imported": "Une vie partagée a rejoint tes vies (graine {seed}).",
   "lives.unreadable": "Ce lien ou ce code ne se lit pas : il est peut-être incomplet.",
 
-  "lives.already": "Cette vie est déjà dans tes vies."
+  "lives.already": "Cette vie est déjà dans tes vies.",
+
+  "life.funeral.heir": "Sa réserve, {wealth} {wealth|poisson|poissons}, va à son enfant, {heir}.",
+  "life.speech.mourning.parent": "Ça ne va pas. {name}, mon parent, nous a quittés il y a peu.",
+  "life.speech.mourning.parentStarved": "Ça ne va pas. {name}, mon parent, est mort de faim il y a peu.",
+  "life.speech.mourning.child": "Ça ne va pas. {name}, mon enfant, nous a quittés il y a peu.",
+  "life.speech.mourning.childStarved": "Ça ne va pas. {name}, mon enfant, est mort de faim il y a peu.",
+  "life.speech.mourning.sibling": "Ça ne va pas. {name}, de ma fratrie, nous a quittés il y a peu.",
+  "life.speech.mourning.siblingStarved": "Ça ne va pas. {name}, de ma fratrie, est mort de faim il y a peu.",
+
+  "life.house.title": "Chez toi : {n} {n|poisson|poissons} de réserve",
+  "life.house.heading": "Chez toi",
+  "life.house.reserve": "Ta réserve : {wealth} {wealth|poisson|poissons}. Ton foyer en mange {need} par saison : de quoi tenir {seasons} {seasons|saison|saisons}.",
+  "life.house.family": "Vivent ici avec toi : {names}.",
+  "life.house.alone": "Personne d’autre ne vit ici.",
+  "life.house.day": "Il fait encore jour : on ne dort pas dès le matin. Tu peux sortir, ou attendre le soir ici.",
+  "life.house.todo": "Ta journée n’est pas finie : tu n’as pas encore pêché, ou pas porté ta part au grenier. Attendre le soir, c’est y renoncer pour cette saison.",
+  "life.house.wait": "Attendre le soir",
+
+  "life.prompt.homeEnter": "E : entrer chez toi",
+  "life.prompt.homeEnter.touch": "Toucher ici : entrer chez toi",
+
+  "life.house.reserveParent": "La réserve du foyer, celle de {parent} : {wealth} {wealth|poisson|poissons}. Le foyer en mange {need} par saison : de quoi tenir {seasons} {seasons|saison|saisons}."
 }

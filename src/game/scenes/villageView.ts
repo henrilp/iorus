@@ -61,6 +61,9 @@ export interface Walker {
   at?: Point | null;
 }
 
+/** Un bâtiment cliqué : le grenier, une maison, une cabane (fiche 0041). */
+export type BuildingPick = { kind: 'granary' } | { kind: 'house'; home: number } | { kind: 'cabin'; home: number };
+
 /** Une tombe à dessiner (fiche 0041). */
 export interface GraveView {
   starved: boolean;
@@ -137,6 +140,10 @@ export class VillageView {
   private drawnLake = { level: -1, frost: -1 };
   private winter = false;
   readonly bodies = new Map<number, Body>();
+  /** Clic sur un bâtiment ; null : les bâtiments ne se cliquent pas (le village regardé). */
+  onBuilding: ((b: BuildingPick) => void) | null = null;
+  /** Le contour de ce que la souris survole. */
+  private hoverGlow: Phaser.GameObjects.Image | null = null;
   /** Ceux dont le dépôt a déjà été montré cette saison. */
   private readonly floated = new Set<number>();
   /** Où chaque villageois est montré pendant une journée vécue : il suit sa journée sans dépasser `VILLAGER_MAX_SPEED`. */
@@ -203,7 +210,8 @@ export class VillageView {
     this.isletGrass = s.add.graphics().setDepth(-81.9);
     this.isletGrassNext = s.add.graphics().setDepth(-81.8).setAlpha(0);
     const g = map.granary;
-    s.add.image(g.x + g.width / 2, g.y + g.height, 'granary').setOrigin(0.5, 0.95).setDepth(g.y + g.height);
+    const granaryImg = s.add.image(g.x + g.width / 2, g.y + g.height, 'granary').setOrigin(0.5, 0.95).setDepth(g.y + g.height);
+    this.pickable(granaryImg, { kind: 'granary' });
     this.granaryLabel = s.add
       .text(g.x + g.width / 2, g.y - 6, '', { ...TEXT_STYLE, fontSize: '10px' })
       .setOrigin(0.5, 1)
@@ -241,8 +249,10 @@ export class VillageView {
       if (hash01(h + 5000, 51) < 0.125) house.setRotation((hash01(h + 5000, 52) - 0.5) * 0.16);
       house.setData('side', seenFromBehind(map, h) ? '-back' : '');
       this.houses.set(h, house);
+      this.pickable(house, { kind: 'house', home: h });
       const cab = cabinPoint(map, h);
-      s.add.image(cab.x, cab.y + 8, 'cabin').setOrigin(0.5, 0.85).setDepth(cab.y + 8);
+      const cabin = s.add.image(cab.x, cab.y + 8, 'cabin').setOrigin(0.5, 0.85).setDepth(cab.y + 8);
+      this.pickable(cabin, { kind: 'cabin', home: h });
       const b = boatPoint(map, h);
       // Amarrée le long de la rive.
       this.boats.set(h, s.add.image(b.x, b.y, 'boat').setRotation(homeAngle(map, h) + Math.PI / 2).setDepth(b.y - 2));
@@ -279,6 +289,42 @@ export class VillageView {
     this.applyWinter();
   }
 
+  /**
+   * Un bâtiment qu'on peut cliquer : la main au survol, un contour clair autour de lui, et le clic dit lequel. Les
+   * maisons vides ne se cliquent pas.
+   */
+  private pickable(img: Phaser.GameObjects.Image, pick: BuildingPick): void {
+    if (!this.onBuilding) return;
+    img.setInteractive({ useHandCursor: true, pixelPerfect: false });
+    img.on('pointerover', () => {
+      if (pick.kind !== 'granary' && !this.lived.has(pick.home)) return;
+      this.glow(img);
+    });
+    img.on('pointerout', () => this.glow(null));
+    img.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
+      if (pick.kind !== 'granary' && !this.lived.has(pick.home)) return;
+      e.stopPropagation();
+      this.onBuilding?.(pick);
+    });
+  }
+
+  /** Le contour clair d'un bâtiment survolé : la même image, un peu plus grande, teinte unie, derrière. */
+  private glow(img: Phaser.GameObjects.Image | null): void {
+    this.hoverGlow?.destroy();
+    this.hoverGlow = null;
+    if (!img) return;
+    this.hoverGlow = this.scene.add
+      .image(img.x, img.y + 1, img.texture.key)
+      .setOrigin(img.originX, img.originY)
+      .setRotation(img.rotation)
+      .setScale(1.12)
+      .setTint(0xfff2b0)
+      .setTintMode(Phaser.TintModes.FILL)
+      .setAlpha(0.85)
+      .setDepth(img.depth - 0.01);
+    this.onTextCreated(this.hoverGlow);
+  }
+
   private nearHouse(p: Point, r: number): boolean {
     for (let h = this.map.minHome; h <= this.map.maxHome; h++) {
       const q = housePoint(this.map, h);
@@ -292,6 +338,8 @@ export class VillageView {
     for (const o of this.objects) o.destroy();
     for (const c of this.crates) c.destroy();
     for (const g of this.graveImages) g.destroy();
+    this.hoverGlow?.destroy();
+    this.hoverGlow = null;
     for (const b of this.bodies.values()) destroyBody(b);
     this.objects = [];
     this.crates = [];
@@ -557,6 +605,7 @@ export class VillageView {
     const look = villagerLook(id);
     const boat = s.add.image(0, 0, 'boat').setVisible(false);
     const shadow = s.add.image(0, 1, 'shadow');
+    const hover = s.add.image(0, 1, 'hover-ring').setVisible(false);
     const body = s.add.image(0, 1, 'body-0').setOrigin(0.5, 1).setTint(isPlayer ? PALETTE.player : look.tunic);
     const head = s.add.image(0, 1, 'head').setOrigin(0.5, 1).setTint(look.skin);
     const hair = s.add.image(0, 1, 'hair').setOrigin(0.5, 1).setTint(look.hair);
@@ -564,13 +613,16 @@ export class VillageView {
     const mark = s.add.image(isPlayer ? 0 : 8, isPlayer ? -30 : -24, isPlayer ? 'player-mark' : 'sanction-mark').setVisible(isPlayer);
     const carried = s.add.image(8, -8, 'basket').setVisible(false);
     const rod = s.add.graphics();
-    const root = s.add.container(0, 0, [shadow, body, head, hair, carried, rod, eye, mark]);
+    const root = s.add.container(0, 0, [hover, shadow, body, head, hair, carried, rod, eye, mark]);
     root.setSize(16, 24);
     if (!isPlayer && this.onPick) {
       const pick = this.onPick;
       // Une zone plus large que le personnage, pour le toucher du doigt sans viser.
-      root.setInteractive(new Phaser.Geom.Rectangle(-14, -30, 28, 34), Phaser.Geom.Rectangle.Contains);
+      root.setInteractive({ hitArea: new Phaser.Geom.Rectangle(-14, -30, 28, 34), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
       root.on('pointerdown', () => pick(id));
+      // Au survol, un anneau clair à ses pieds : on peut lui parler.
+      root.on('pointerover', () => hover.setVisible(true));
+      root.on('pointerout', () => hover.setVisible(false));
     }
     return { root, body, head, hair, eye, mark, carried, rod, boat, last: { x: 0, y: 0 }, facing: 1 };
   }

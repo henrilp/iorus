@@ -16,6 +16,7 @@ import { lifeCode, readLifeCode } from './core/lifeCode';
 import { VillageScene, type VillageBridge } from './scenes/VillageScene';
 import { WalkScene } from './scenes/WalkScene';
 import { GranaryScene } from './scenes/GranaryScene';
+import { HouseScene } from './scenes/HouseScene';
 import { villageNeed } from './core/mapState';
 import { defaultLife, renderHome, type LifeChoice } from './ui/home';
 import { LifeUI } from './ui/life';
@@ -59,6 +60,8 @@ function renderTopbar(): void {
 
 function stopGame(): void {
   lifeUi?.persist();
+  // L'en-tête ne revient qu'hors d'une vie : pendant une vie, le village prend tout l'écran.
+  topbar.hidden = false;
   game?.destroy(true);
   lifeUi?.destroy();
   game = scene = bridge = hud = null;
@@ -151,6 +154,7 @@ function renderSetupPage(): void {
 function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; upTo: number }; id?: string; shared?: boolean; guided: boolean }): void {
   stopGame();
   lifeRoot.hidden = false;
+  topbar.hidden = true;
   const { from, guided } = opts;
   const session = from ? WalkSession.fromTrace(from.trace, from.upTo) : new WalkSession(settings);
   walk = session;
@@ -188,6 +192,16 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
     villageNeed: () => villageNeed(session.sim),
     playerId: () => session.playerId,
   });
+  const houseScene = new HouseScene({
+    // Un enfant vit sur la réserve de son parent : c'est celle du foyer.
+    wealth: () => (session.playerAdult ? session.player?.wealth : session.byId(session.parentId)?.wealth) ?? 0,
+    need: () => {
+      const head = session.playerAdult ? undefined : session.byId(session.parentId);
+      return head ? session.sim.need(head) : session.need;
+    },
+    playerId: () => session.playerId,
+    evening: () => session.dayOver,
+  });
   const ui = new LifeUI(lifeUiRoot, session, {
     give: (n) => walkScene?.animateGive(n),
     cast: (fish) => walkScene?.animateCast(fish),
@@ -210,6 +224,12 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
     leaveGranary: () => {
       if (game?.scene.isActive('granary')) game.scene.stop('granary');
     },
+    enterHouse: () => {
+      if (game && !game.scene.isActive('house')) game.scene.run('house');
+    },
+    leaveHouse: () => {
+      if (game?.scene.isActive('house')) game.scene.stop('house');
+    },
   }, book, { guided });
   lifeUi = ui;
   walkScene = new WalkScene({
@@ -222,6 +242,7 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
     onPick: (id) => ui.pick(id),
     onFrame: () => ui.tickBar(),
     guide: () => ui.guideInfo(),
+    onArrive: () => ui.arrive(),
   });
   if (import.meta.env.DEV) Object.assign(globalThis, { iorusScene: walkScene, iorusUi: ui });
   game = new Phaser.Game({
@@ -230,7 +251,7 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
     backgroundColor: '#1d2a1a',
     pixelArt: true,
     scale: { mode: Phaser.Scale.RESIZE, width: lifeCanvas.clientWidth || 960, height: lifeCanvas.clientHeight || 600 },
-    scene: [walkScene, granaryScene],
+    scene: [walkScene, granaryScene, houseScene],
     banner: false,
   });
 }

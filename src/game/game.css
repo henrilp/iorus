@@ -379,9 +379,10 @@ button.back {
   flex: 1;
   position: relative;
   background: #1d2a1a;
-  min-height: calc(100vh - 3.2rem);
+  /* L'en-tête de la page est caché pendant une vie : le village prend toute la hauteur. */
+  min-height: 100vh;
   /* Sur mobile, la hauteur visible, sans la barre d'adresse du navigateur. */
-  min-height: calc(100dvh - 3.2rem);
+  min-height: 100dvh;
   overflow: hidden;
 }
 
@@ -417,7 +418,8 @@ button.back {
   position: absolute;
   top: 0.6rem;
   left: 0.6rem;
-  right: 0.6rem;
+  /* Aussi large que son contenu : pas de bande vide au milieu sur un grand écran. */
+  max-width: calc(100% - 1.2rem);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -504,7 +506,6 @@ button.back {
 .life-speed {
   display: flex;
   gap: 0.3rem;
-  margin-left: auto;
 }
 
 .life-bar button {
@@ -1250,4 +1251,21 @@ button.back {
 
 .life-toast .life-close {
   color: #fffaf0;
+}
+
+/* Le bouton qui a le focus, au clavier (fiche 0041). */
+.life-panel button:focus-visible,
+.life-card button:focus-visible,
+.life-bar button:focus-visible,
+.life-goal button:focus-visible {
+  outline: 3px solid #d8402f;
+  outline-offset: 2px;
+}
+
+.life-warn {
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  background: #f4e0c4;
+  color: #6e3326;
+  font-weight: 600;
 }

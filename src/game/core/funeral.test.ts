@@ -72,6 +72,23 @@ describe('le cimetière et les enterrements (fiche 0041)', () => {
     expect(s.clock).toBe(1_000);
   });
 
+  it('un parent qui a perdu son enfant dans l’année le dit d’abord, quand on lui demande comment il va', () => {
+    for (const seed of [579, 7, 42, 3, 11]) {
+      const s = new WalkSession(life(seed));
+      for (let i = 0; i < 300 && s.phase === 'alive'; i++) {
+        nextSeason(s);
+        if (s.phase !== 'alive') break;
+        const g = s.graves.at(-1);
+        if (!g || g.season !== s.sim.state.season || g.parentId === null || g.parentId === s.playerId) continue;
+        if (!s.byId(g.parentId)) continue;
+        const how = s.talk(g.parentId)!.questions.find((q) => q.id === 'how')!;
+        expect(how.answer[0]!.key.startsWith('life.speech.mourning.child')).toBe(true);
+        return;
+      }
+    }
+    throw new Error('aucun parent en deuil trouvé');
+  });
+
   it('le guide ne fait aucun geste : une vie guidée s’enregistre comme une vie sans guide', () => {
     const a = new WalkSession(life(GUIDED));
     const b = new WalkSession(life(GUIDED));

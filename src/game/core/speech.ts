@@ -135,6 +135,8 @@ export interface SpeechInput {
   /** Vrai si le joueur l'observe. */
   playerObserves: boolean;
   name: (id: number) => string;
+  /** Un proche mort dans l'année (fiche 0041) : il le dit d'abord, quand on lui demande comment il va. */
+  mourning?: Line | null;
 }
 
 export interface Speech {
@@ -157,7 +159,9 @@ export function speak(input: SpeechInput): Speech {
   const ask = (id: QuestionId, answer: Line[]) => questions.push({ id, label: { key: `life.speech.ask.${id}` as TextKey }, answer });
 
   if (role === 'child') {
-    ask('how', [{ key: v.hungerSeasons > 0 ? 'life.talk.hungry' : 'life.speech.childFine', vars: { n: v.hungerSeasons } }]);
+    const childHow: Line[] = input.mourning ? [input.mourning] : [];
+    if (v.hungerSeasons > 0 || !input.mourning) childHow.push({ key: v.hungerSeasons > 0 ? 'life.talk.hungry' : 'life.speech.childFine', vars: { n: v.hungerSeasons } });
+    ask('how', childHow);
     return { face, greeting: input.childLines, note: null, questions };
   }
 
@@ -166,6 +170,7 @@ export function speak(input: SpeechInput): Speech {
 
   // Comment ça va ? Sa saison, sa réserve, la faim et le secours : des faits, en poissons.
   const how: Line[] = [];
+  if (input.mourning) how.push(input.mourning);
   if (input.catchLine) how.push(input.catchLine);
   if (v.last.relief > 0) how.push({ key: 'life.talk.relief', vars: { relief: r1(v.last.relief) } });
   how.push({ key: 'life.talk.wealth', vars: { wealth: Math.round(v.wealth) } });

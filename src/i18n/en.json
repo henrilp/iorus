@@ -104,7 +104,6 @@
   "life.prompt.talk": "E: talk to {name}",
   "life.prompt.granary": "E: bring fish to the granary",
   "life.prompt.orClick": " · click a villager to talk",
-  "life.prompt.home": "E: go home and sleep until next season",
   "life.prompt.todo": "Fish from your cabin, at the water’s edge in front of your house, then take your boat to the granary on the islet.",
   "life.prompt.cabin": "E: fish from your cabin",
   "life.prompt.cabinDone": "You have already fished this season.",
@@ -217,11 +216,9 @@
   "life.granary.first": "The due is the rule; beyond it, nobody tells you how much to bring.",
 
 
-  "life.sleep.title": "Go home",
   "life.sleep.text": "Sleep until next season? The engine then works out the season.",
   "life.sleep.warn": "You have not been to the granary: your line of conduct will apply.",
   "life.sleep.go": "Sleep",
-  "life.sleep.stay": "Stay outside",
 
   "life.summary.child": "You live with {parent}, who feeds you from their reserve.",
   "life.summary.alone": "You live alone and feed yourself from your reserve.",
@@ -491,7 +488,6 @@
   "life.help.birds": "The lake can be read from its birds and fish shadows: the fuller the lake, the more there are ({birds} birds and {fish} shadows when it is full). At your cabin, the net shows what one haul brings, next to what it would bring with a full lake.",
   "life.prompt.talk.touch": "Talk to {name}",
   "life.prompt.granary.touch": "Bring fish to the granary",
-  "life.prompt.home.touch": "Go to sleep until next season",
   "life.prompt.cabin.touch": "Fish from your cabin",
   "life.prompt.orClick.touch": " · tap a villager to talk to them",
   "life.prompt.paused.touch": "Paused: time does not pass.",
@@ -514,7 +510,7 @@
   "life.funeral.starved": "{name}, aged {age}, did not survive {n} seasons without enough to eat.",
   "life.funeral.orphan": "{name} had had no parent since {parent} died: their meals came from their own reserve, then from the granary.",
   "life.funeral.old": "{name} lived to {age}; old age took them.",
-  "life.funeral.heirs": "Their reserve, {wealth} fish, goes to their children ({n}).",
+  "life.funeral.heirs": "Their reserve, {wealth} fish, is shared between their {n} children: {names}.",
   "life.funeral.lost": "{name} had no living child: their reserve, {wealth} fish, is lost.",
   "life.funeral.others": "And {n} others, the same season.",
   "life.funeral.granary": "At the start of that season, the granary held {start} fish; households brought {deposited} more.",
@@ -582,7 +578,6 @@
   "life.chiefCabin.text": "The granary holds {granary} fish and your reserve {wealth}; your household eats {need} this season. You lack {n} fish: you catch them.",
   "life.chiefCabin.rule": "The chief only catches what the granary will not give: no more, no due, no gift (record 0042).",
   "life.chiefCabin.fish": "Fish",
-  "life.sleep.noFishTitle": "You caught nothing today",
   "life.sleep.noFish": "Sleep anyway? You will catch nothing this season, and your reserve ({wealth}) does not cover your household’s meals ({need}).",
   "life.sleep.noFishChief": "Sleep anyway? The granary and your reserve ({wealth}) do not cover your household’s meals ({need}), and you will catch nothing this season.",
   "life.sleep.anyway": "Sleep anyway",
@@ -636,5 +631,27 @@
   "lives.imported": "A shared life has joined your lives (seed {seed}).",
   "lives.unreadable": "This link or code cannot be read: it may be incomplete.",
 
-  "lives.already": "This life is already among your lives."
+  "lives.already": "This life is already among your lives.",
+
+  "life.funeral.heir": "Their reserve, {wealth} fish, goes to their child, {heir}.",
+  "life.speech.mourning.parent": "Not well. {name}, my parent, left us not long ago.",
+  "life.speech.mourning.parentStarved": "Not well. {name}, my parent, died of hunger not long ago.",
+  "life.speech.mourning.child": "Not well. {name}, my child, left us not long ago.",
+  "life.speech.mourning.childStarved": "Not well. {name}, my child, died of hunger not long ago.",
+  "life.speech.mourning.sibling": "Not well. {name}, my sibling, left us not long ago.",
+  "life.speech.mourning.siblingStarved": "Not well. {name}, my sibling, died of hunger not long ago.",
+
+  "life.house.title": "Home: {n} fish in reserve",
+  "life.house.heading": "Home",
+  "life.house.reserve": "Your reserve: {wealth} fish. Your household eats {need} a season: enough for {seasons} seasons.",
+  "life.house.family": "Living here with you: {names}.",
+  "life.house.alone": "Nobody else lives here.",
+  "life.house.day": "It is still daytime: nobody sleeps in the morning. You can go out, or wait here for the evening.",
+  "life.house.todo": "Your day is not over: you have not fished yet, or not brought your share to the granary. Waiting for the evening means giving that up this season.",
+  "life.house.wait": "Wait for the evening",
+
+  "life.prompt.homeEnter": "E: go into your house",
+  "life.prompt.homeEnter.touch": "Tap here: go into your house",
+
+  "life.house.reserveParent": "The household’s reserve, {parent}’s: {wealth} fish. The household eats {need} a season: enough for {seasons} seasons."
 }

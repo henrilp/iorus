@@ -424,6 +424,9 @@ function cemetery(scene: Phaser.Scene): void {
   make(scene, 'shadow', 16, 6, (g) => {
     g.fillStyle(0x000000, 0.22).fillEllipse(8, 3, 14, 4);
   });
+  make(scene, 'hover-ring', 22, 10, (g) => {
+    g.lineStyle(2, 0xfff2b0, 0.95).strokeEllipse(11, 5, 19, 7);
+  });
   make(scene, 'goal-ring', 34, 34, (g) => {
     g.lineStyle(3, PALETTE.path, 1).strokeCircle(17, 17, 14);
     g.lineStyle(1, 0xffffff, 0.8).strokeCircle(17, 17, 11);

@@ -170,6 +170,8 @@ export interface SeasonSummary {
 /** Une tombe du cimetière (fiche 0041) : chaque mort a la sienne, dans l'ordre des morts. */
 export interface Grave {
   id: number;
+  /** Son parent, pour savoir qui le pleure. */
+  parentId: number | null;
   ageYears: number;
   starved: boolean;
   season: number;
@@ -869,6 +871,14 @@ export class WalkSession {
     this.endSeasonNow();
   }
 
+  /**
+   * Attendre le soir, chez soi (fiche 0041) : la journée vécue va tout de suite à sa fin, et l'on peut dormir. Le temps
+   * passé à marcher n'est pas un geste : la partie ne change pas.
+   */
+  waitForEvening(): void {
+    if (this.phase === 'alive' && this.walking && !this.funeralWaiting) this.clock = LIFE_PACING.walkDayMs;
+  }
+
   /** L'enterrement est fini (ou passé) : la journée commence. Ne change rien à la partie. */
   endFuneral(): void {
     if (this.funeral && this.funeral.stage === 'gather') this.funeral.stage = 'done';
@@ -1056,6 +1066,7 @@ export class WalkSession {
       chiefLines,
       childLines,
       seesPlayer: this.observers().some((o) => o.id === v.id),
+      mourning: this.mourningOf(v),
       playerLast: this.player?.last ?? null,
       playerId: this.playerId,
       playerObserves: this.observed().some((o) => o.id === v.id),
@@ -1079,6 +1090,21 @@ export class WalkSession {
     }
 
     return { id, name, relation: this.relation(v), ...speech, actions };
+  }
+
+  /**
+   * Le deuil d'un villageois (fiche 0041) : un parent, un enfant, un frère ou une sœur mort dans l'année. Le plus récent.
+   */
+  private mourningOf(v: Villager): Line | null {
+    const since = this.sim.state.season - this.p.seasonsPerYear;
+    for (let i = this.graves.length - 1; i >= 0; i--) {
+      const g = this.graves[i]!;
+      if (g.season <= since) break;
+      if (g.id === v.id) continue;
+      const rel = g.parentId === v.id ? 'child' : v.parentId === g.id ? 'parent' : g.parentId !== null && g.parentId === v.parentId ? 'sibling' : null;
+      if (rel) return { key: `life.speech.mourning.${rel}${g.starved ? 'Starved' : ''}` as TextKey, vars: { name: villagerName(g.id) } };
+    }
+    return null;
   }
 
   // --- Les étapes d'une vie ---
@@ -1259,7 +1285,7 @@ export class WalkSession {
       return (b.age + 1) / spy < b.life;
     };
     const ageOf = (d: Villager) => Math.floor((d.ageSeasons + 1) / spy);
-    for (const d of dead) this.graves.push({ id: d.id, ageYears: ageOf(d), starved: starvedOf(d), season: s.season });
+    for (const d of dead) this.graves.push({ id: d.id, parentId: d.parentId, ageYears: ageOf(d), starved: starvedOf(d), season: s.season });
 
     const me = snapshot.get(this.playerId);
     if (!me) return [];
@@ -1349,8 +1375,11 @@ export class WalkSession {
         if (!isAdult(d, p) && d.parentId !== null && !alive(d.parentId)) lines.push({ key: 'life.funeral.orphan', vars: { name, parent: villagerName(d.parentId) } });
       } else lines.push({ key: 'life.funeral.old', vars: { name, age: ageOf(d) } });
       if (isAdult(d, p) && d.wealth >= 1) {
-        const heirs = s.villagers.filter((o) => o.parentId === d.id).length;
-        lines.push(heirs > 0 ? { key: 'life.funeral.heirs', vars: { name, wealth: Math.round(d.wealth), n: heirs } } : { key: 'life.funeral.lost', vars: { name, wealth: Math.round(d.wealth) } });
+        const heirs = s.villagers.filter((o) => o.parentId === d.id);
+        const wealth = Math.round(d.wealth);
+        if (heirs.length === 1) lines.push({ key: 'life.funeral.heir', vars: { wealth, heir: villagerName(heirs[0]!.id) } });
+        else if (heirs.length > 1) lines.push({ key: 'life.funeral.heirs', vars: { wealth, n: heirs.length, names: namesOf(heirs.map((h) => h.id), 6) } });
+        else lines.push({ key: 'life.funeral.lost', vars: { name, wealth } });
       }
     }
     if (dead.length > shown.length) lines.push({ key: 'life.funeral.others', vars: { n: dead.length - shown.length } });

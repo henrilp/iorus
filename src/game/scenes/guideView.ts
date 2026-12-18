@@ -25,11 +25,17 @@ export class GuideView {
   private lastFrom: Point | null = null;
   private computedAt = 0;
 
-  constructor(scene: Phaser.Scene) {
+  /** `onRing` : clic sur le cercle du but (aller jusqu'au but et y agir). */
+  constructor(scene: Phaser.Scene, onRing: () => void) {
     this.scene = scene;
     this.gfx = scene.add.graphics().setDepth(8_800);
     this.edge = scene.add.graphics().setDepth(9_700);
     this.ring = scene.add.image(0, 0, 'goal-ring').setDepth(8_801).setVisible(false);
+    this.ring.setInteractive({ useHandCursor: true });
+    this.ring.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
+      e.stopPropagation();
+      onRing();
+    });
   }
 
   /** Les objets à cacher de la petite carte. */

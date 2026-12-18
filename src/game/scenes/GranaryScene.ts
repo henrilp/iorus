@@ -102,14 +102,15 @@ export class GranaryScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const w = this.scale.width;
     const h = this.scale.height;
-    const narrow = w < 720;
+    const narrow = w <= 600; // comme le CSS (max-width: 600px)
     const areaW = narrow ? w : w * 0.55;
     const areaH = narrow ? h * 0.45 : h;
     const zoom = Math.max(1, Math.floor(Math.min(areaW / W, (areaH - 60) / H) * 2) / 2);
     cam.setViewport(0, 0, w, h);
     cam.setBackgroundColor('rgba(20,14,10,0.97)');
     cam.setZoom(zoom);
-    cam.centerOn(W / 2 + (narrow ? 0 : (w * 0.45) / 2 / zoom), H / 2 - (narrow ? (h - areaH) / 2 / zoom - 20 / zoom : 0));
+    // Sur un écran étroit, la pièce en haut, au-dessus du panneau ; sinon à gauche, à côté.
+    cam.centerOn(W / 2 + (narrow ? 0 : (w * 0.45) / 2 / zoom), H / 2 + (narrow ? (h - areaH) / 2 / zoom - 20 / zoom : 0));
   }
 
   update(): void {

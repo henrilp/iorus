@@ -12,7 +12,8 @@ import { households, villageNeed } from '../core/mapState';
 import { PLAYER_SPEED } from '../core/choreography';
 import type { WalkSession } from '../core/walk';
 import type { GuideTarget } from '../core/guide';
-import { findPath, goalPoint } from '../core/path';
+import { findPath, freeToward, goalPoint } from '../core/path';
+import type { GoalPlace } from '../core/walk';
 import {
   blocked,
   cabinPoint,
@@ -31,7 +32,7 @@ import {
 } from '../core/villageMap';
 import { hash01 } from '../core/visualHash';
 import { PALETTE } from './art';
-import { VillageView, type Body, type Walker } from './villageView';
+import { VillageView, type Body, type BuildingPick, type Walker } from './villageView';
 import { GuideView } from './guideView';
 
 export interface WalkContext {
@@ -60,6 +61,8 @@ export interface WalkBridge {
   onFrame(): void;
   /** Le but du moment, et s'il faut montrer le chemin rouge jusqu'à lui (fiche 0041). */
   guide(): { target: GuideTarget; show: boolean } | null;
+  /** Arrivé là où l'on allait pour agir (« Y aller », un bâtiment cliqué) : l'interface fait le geste du lieu. */
+  onArrive(): void;
 }
 
 const SPEED = PLAYER_SPEED;
@@ -69,7 +72,7 @@ const CHASE_REACH = 30;
 /** Largeur du monde visible à l'écran, en pixels du monde (le zoom s'en déduit). */
 const ZOOM_WIDTH = 430;
 /** Place laissée au bandeau et à l'invite, en pixels d'écran, quand la caméra montre tout le village. */
-const OVERVIEW_MARGIN = { top: 110, bottom: 50 };
+const OVERVIEW_MARGIN = { top: 64, bottom: 50 };
 /** Autour du village, quand la caméra le montre tout entier : un peu de forêt, pas toute (fiche 0041). */
 const OVERVIEW_PAD = 70;
 
@@ -88,6 +91,10 @@ export class WalkScene extends Phaser.Scene {
   private guideView!: GuideView;
   /** Vrai une fois la caméra posée sur l'enterrement du joueur, après sa mort. */
   private deathShown = false;
+  /** Vrai si, arrivé au bout du chemin, le joueur fait le geste du lieu (« Y aller », un bâtiment cliqué). */
+  private actOnArrival = false;
+  /** Vrai tant que le bouton (ou le doigt) reste appuyé sur la carte : le joueur suit le curseur. */
+  private holding = false;
   /** Vrai quand la caméra montre tout le village : la saison passe sans être vécue (fiche 0039). */
   private overview = false;
   /** Le villageois touché ou cliqué de loin : on marche jusqu'à lui en le suivant, puis on lui parle. */
@@ -114,6 +121,7 @@ export class WalkScene extends Phaser.Scene {
       if (!this.bridge.busy()) this.bridge.onPick(id);
     });
     this.view.onTextCreated = (o) => this.minimap?.ignore(o);
+    this.view.onBuilding = (b) => this.pickBuilding(b);
     this.cameras.main.setZoom(this.zoomFor(this.scale.width));
     this.cameras.main.setRoundPixels(true);
     this.scale.on('resize', (size: Phaser.Structs.Size) => {
@@ -132,7 +140,9 @@ export class WalkScene extends Phaser.Scene {
     // Sur la petite carte, le joueur est un point bien visible.
     this.minimapDot = this.add.circle(0, 0, 38, PALETTE.player).setStrokeStyle(14, 0xffffff).setDepth(9_800);
     this.cameras.main.ignore(this.minimapDot);
-    this.guideView = new GuideView(this);
+    this.guideView = new GuideView(this, () => {
+      if (!this.bridge.busy()) this.goToGoal();
+    });
 
     const kb = this.input.keyboard!;
     this.cursors = kb.createCursorKeys();
@@ -144,8 +154,13 @@ export class WalkScene extends Phaser.Scene {
       if (over.length > 0) return;
       this.chasing = null;
       this.route = [];
+      this.actOnArrival = false;
+      this.holding = true;
       this.target = { x: pointer.worldX, y: pointer.worldY };
     });
+    // Bouton relâché : le joueur va jusqu'au dernier point visé, puis s'arrête.
+    this.input.on('pointerup', () => (this.holding = false));
+    this.input.on('gameout', () => (this.holding = false));
 
     this.rebuild();
   }
@@ -277,6 +292,12 @@ export class WalkScene extends Phaser.Scene {
     // la caméra va au cimetière, où l'on enterre le joueur.
     if (session.phase === 'dead' && !this.deathShown) this.showDeath();
     else if (!busy && session.phase !== 'dead') this.setOverview(!choreo);
+    // Bouton maintenu sur la carte : le joueur suit le curseur, même quand la caméra bouge.
+    const ptr = this.input.activePointer;
+    if (this.holding && ptr.isDown && !busy && !this.overview) {
+      const at = ptr.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+      this.target = { x: at.x, y: at.y };
+    } else if (!ptr.isDown) this.holding = false;
     if (!busy && !this.overview && session.phase === 'alive') this.movePlayer(dt);
     const t = session.progress;
     this.view.syncGraves(this.graveViews());
@@ -383,7 +404,9 @@ export class WalkScene extends Phaser.Scene {
     const s = this.bridge.session;
     const g = this.bridge.guide();
     const point = g && !this.overview && s.phase === 'alive' ? this.targetPoint(g.target) : null;
-    if (!g || !g.show || !point || this.bridge.busy()) {
+    // Déjà au but : plus de chemin ni de cercle.
+    const there = g && ('place' in g.target ? this.context.place === g.target.place : point !== null && Math.hypot(point.x - this.playerPos.x, point.y - this.playerPos.y) < 40);
+    if (!g || !g.show || !point || this.bridge.busy() || there) {
       this.guideView.hide();
       return;
     }
@@ -391,18 +414,47 @@ export class WalkScene extends Phaser.Scene {
   }
 
   /**
-   * « Y aller » : le joueur suit le chemin jusqu'au but du moment. Vers un villageois, on le rejoint et on lui parle.
-   * Les flèches ou un clic sur la carte reprennent la main.
+   * « Y aller », ou le cercle rouge : le joueur suit le chemin jusqu'au but du moment, puis y fait le geste du lieu
+   * (entrer au grenier ou chez soi, pêcher, l'enterrement). Déjà sur place, le geste se fait tout de suite. Vers un
+   * villageois, on le rejoint et on lui parle. Les flèches ou un clic sur la carte reprennent la main.
    */
   goToGoal(): void {
     const g = this.bridge.guide();
     if (!g || this.overview) return;
     if ('villager' in g.target) return this.walkTo(g.target.villager);
-    const point = this.targetPoint(g.target);
-    if (!point) return;
+    if (this.context.place === g.target.place) return this.bridge.onArrive();
+    this.goToPlace(g.target.place, true);
+  }
+
+  /** Marcher jusqu'à un lieu, par le chemin ; `act` : y faire le geste du lieu en arrivant. */
+  private goToPlace(place: GoalPlace, act: boolean): void {
+    const s = this.bridge.session;
+    this.goToPoint(goalPoint(s.map, place, s.homeOf(s.playerId)), act);
+  }
+
+  private goToPoint(point: Point, act: boolean): void {
     this.chasing = null;
+    this.holding = false;
     this.route = findPath(this.bridge.session.map, this.playerPos, point);
     this.target = this.route.shift() ?? null;
+    this.actOnArrival = act;
+    if (!this.target && act) {
+      this.actOnArrival = false;
+      this.bridge.onArrive();
+    }
+  }
+
+  /**
+   * Un bâtiment cliqué (fiche 0041) : le grenier, sa maison ou sa cabane, on y va et on y entre (ou on pêche) ; la maison
+   * ou la cabane d'un autre, on va jusqu'à sa porte.
+   */
+  private pickBuilding(b: BuildingPick): void {
+    const s = this.bridge.session;
+    if (this.bridge.busy() || this.overview || !s.walking || s.phase !== 'alive') return;
+    const home = s.homeOf(s.playerId);
+    if (b.kind === 'granary') return this.goToPlace('granary', true);
+    if (b.home === home) return this.goToPlace(b.kind === 'house' ? 'home' : 'cabin', true);
+    this.goToPoint(b.kind === 'house' ? freeToward(s.map, doorPoint(s.map, b.home), s.map.center) : cabinPoint(s.map, b.home), false);
   }
 
   private movePlayer(dt: number): void {
@@ -417,6 +469,8 @@ export class WalkScene extends Phaser.Scene {
       this.target = null;
       this.chasing = null;
       this.route = [];
+      this.actOnArrival = false;
+      this.holding = false;
     } else if (this.chasing !== null) {
       // Il bouge : on vise où il est maintenant ; arrivé assez près, la conversation s'ouvre.
       const b = this.view.bodies.get(this.chasing);
@@ -433,8 +487,10 @@ export class WalkScene extends Phaser.Scene {
       const tx = this.target.x - this.playerPos.x;
       const ty = this.target.y - this.playerPos.y;
       const d = Math.hypot(tx, ty);
-      if (d < 3) this.target = this.route.shift() ?? null;
-      else {
+      if (d < 3) {
+        this.target = this.route.shift() ?? null;
+        if (!this.target) this.arrived();
+      } else {
         dx = tx / d;
         dy = ty / d;
       }
@@ -448,8 +504,17 @@ export class WalkScene extends Phaser.Scene {
       this.target = null;
       this.chasing = null;
       this.route = [];
+      this.arrived();
     }
     this.playerPos = next;
+  }
+
+  /** Au bout du chemin : le geste du lieu, si on l'a demandé. La scène met d'abord à jour où se trouve le joueur. */
+  private arrived(): void {
+    if (!this.actOnArrival) return;
+    this.actOnArrival = false;
+    this.updateContext();
+    this.bridge.onArrive();
   }
 
   private drawPlayer(dt: number): void {
