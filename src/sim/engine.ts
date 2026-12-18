@@ -738,6 +738,9 @@ export class Simulation {
     let births = 0;
     for (const parent of parents) {
       if (!this.rng.at(DRAW.birth, parent.rngKey, s.season).chance(p.birthProbability)) continue;
+      // Avoir un enfant, c'est fonder son foyer : qui partage encore sa maison avec un autre adulte s'installe chez lui
+      // (fiche 0045).
+      this.foundHome(parent);
       const key = this.childKey(parent);
       const child = this.createVillager(this.inherit(parent), parent.id, parent.home, key);
       child.isPlayer = parent.isPlayer;
@@ -745,6 +748,28 @@ export class Simulation {
       births += 1;
     }
     return births;
+  }
+
+  /**
+   * Fonder son foyer (fiche 0045) : un parent qui partage sa maison avec un autre adulte que ses propres enfants (son
+   * parent, un frère, une sœur) la quitte, avec ses enfants qui ne sont pas encore adultes, pour la maison vide la plus
+   * proche de la sienne le long de la rive (à égalité, celle du côté des maisons plus petites) ; s'il n'y en a pas, il
+   * en bâtit une au bout de la rive le plus proche (à égalité, à droite). Aucun tirage : la place ne dépend que des
+   * maisons occupées. Le moteur ne s'en sert que pour le voisinage (`observedNeighbors`).
+   */
+  private foundHome(parent: Villager): void {
+    const s = this.state;
+    const shared = s.villagers.some((o) => o.id !== parent.id && o.home === parent.home && o.parentId !== parent.id && this.isAdult(o));
+    if (!shared) return;
+    const lived = new Set(s.villagers.map((o) => o.home));
+    let best: number | null = null;
+    for (let h = this.nextLeft + 1; h < this.nextRight; h++) {
+      if (lived.has(h)) continue;
+      if (best === null || Math.abs(h - parent.home) < Math.abs(best - parent.home)) best = h;
+    }
+    if (best === null) best = parent.home - this.nextLeft < this.nextRight - parent.home ? this.nextLeft-- : this.nextRight++;
+    const from = parent.home;
+    for (const o of s.villagers) if (o.id === parent.id || (o.parentId === parent.id && o.home === from && !this.isAdult(o))) o.home = best;
   }
 
   /**

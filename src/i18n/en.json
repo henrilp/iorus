@@ -525,11 +525,11 @@
   "guide.starved.granary": "The granary helps those who have nothing left to eat. Go and see what it holds: go in through its door, on the islet.",
   "guide.controls": "To walk: the arrow keys or WASD, or a click on the map. E or Space to act. The red path shows where to go; “Go there” takes you.",
   "guide.controls.touch": "To walk: tap the map. Tap the prompt at the bottom to act. The red path shows where to go; “Go there” takes you.",
-  "guide.day6.cabin": "Your first day in the village. Join {parent} at your fishing hut, on the water in front of the house.",
+  "guide.day6.cabin": "Your first day in the village. Go to your house’s fishing hut, on the water in front of your home.",
   "guide.day6.talk": "Go and talk to {name}, who lives next door.",
   "guide.day6.granary": "Each household brings its share to the granary, on the islet. Follow the boats and go in.",
   "guide.day10.granary": "The due is {due} fish per household each season. Go to the granary and see what becomes of it.",
-  "guide.day14.parent": "Nearly grown up. Go and talk to {parent}.",
+  "guide.day14.parent": "Soon an adult. Come and talk to me.",
   "guide.home": "Go home to sleep.",
   "guide.chief.fish": "The granary cannot feed your household: go to your hut and catch what is missing, {n} fish.",
   "guide.chief.granary": "You are the chief: the granary feeds your household first. Go and see what it holds.",
@@ -672,7 +672,7 @@
   "room.cabin.own": "Your fishing hut",
   "room.cabin.other": "{name}’s fishing hut",
 
-  "room.house.emptyText": "Nobody lives here any more: those who did have died, or their children went to live elsewhere. The house stays empty until someone settles in it.",
+  "room.house.emptyText": "Nobody lives here any more: those who did have died, or left to found their household elsewhere. The next villager to found their own (at the birth of a child, while still living with another adult) will settle in the nearest empty house; if there is none, they will build one at the end of the shore.",
   "room.house.heading": "{name}’s home",
   "room.house.reserve": "The house’s reserve: {wealth} {wealth|fish|fish}, on the rack on the wall.",
   "room.house.lives": "Living here: {names}.",
@@ -710,5 +710,12 @@
   "life.why.firstAdult": "Your first season as an adult: time slows down, you fish and take fish to the granary yourself.",
   "life.why.firstChief": "Your first season as chief: time slows down, you live it on foot.",
   "life.why.funeral": "A funeral: time slows down, you are expected at the cemetery.",
-  "life.cabin.usual": "Fish as usual ({n} more {n|cast|casts})"
+  "life.cabin.usual": "Fish as usual ({n} more {n|cast|casts})",
+
+  "life.news.ownHome": "At {you}, with your first child, you found your own household: you settle in an empty house, near the one where you grew up.",
+  "life.news.ownHomeNew": "At {you}, with your first child, you found your own household: no house was empty, so you build one at the end of the shore.",
+  "life.news.moved": "At {you}, {parent} founds their own household with a new child: you settle in an empty house.",
+  "life.news.movedNew": "At {you}, {parent} founds their own household with a new child: you build a house at the end of the shore.",
+
+  "guide.day6.cabinParent": "Your first day in the village. Join me at our fishing hut, on the water in front of the house."
 }

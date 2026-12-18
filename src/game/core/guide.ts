@@ -82,7 +82,6 @@ export class Guide {
     const key = (name: string) => `${name}@${season}`;
     const first = (...steps: GuideStep[]) => steps.find((st) => !this.done.has(st.id)) ?? null;
     const parent = s.byId(s.parentId);
-    const parentName = parent ? villagerName(parent.id) : null;
 
     // Un enterrement : le premier est expliqué ; tous mènent au cimetière.
     if (s.funeralWaiting) {
@@ -120,7 +119,8 @@ export class Guide {
           .filter((v) => v.home !== s.player!.home && isAdult(v, s.p))
           .slice(0, 1)[0];
         return first(
-          { id: key('day6-cabin'), target: { place: 'cabin' }, text: [{ key: 'guide.day6.cabin', vars: { parent: parentName ?? '—' } }, { key: 'guide.controls' }] },
+          // Le parent parle (son visage est dans la bulle) : il dit « je ». Sans parent, le jeu le dit.
+          { id: key('day6-cabin'), target: { place: 'cabin' }, text: [{ key: parent ? 'guide.day6.cabinParent' : 'guide.day6.cabin' }, { key: 'guide.controls' }] },
           ...(near ? [{ id: key('day6-talk'), target: { villager: near.id }, text: [{ key: 'guide.day6.talk', vars: { name: villagerName(near.id) } }] } as GuideStep] : []),
           { id: key('day6-granary'), target: { place: 'granary' }, text: [{ key: 'guide.day6.granary' }] },
           ...this.homeStep(key),
@@ -130,7 +130,7 @@ export class Guide {
         return first({ id: key('day10-granary'), target: { place: 'granary' }, text: [{ key: 'guide.day10.granary', vars: { due: s.due } }] }, ...this.homeStep(key));
       }
       return first(
-        ...(parent ? [{ id: key('day14-parent'), target: { villager: parent.id }, text: [{ key: 'guide.day14.parent', vars: { parent: parentName! } }] } as GuideStep] : []),
+        ...(parent ? [{ id: key('day14-parent'), target: { villager: parent.id }, text: [{ key: 'guide.day14.parent' }] } as GuideStep] : []),
         ...this.homeStep(key),
       );
     }

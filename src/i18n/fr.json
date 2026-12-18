@@ -525,11 +525,11 @@
   "guide.starved.granary": "Le grenier secourt ceux qui n’ont plus de quoi manger. Va voir ce qu’il contient : entre par sa porte, sur l’îlot.",
   "guide.controls": "Pour marcher : les flèches ou ZQSD, ou un clic sur la carte. E ou Espace pour agir. Le chemin rouge montre où aller ; « Y aller » t’y mène.",
   "guide.controls.touch": "Pour marcher : touche la carte. Touche l’invite en bas pour agir. Le chemin rouge montre où aller ; « Y aller » t’y mène.",
-  "guide.day6.cabin": "Ta première journée au village. Rejoins {parent} à votre cabane de pêche, sur l’eau devant la maison.",
+  "guide.day6.cabin": "Ta première journée au village. Va à la cabane de pêche de ta maison, sur l’eau devant chez toi.",
   "guide.day6.talk": "Va parler à {name}, qui vit à côté de chez toi.",
   "guide.day6.granary": "Chaque foyer porte sa part au grenier, sur l’îlot. Suis les barques et entre voir.",
   "guide.day10.granary": "Le dû est de {due} {due|poisson|poissons} par foyer et par saison. Va voir au grenier ce qu’il devient.",
-  "guide.day14.parent": "Bientôt adulte. Va parler à {parent}.",
+  "guide.day14.parent": "Bientôt adulte. Viens me parler.",
   "guide.home": "Rentre dormir chez toi.",
   "guide.chief.fish": "Le grenier ne suffit pas à nourrir ton foyer : va pêcher ce qui manque, {n} {n|poisson|poissons}, à ta cabane.",
   "guide.chief.granary": "Tu es le chef : le grenier nourrit ton foyer en premier. Va voir ce qu’il contient.",
@@ -672,7 +672,7 @@
   "room.cabin.own": "Ta cabane de pêche",
   "room.cabin.other": "La cabane de {name}",
 
-  "room.house.emptyText": "Plus personne ne vit ici : ceux qui l’habitaient sont morts, ou leurs enfants sont partis vivre ailleurs. La maison reste vide tant que personne ne s’y installe.",
+  "room.house.emptyText": "Plus personne ne vit ici : ceux qui l’habitaient sont morts, ou partis fonder leur foyer ailleurs. La prochaine personne du village à fonder le sien (à la naissance d’un enfant, quand on vit encore chez un autre adulte) s’installera dans la maison vide la plus proche ; s’il n’y en a pas, elle en bâtira une au bout de la rive.",
   "room.house.heading": "Chez {name}",
   "room.house.reserve": "La réserve de la maison : {wealth} {wealth|poisson|poissons}, sur la claie au mur.",
   "room.house.lives": "Vivent ici : {names}.",
@@ -710,5 +710,12 @@
   "life.why.firstAdult": "Ta première saison d’adulte : le temps ralentit, tu pêches et portes au grenier toi-même.",
   "life.why.firstChief": "Ta première saison de chef : le temps ralentit, tu la vis à pied.",
   "life.why.funeral": "Un enterrement : le temps ralentit, on t’attend au cimetière.",
-  "life.cabin.usual": "Pêcher comme d’habitude ({n} {n|lancer|lancers} en plus)"
+  "life.cabin.usual": "Pêcher comme d’habitude ({n} {n|lancer|lancers} en plus)",
+
+  "life.news.ownHome": "À {you} ans, avec ton premier enfant, tu fondes ton foyer : tu t’installes dans une maison vide, près de celle où tu as grandi.",
+  "life.news.ownHomeNew": "À {you} ans, avec ton premier enfant, tu fondes ton foyer : aucune maison n’était vide, tu en bâtis une au bout de la rive.",
+  "life.news.moved": "À {you} ans, {parent} fonde son foyer avec un nouvel enfant : vous vous installez dans une maison vide.",
+  "life.news.movedNew": "À {you} ans, {parent} fonde son foyer avec un nouvel enfant : vous bâtissez une maison au bout de la rive.",
+
+  "guide.day6.cabinParent": "Ta première journée au village. Rejoins-moi à notre cabane de pêche, sur l’eau devant la maison."
 }

@@ -53,6 +53,8 @@ describe('garder ses vies (fiche 0043)', () => {
       { kind: 'conduct', change: { share: 0.5, gift: 0, restraint: 'neighbors', children: true } },
       { kind: 'rules', granary: true, lake: false, due: 0.3 },
       { kind: 'sanction', targetId: 12, domain: 'lake' },
+      { kind: 'funeral' },
+      { kind: 'fast' },
       { kind: 'season' },
     ];
     expect(encodeInputs(inputs)).toContain('s2;');

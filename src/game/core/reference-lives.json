@@ -2,7 +2,7 @@
  {
   "name": "village mêlé, graine 7",
   "trace": {
-   "engine": 7,
+   "engine": 8,
    "walk": 8,
    "settings": {
     "seed": 7,
@@ -1367,7 +1367,7 @@
     },
     {
      "kind": "give",
-     "fish": 3
+     "fish": 2
     },
     {
      "kind": "season"
@@ -1452,18 +1452,11 @@
      "kind": "season"
     },
     {
-     "kind": "resolve",
-     "choice": "conduct"
-    },
-    {
-     "kind": "conduct",
-     "change": {
-      "share": 0.4,
-      "restraint": "neighbors"
-     }
-    },
-    {
      "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
     },
     {
      "kind": "season"
@@ -1474,12 +1467,12 @@
     }
    ]
   },
-  "fingerprint": "4f47dda101778eab"
+  "fingerprint": "b54d0ec569907e67"
  },
  {
   "name": "village de profiteurs, graine 42",
   "trace": {
-   "engine": 7,
+   "engine": 8,
    "walk": 8,
    "settings": {
     "seed": 42,
@@ -2344,6 +2337,10 @@
      "kind": "walk"
     },
     {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
      "kind": "season"
     },
     {
@@ -2388,6 +2385,10 @@
     },
     {
      "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
     },
     {
      "kind": "season"
@@ -2603,12 +2604,12 @@
     }
    ]
   },
-  "fingerprint": "7e54ed2ebc977ea0"
+  "fingerprint": "04911794cd65cd22"
  },
  {
   "name": "sanctions autorisées, graine 3",
   "trace": {
-   "engine": 7,
+   "engine": 8,
    "walk": 8,
    "settings": {
     "seed": 3,
@@ -2934,17 +2935,7 @@
      "kind": "season"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -2959,11 +2950,6 @@
     {
      "kind": "give",
      "fish": 2
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -2987,11 +2973,6 @@
      "choice": "yes"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
     },
     {
@@ -3006,41 +2987,16 @@
      "fish": 0
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
+     "kind": "season"
     },
     {
      "kind": "season"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -3055,11 +3011,6 @@
     {
      "kind": "give",
      "fish": 1
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -3091,7 +3042,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 7,
+     "targetId": 18,
      "domain": "lake"
     },
     {
@@ -3109,25 +3060,15 @@
      "fish": 1
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
     },
     {
      "kind": "sanction",
-     "targetId": 7,
+     "targetId": 16,
      "domain": "lake"
     },
     {
      "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -3195,11 +3136,6 @@
      "kind": "season"
     },
     {
-     "kind": "sanction",
-     "targetId": 6,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
     },
     {
@@ -3214,41 +3150,21 @@
      "fish": 0
     },
     {
+     "kind": "season"
+    },
+    {
      "kind": "sanction",
-     "targetId": 7,
+     "targetId": 18,
      "domain": "lake"
     },
     {
      "kind": "season"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -3258,25 +3174,15 @@
      "choice": "keep"
     },
     {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
      "kind": "season"
     },
     {
      "kind": "sanction",
-     "targetId": 7,
+     "targetId": 26,
      "domain": "lake"
     },
     {
      "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -3295,11 +3201,6 @@
     {
      "kind": "give",
      "fish": 1
-    },
-    {
-     "kind": "sanction",
-     "targetId": 16,
-     "domain": "lake"
     },
     {
      "kind": "season"
@@ -3325,7 +3226,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 7,
+     "targetId": 8,
      "domain": "lake"
     },
     {
@@ -3333,7 +3234,7 @@
     },
     {
      "kind": "sanction",
-     "targetId": 7,
+     "targetId": 16,
      "domain": "lake"
     },
     {
@@ -3351,8 +3252,86 @@
      "fish": 2
     },
     {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 2
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "sanction",
+     "targetId": 3,
+     "domain": "granary"
+    },
+    {
+     "kind": "season"
+    },
+    {
      "kind": "sanction",
      "targetId": 7,
+     "domain": "lake"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.6,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 5
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "sanction",
+     "targetId": 12,
      "domain": "lake"
     },
     {
@@ -3371,24 +3350,24 @@
     },
     {
      "kind": "sanction",
-     "targetId": 8,
-     "domain": "lake"
+     "targetId": 3,
+     "domain": "granary"
     },
     {
      "kind": "season"
     },
     {
      "kind": "sanction",
-     "targetId": 8,
-     "domain": "lake"
+     "targetId": 3,
+     "domain": "granary"
     },
     {
      "kind": "season"
     },
     {
      "kind": "sanction",
-     "targetId": 8,
-     "domain": "lake"
+     "targetId": 3,
+     "domain": "granary"
     },
     {
      "kind": "season"
@@ -3402,12 +3381,12 @@
     },
     {
      "kind": "give",
-     "fish": 0
+     "fish": 1
     },
     {
      "kind": "sanction",
-     "targetId": 6,
-     "domain": "lake"
+     "targetId": 3,
+     "domain": "granary"
     },
     {
      "kind": "season"
@@ -3422,98 +3401,37 @@
     },
     {
      "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
+     "targetId": 0,
+     "domain": "granary"
     },
     {
      "kind": "season"
     },
     {
      "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 7,
-     "domain": "lake"
+     "targetId": 0,
+     "domain": "granary"
     },
     {
      "kind": "season"
     },
     {
      "kind": "resolve",
-     "choice": "keep"
+     "choice": "conduct"
     },
     {
-     "kind": "sanction",
-     "targetId": 3,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 3,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 3,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 3,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
+     "kind": "conduct",
+     "change": {
+      "share": 0.6,
+      "restraint": "neighbors"
+     }
     },
     {
      "kind": "walk"
     },
     {
      "kind": "fish",
-     "casts": 2
-    },
-    {
-     "kind": "sanction",
-     "targetId": 0,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "resolve",
-     "choice": "keep"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 0,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "sanction",
-     "targetId": 0,
-     "domain": "granary"
-    },
-    {
-     "kind": "season"
+     "casts": 5
     },
     {
      "kind": "sanction",
@@ -3529,6 +3447,6 @@
     }
    ]
   },
-  "fingerprint": "f9fbb817f1077279"
+  "fingerprint": "465000d049fba81e"
  }
 ]

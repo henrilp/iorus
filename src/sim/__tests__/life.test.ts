@@ -222,13 +222,29 @@ describe('voisinage', () => {
     expect(sim.neighbors(shore.at(-1)!.id, 2).map((n) => n.id)).toEqual([shore.at(-2)!.id, shore.at(-3)!.id]);
   });
 
-  test('un enfant s’installe à côté de son parent', () => {
+  test('un enfant vit chez son parent ; à sa naissance, son parent a fondé son foyer (fiche 0045)', () => {
     const sim = new Simulation({ ...config, life: undefined, params: { observedNeighbors: 2 } });
-    sim.runYears(30);
-    const byId = new Map(sim.state.villagers.map((v) => [v.id, v]));
-    const children = sim.state.villagers.filter((v) => v.parentId !== null && byId.has(v.parentId));
-    expect(children.length).toBeGreaterThan(0);
-    for (const c of children) expect(c.home).toBe(byId.get(c.parentId!)!.home);
+    let checked = 0;
+    let moved = 0;
+    for (let season = 0; season < 30 * sim.state.params.seasonsPerYear; season++) {
+      const homes = new Map(sim.state.villagers.map((v) => [v.id, v.home]));
+      sim.step();
+      const byId = new Map(sim.state.villagers.map((v) => [v.id, v]));
+      for (const c of sim.state.villagers) {
+        const parent = c.parentId === null ? undefined : byId.get(c.parentId);
+        if (!parent) continue;
+        // Un enfant qui n'est pas encore adulte vit chez son parent.
+        if (!isAdult(c, sim.state.params)) expect(c.home).toBe(parent.home);
+        if (homes.has(c.id)) continue;
+        // Il vient de naître : chez son parent, aucun autre adulte que les enfants de celui-ci.
+        checked++;
+        if (homes.get(parent.id) !== parent.home) moved++;
+        const others = sim.state.villagers.filter((o) => o.home === parent.home && o.id !== parent.id && isAdult(o, sim.state.params) && o.parentId !== parent.id);
+        expect(others).toEqual([]);
+      }
+    }
+    expect(checked).toBeGreaterThan(5);
+    expect(moved).toBeGreaterThan(0);
   });
 
   test('désactivé par défaut : 0 donne la même partie qu’avant (tout le village)', () => {

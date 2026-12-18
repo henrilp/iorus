@@ -85,3 +85,4 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0042](0042-le-chef-peche-ce-qui-lui-manque.md) | Le chef pêche ce que le grenier ne lui donne pas, et une saison vécue sans pêcher ne rapporte rien | Acceptée |
 | [0043](0043-garder-ses-vies.md) | Garder ses vies : dans le navigateur, et un lien pour les partager | Acceptée |
 | [0044](0044-le-temps-qui-passe-vite-les-invitations-et-les-interieurs.md) | Le temps passe vite, on choisit ses journées (invitations, « Laisser passer ») ; la ligne de conduite s'apprend des gestes ; des intérieurs où l'on entre ; enterrer d'abord, dans un cimetière ouvert | Proposée |
+| [0045](0045-fonder-son-foyer.md) | Fonder son foyer : à la naissance d'un enfant, qui vit encore avec un autre adulte s'installe dans la maison vide la plus proche, sinon dans une maison neuve au bout de la rive | Proposée |

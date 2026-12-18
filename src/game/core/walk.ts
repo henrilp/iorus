@@ -1347,6 +1347,7 @@ export class WalkSession {
     const wealthBefore = me?.wealth ?? 0;
     const need = this.need;
     const homes = sim.state.villagers.map((v) => v.home);
+    const homeBefore = me?.home ?? null;
     this.lakeBefore = this.lakeLevel();
     this.granaryBefore = sim.state.granary;
     this.lastSeason = sim.step();
@@ -1358,6 +1359,13 @@ export class WalkSession {
 
     this.flows = this.granaryFlows();
     const lines = this.familyNews(before);
+    // Une naissance fait fonder son foyer (fiche 0045) : le joueur s'installe dans sa propre maison, ou suit son parent.
+    const moved = this.player && homeBefore !== null && this.player.home !== homeBefore ? this.player.home : null;
+    if (moved !== null) {
+      const fresh = !homes.includes(moved);
+      const key = this.playerAdult ? (fresh ? 'life.news.ownHomeNew' : 'life.news.ownHome') : fresh ? 'life.news.movedNew' : 'life.news.moved';
+      lines.push({ key, vars: { parent: villagerName(this.parentId ?? this.playerId), you: this.ageYears } });
+    }
     const v = this.player;
     const deaths = this.bury(snapshot, before, chiefBefore);
     if (v && !this.lastWalked && lines.length + deaths.length > 0) this.notices.push([{ key: 'life.notice.title', vars: { age: this.ageYears } }, ...lines, ...deaths]);
