@@ -170,3 +170,17 @@ export function atGranary(map: VillageMap, home: number, t: number): boolean {
   const a = granaryArrival(map, home);
   return t >= a && t < a + PHASES.atGranary;
 }
+
+/**
+ * Vrai quand le villageois est chez lui, à l'intérieur : un adulte avant de partir pêcher et une fois rentré le soir ;
+ * un enfant, le soir seulement (le jour, il joue devant la porte). Sa fenêtre est alors allumée, et on le trouve en
+ * entrant chez lui.
+ */
+export function walkInside(map: VillageMap, home: number, id: number, role: Role, t: number): boolean {
+  if (role === 'child') return t >= PHASES.homeArrive;
+  const all = legs(map, home, id, role);
+  const last = all[all.length - 1];
+  if (!last) return false;
+  // Le chef attend devant sa porte le moment des repas : on peut lui parler dans la journée.
+  return t < PHASES.cabinLeave + lag(id) || t > last.t1 + 0.01;
+}

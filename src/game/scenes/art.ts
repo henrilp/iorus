@@ -49,6 +49,8 @@ export const PALETTE = {
   fish: 0xb8c4cc,
   fishDark: 0x6f7f8a,
   banner: 0xd8a23a,
+  flagPlayer: 0x4fae5a,
+  flagPlayerDark: 0x2f7a3a,
   outline: 0x2b2420,
   skin: SKIN,
   hair: HAIR,
@@ -294,15 +296,19 @@ function fishIcons(scene: Phaser.Scene): void {
     g.fillStyle(PALETTE.iceDark, 1).fillEllipse(7, 4, 14, 8);
     g.fillStyle(PALETTE.waterDeep, 1).fillEllipse(7, 4, 10, 5);
   });
-  // La bannière devant la maison du chef.
-  make(scene, 'banner', 12, 26, (g) => {
-    g.fillStyle(0x000000, 0.18).fillEllipse(3, 24, 6, 3);
-    px(g, PALETTE.outline, 1, 0, 3, 25);
-    px(g, PALETTE.woodDark, 2, 1, 1, 23);
-    px(g, PALETTE.outline, 3, 2, 9, 10);
-    px(g, PALETTE.banner, 4, 3, 7, 8);
-    px(g, PALETTE.roof, 4, 6, 7, 2);
-  });
+  // Les drapeaux sur le toit (fiche 0044) : vert sur la maison du joueur, or sur celle du chef, les deux si le joueur
+  // est chef.
+  const flag = (key: string, top: number, bottom: number) =>
+    make(scene, key, 12, 20, (g) => {
+      px(g, PALETTE.outline, 0, 0, 3, 20);
+      px(g, PALETTE.woodDark, 1, 1, 1, 18);
+      px(g, PALETTE.outline, 2, 1, 10, 9);
+      px(g, top, 3, 2, 8, 3);
+      px(g, bottom, 3, 5, 8, 4);
+    });
+  flag('flag-player', PALETTE.flagPlayer, PALETTE.flagPlayerDark);
+  flag('flag-chief', PALETTE.banner, PALETTE.roof);
+  flag('flag-both', PALETTE.flagPlayer, PALETTE.banner);
 }
 
 /**

@@ -17,7 +17,8 @@ import { VillageScene, type VillageBridge } from './scenes/VillageScene';
 import { WalkScene } from './scenes/WalkScene';
 import { GranaryScene } from './scenes/GranaryScene';
 import { HouseScene } from './scenes/HouseScene';
-import { villageNeed } from './core/mapState';
+import { CabinScene } from './scenes/CabinScene';
+import type { RoomWorld } from './scenes/RoomScene';
 import { defaultLife, renderHome, type LifeChoice } from './ui/home';
 import { LifeUI } from './ui/life';
 import { el } from './ui/dom';
@@ -187,24 +188,34 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
   // En développement seulement : pour inspecter la partie depuis la console.
   if (import.meta.env.DEV) Object.assign(globalThis, { iorusWalk: session });
   let walkScene: WalkScene | null = null;
-  const granaryScene = new GranaryScene({
-    fish: () => session.granaryShown(session.progress),
-    villageNeed: () => villageNeed(session.sim),
-    playerId: () => session.playerId,
-  });
-  const houseScene = new HouseScene({
-    // Un enfant vit sur la réserve de son parent : c'est celle du foyer.
-    wealth: () => (session.playerAdult ? session.player?.wealth : session.byId(session.parentId)?.wealth) ?? 0,
-    need: () => {
-      const head = session.playerAdult ? undefined : session.byId(session.parentId);
-      return head ? session.sim.need(head) : session.need;
+  // Les pièces où l'on entre (fiche 0044) : elles lisent la session et passent les gestes à l'interface.
+  const world: RoomWorld = {
+    session,
+    hooks: {
+      leave: () => ui.leaveRoom(),
+      talk: (id) => ui.talkInside(id),
+      use: (what) => ui.useInRoom(what),
+      locked: () => ui.roomLocked(),
     },
-    playerId: () => session.playerId,
-    evening: () => session.dayOver,
-  });
-  const ui = new LifeUI(lifeUiRoot, session, {
+  };
+  const granaryScene = new GranaryScene(world);
+  const houseScene = new HouseScene(world);
+  const cabinScene = new CabinScene(world);
+  /** Entrer dans une pièce : la scène repart de zéro, pour cette maison-là. */
+  const enter = (key: string, data?: object) => {
+    if (!game) return;
+    if (game.scene.isActive(key)) game.scene.stop(key);
+    game.scene.start(key, data);
+  };
+  const leave = (key: string) => {
+    if (game?.scene.isActive(key)) game.scene.stop(key);
+  };
+  const ui: LifeUI = new LifeUI(lifeUiRoot, session, {
     give: (n) => walkScene?.animateGive(n),
-    cast: (fish) => walkScene?.animateCast(fish),
+    cast: (fish) => {
+      walkScene?.animateCast(fish);
+      if (game?.scene.isActive('cabin')) cabinScene.cast(fish ?? 1);
+    },
     walkTo: (id) => walkScene?.walkTo(id),
     distanceTo: (id) => walkScene?.distanceTo(id) ?? Infinity,
     replay: () => startLife(settings, { guided }),
@@ -218,23 +229,18 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
     share: () => shareLink(session.trace()),
     home: showHome,
     goToGoal: () => walkScene?.goToGoal(),
-    enterGranary: () => {
-      if (game && !game.scene.isActive('granary')) game.scene.run('granary');
-    },
-    leaveGranary: () => {
-      if (game?.scene.isActive('granary')) game.scene.stop('granary');
-    },
-    enterHouse: () => {
-      if (game && !game.scene.isActive('house')) game.scene.run('house');
-    },
-    leaveHouse: () => {
-      if (game?.scene.isActive('house')) game.scene.stop('house');
-    },
+    enterGranary: () => enter('granary'),
+    leaveGranary: () => leave('granary'),
+    enterHouse: (home) => enter('house', { home }),
+    leaveHouse: () => leave('house'),
+    enterCabin: (home) => enter('cabin', { home }),
+    leaveCabin: () => leave('cabin'),
   }, book, { guided });
   lifeUi = ui;
   walkScene = new WalkScene({
     session,
     busy: () => ui.busy(),
+    frozen: () => ui.frozen(),
     speed: () => ui.speed(),
     onContext: (ctx) => ui.setContext(ctx),
     onInteract: () => ui.interact(),
@@ -251,7 +257,7 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
     backgroundColor: '#1d2a1a',
     pixelArt: true,
     scale: { mode: Phaser.Scale.RESIZE, width: lifeCanvas.clientWidth || 960, height: lifeCanvas.clientHeight || 600 },
-    scene: [walkScene, granaryScene, houseScene],
+    scene: [walkScene, granaryScene, houseScene, cabinScene],
     banner: false,
   });
 }

@@ -1,132 +1,113 @@
 /**
- * L'intérieur du grenier (fiche 0041) : on y entre par la porte, sur l'îlot. Les claies de poisson séché, sur trois
- * étagères, se remplissent avec le stock ; une toise peinte au mur dit s'il est vide, bas, moyen ou haut, en saisons de
- * repas de tout le village. La scène lit la session et ne décide de rien.
+ * L'intérieur du grenier (fiches 0041 et 0044) : on y entre par la porte, sur l'îlot. Les claies de poisson séché, sur
+ * trois étagères, se remplissent avec le stock ; une toise peinte au mur dit s'il est vide, bas, moyen ou haut, en
+ * saisons de repas de tout le village. Au comptoir, les pêcheurs viennent déposer, chacun à son tour dans l'ordre de la
+ * rive : ce qu'ils posent s'affiche au-dessus d'eux. La scène lit la session et ne décide de rien.
  */
-import * as Phaser from 'phaser';
+import type * as Phaser from 'phaser';
 import { tr } from '../../i18n';
-import { GRANARY_HIGH, granaryLevel, granarySlots } from '../core/mapState';
-import { PALETTE, makeArt, villagerLook } from './art';
+import { villagerName } from '../../vie/names';
+import { GRANARY_HIGH, granaryLevel, granarySlots, villageNeed } from '../core/mapState';
+import { PALETTE } from './art';
+import { RoomScene, type RoomPerson, type RoomWorld } from './RoomScene';
 
-/** Ce que la scène montre : le stock et ce que mange le village en une saison. */
-export interface GranaryView {
-  fish(): number;
-  villageNeed(): number;
-  playerId(): number;
-}
-
-const W = 320;
-const H = 220;
 const SHELVES = 3;
-const PER_SHELF = 8;
+const PER_SHELF = 6;
 const SLOTS = SHELVES * PER_SHELF;
 const TEXT = { fontFamily: 'system-ui, sans-serif', color: '#fffaf0', stroke: '#2b2420', strokeThickness: 3, resolution: 4 } as const;
+/** La toise : son bord gauche, et le haut et le bas de sa règle. */
+const GAUGE = { x: 186, top: 24, bottom: 140 } as const;
 
-export class GranaryScene extends Phaser.Scene {
-  private readonly view: GranaryView;
+export class GranaryScene extends RoomScene {
   private hung: Phaser.GameObjects.Image[] = [];
+  private pile: Phaser.GameObjects.Image[] = [];
   private marker!: Phaser.GameObjects.Triangle;
-  private title!: Phaser.GameObjects.Text;
   private shown = { fish: -1, need: -1 };
+  /** Ceux dont le dépôt s'est déjà affiché pendant cette visite. */
+  private floated = new Set<number>();
 
-  constructor(view: GranaryView) {
-    super('granary');
-    this.view = view;
+  constructor(world: RoomWorld) {
+    super('granary', world);
   }
 
-  create(): void {
-    // La scène se relance à chaque visite : ce qui était dessiné à la précédente ne l'est plus.
-    this.shown = { fish: -1, need: -1 };
+  protected drawRoom(): void {
     this.hung = [];
-    makeArt(this);
+    this.pile = [];
+    this.floated = new Set();
+    this.shown = { fish: -1, need: -1 };
     const g = this.add.graphics();
-    // Le mur du fond, en planches, et le sol de terre battue.
-    g.fillStyle(0x5e4129, 1).fillRect(0, 0, W, H);
-    for (let x = 0; x < W; x += 16) {
-      g.fillStyle(x % 32 === 0 ? 0x6b4a30 : 0x634529, 1).fillRect(x, 0, 15, 150);
-      g.fillStyle(0x4a3220, 1).fillRect(x + 15, 0, 1, 150);
-    }
-    g.fillStyle(0x8a6a48, 1).fillRect(0, 150, W, H - 150);
-    g.fillStyle(0x7a5c3c, 1).fillRect(0, 150, W, 3);
-    // Les poutres.
-    g.fillStyle(0x3e2a1a, 1).fillRect(0, 0, W, 8).fillRect(0, 0, 8, 150).fillRect(W - 8, 0, 8, 150);
-    // La lumière de la porte ouverte, au bas de l'image.
-    g.fillStyle(0xf6d77a, 0.18).fillTriangle(W / 2 - 30, H, W / 2 + 30, H, W / 2, 150);
+    this.walls(g, 'planks');
 
     // Trois étagères de claies.
     for (let r = 0; r < SHELVES; r++) {
       const y = 34 + r * 38;
-      g.fillStyle(0x3e2a1a, 1).fillRect(20, y + 16, 220, 4);
-      g.fillStyle(0x8a6440, 1).fillRect(20, y + 15, 220, 2);
-      for (let c = 0; c <= PER_SHELF; c++) g.fillStyle(0x3e2a1a, 1).fillRect(20 + c * 27.5, y - 4, 2, 22);
+      g.fillStyle(0x3e2a1a, 1).fillRect(16, y + 16, 162, 4);
+      g.fillStyle(0x8a6440, 1).fillRect(16, y + 15, 162, 2);
+      for (let c = 0; c <= PER_SHELF; c++) g.fillStyle(0x3e2a1a, 1).fillRect(16 + c * 26.8, y - 4, 2, 22);
     }
     for (let i = 0; i < SLOTS; i++) {
       const r = Math.floor(i / PER_SHELF);
       const c = i % PER_SHELF;
-      const x = 34 + c * 27.5;
+      const x = 30 + c * 26.8;
       const y = 34 + r * 38;
-      const fish = [-6, 0, 6].map((dx, k) => this.add.image(x + dx, y + 4 + (k % 2) * 3, 'fish').setRotation(Math.PI / 2).setScale(1.3).setVisible(false));
-      this.hung.push(...fish);
+      this.hung.push(...[-6, 0, 6].map((dx, k) => this.add.image(x + dx, y + 4 + (k % 2) * 3, 'fish').setRotation(Math.PI / 2).setScale(1.3).setVisible(false)));
     }
 
-    // La toise, au mur de droite : vide, bas, moyen, haut.
-    const gx = 262;
-    const top = 24;
-    const bottom = 140;
-    g.fillStyle(0xe0bf92, 1).fillRect(gx, top, 14, bottom - top);
-    g.lineStyle(1, 0x2b2420, 1).strokeRect(gx, top, 14, bottom - top);
+    // La toise : vide, bas, moyen, haut.
+    const { x: gx, top, bottom } = GAUGE;
+    g.fillStyle(0xe0bf92, 1).fillRect(gx, top, 12, bottom - top);
+    g.lineStyle(1, 0x2b2420, 1).strokeRect(gx, top, 12, bottom - top);
     const level = (seasons: number) => bottom - ((bottom - top) * Math.min(seasons, GRANARY_HIGH + 1)) / (GRANARY_HIGH + 1);
-    // « Vide » sous la toise, les autres au milieu de leur bande.
     const marks: [number, string][] = [
       [-0.35, tr('life.inside.level.empty')],
       [0.55, tr('life.inside.level.low')],
       [2, tr('life.inside.level.medium')],
       [GRANARY_HIGH + 0.5, tr('life.inside.level.high')],
     ];
-    for (const y of [level(1), level(GRANARY_HIGH)]) g.lineStyle(2, 0x2b2420, 1).lineBetween(gx - 3, y, gx + 17, y);
-    for (const [seasons, label] of marks) this.add.text(gx + 20, level(seasons), label, { ...TEXT, fontSize: '8px' }).setOrigin(0, 0.5);
+    for (const y of [level(1), level(GRANARY_HIGH)]) g.lineStyle(2, 0x2b2420, 1).lineBetween(gx - 3, y, gx + 15, y);
+    for (const [seasons, label] of marks) this.add.text(gx + 16, level(seasons), label, { ...TEXT, fontSize: '7px' }).setOrigin(0, 0.5);
     this.marker = this.add.triangle(gx - 6, bottom, 0, 0, 0, 10, 8, 5, PALETTE.path).setOrigin(0.5);
 
-    // Le joueur, sur le seuil.
-    this.add.image(W / 2, 200, 'shadow');
-    this.add.image(W / 2, 200, 'body-0').setOrigin(0.5, 1).setTint(PALETTE.player);
-    const look = villagerLook(this.view.playerId());
-    this.add.image(W / 2, 200, 'head').setOrigin(0.5, 1).setTint(look.skin);
-    this.add.image(W / 2, 200, 'hair').setOrigin(0.5, 1).setTint(look.hair);
-    this.title = this.add.text(130, 14, '', { ...TEXT, fontSize: '10px' }).setOrigin(0.5, 0.5);
-
-    this.fit();
-    this.scale.on('resize', this.fit, this);
-    this.events.once('shutdown', () => this.scale.off('resize', this.fit, this));
+    // Le comptoir, où l'on pose le poisson apporté.
+    g.fillStyle(0x2b2420, 1).fillRect(220, 122, 70, 38);
+    g.fillStyle(0xc9a26e, 1).fillRect(222, 124, 66, 7);
+    g.fillStyle(0xa07a4c, 1).fillRect(224, 131, 62, 27);
+    for (let x = 230; x < 284; x += 10) g.fillStyle(0x8a6440, 1).fillRect(x, 131, 1, 27);
+    for (let i = 0; i < 8; i++) this.pile.push(this.add.image(232 + (i % 4) * 14, 120 - Math.floor(i / 4) * 4, 'fish').setVisible(false).setDepth(130));
+    this.add.text(255, 104, tr('room.granary.counter'), { ...TEXT, fontSize: '7px' }).setOrigin(0.5, 1);
   }
 
-  /** Le grenier tient dans la moitié gauche de l'écran (la droite est au panneau), ou en haut sur un écran étroit. */
-  private fit(): void {
-    const cam = this.cameras.main;
-    const w = this.scale.width;
-    const h = this.scale.height;
-    const narrow = w <= 600; // comme le CSS (max-width: 600px)
-    const areaW = narrow ? w : w * 0.55;
-    const areaH = narrow ? h * 0.45 : h;
-    const zoom = Math.max(1, Math.floor(Math.min(areaW / W, (areaH - 60) / H) * 2) / 2);
-    cam.setViewport(0, 0, w, h);
-    cam.setBackgroundColor('rgba(20,14,10,0.97)');
-    cam.setZoom(zoom);
-    // Sur un écran étroit, la pièce en haut, au-dessus du panneau ; sinon à gauche, à côté.
-    cam.centerOn(W / 2 + (narrow ? 0 : (w * 0.45) / 2 / zoom), H / 2 + (narrow ? (h - areaH) / 2 / zoom - 20 / zoom : 0));
+  /** Les pêcheurs au comptoir en ce moment, en file devant lui. */
+  protected peopleNow(): RoomPerson[] {
+    const s = this.world.session;
+    return s.granaryVisitors(s.progress).map((v, i) => ({ id: v.id, x: 236 + ((i * 18) % 54), y: 178 + (i % 2) * 10, child: false }));
   }
 
-  update(): void {
-    const fish = Math.round(this.view.fish());
-    const need = this.view.villageNeed();
+  protected refresh(): void {
+    const s = this.world.session;
+    const t = s.progress;
+    // Un dépôt s'affiche une fois, quand le pêcheur arrive au comptoir.
+    for (const v of s.granaryVisitors(t)) {
+      if (this.floated.has(v.id)) continue;
+      this.floated.add(v.id);
+      const i = this.floated.size - 1;
+      const text = v.deposited >= 0.5 ? tr('room.granary.gives', { name: villagerName(v.id), n: Math.round(v.deposited) }) : tr('room.granary.nothing', { name: villagerName(v.id) });
+      const x = 236 + ((i * 18) % 54);
+      const label = this.add.text(x, 150 - (i % 3) * 10, text, { ...TEXT, fontSize: '7px', color: v.deposited >= 0.5 ? '#f6d77a' : '#fffaf0' }).setOrigin(0.5, 1).setDepth(6_000);
+      this.tweens.add({ targets: label, y: 120, alpha: 0, delay: 1600, duration: 2400, ease: 'Sine.easeOut', onComplete: () => label.destroy() });
+    }
+    const here = s.granaryVisitors(t).reduce((a, v) => a + v.deposited, 0);
+    this.pile.forEach((img, i) => img.setVisible(i < Math.min(8, Math.round(here))));
+
+    const fish = Math.round(s.granaryShown(t));
+    const need = villageNeed(s.sim);
     if (fish === this.shown.fish && need === this.shown.need) return;
     this.shown = { fish, need };
     const filled = granarySlots(fish, need, SLOTS);
     // Chaque claie porte trois poissons ; une claie à moitié pleine pour les petits stocks.
     this.hung.forEach((img, i) => img.setVisible(Math.floor(i / 3) < filled));
     const seasons = need > 0 ? fish / need : 0;
-    const top = 24;
-    const bottom = 140;
+    const { top, bottom } = GAUGE;
     this.marker.setY(bottom - ((bottom - top) * Math.min(seasons, GRANARY_HIGH + 1)) / (GRANARY_HIGH + 1));
     this.title.setText(tr('life.inside.title', { n: fish, level: tr(`life.inside.level.${granaryLevel(fish, need)}`) }));
   }

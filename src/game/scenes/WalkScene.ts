@@ -41,12 +41,18 @@ export interface WalkContext {
   near: number | null;
   /** Vrai sur l'eau : en barque, ou sur la glace l'hiver. */
   afloat: boolean;
+  /** Devant la porte d'une autre maison que la sienne (habitée ou vide) : son emplacement (fiche 0044). */
+  door: number | null;
+  /** Sur la cabane d'une autre maison : son emplacement. */
+  cabin: number | null;
 }
 
 export interface WalkBridge {
   session: WalkSession;
-  /** Vrai quand un panneau ou une carte est ouvert : le joueur ne bouge plus et le temps s'arrête. */
+  /** Vrai quand un panneau ou une carte est ouvert : le joueur ne bouge plus dans le village. */
   busy(): boolean;
+  /** Vrai quand le temps s'arrête : une carte, une conversation. Dans une maison ou au grenier, il passe (fiche 0044). */
+  frozen(): boolean;
   /** La vitesse du temps choisie par le joueur (0 en pause : il marche et parle, le temps ne passe pas). */
   speed(): number;
   /** La vitesse choisie, même en pause : elle décide si la journée des villageois se joue à l'écran. */
@@ -101,11 +107,13 @@ export class WalkScene extends Phaser.Scene {
   private chasing: number | null = null;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private context: WalkContext = { place: null, near: null, afloat: false };
+  private context: WalkContext = { place: null, near: null, afloat: false, door: null, cabin: null };
   private seasonShown = -1;
   private mapShown: WalkSession['map'] | null = null;
   private castUntil = 0;
   private need = 1;
+  /** Les maisons où quelqu'un est rentré : leur fenêtre est allumée. */
+  private inside = new Set<number>();
   private minimap: Phaser.Cameras.Scene2D.Camera | null = null;
   private minimapDot!: Phaser.GameObjects.Arc;
   /** Ce que la petite carte ne montre pas (textes, nuit). */
@@ -299,7 +307,7 @@ export class WalkScene extends Phaser.Scene {
     if (session.map !== this.mapShown) this.rebuild();
     const busy = this.bridge.busy();
     const dt = Math.min(delta, 100);
-    if (!busy && session.tick(dt * this.bridge.speed())) this.bridge.onSeason();
+    if (!this.bridge.frozen() && session.tick(dt * this.bridge.speed())) this.bridge.onSeason();
     if (session.sim.state.season !== this.seasonShown) this.onNewSeason();
     const choreo = session.walking && session.phase === 'alive';
     // Une carte ou un panneau ouvert laisse la caméra où elle est ; elle change de plan une fois fermés. Après la mort,
@@ -315,7 +323,9 @@ export class WalkScene extends Phaser.Scene {
     if (!busy && !this.overview && session.phase === 'alive') this.movePlayer(dt);
     const t = session.progress;
     this.view.syncGraves(this.graveViews());
-    this.view.drawVillagers(this.walkers(), t, choreo);
+    this.view.playerHome = session.homeOf(session.playerId);
+    this.view.playerFishingHome = this.time.now < this.castUntil ? session.homeOf(session.playerId) : null;
+    this.inside = this.view.drawVillagers(this.walkers(), t, choreo);
     this.view.drawLake(choreo ? session.lakeShown(t) : session.lakeLevel());
     this.view.drawGranary(choreo ? session.granaryShown(t) : session.granaryFish, this.need);
     this.drawPlayer(busy ? 0 : dt);
@@ -331,6 +341,7 @@ export class WalkScene extends Phaser.Scene {
   private onNewSeason(): void {
     const session = this.bridge.session;
     this.seasonShown = session.sim.state.season;
+    this.view.playerHome = session.homeOf(session.playerId);
     this.view.setSeason(session.seasonOfYear, session.winter);
     this.view.syncHouses(households(session.sim));
     this.need = villageNeed(session.sim);
@@ -468,7 +479,8 @@ export class WalkScene extends Phaser.Scene {
     const home = s.homeOf(s.playerId);
     if (b.kind === 'granary') return this.goToPlace('granary', true);
     if (b.home === home) return this.goToPlace(b.kind === 'house' ? 'home' : 'cabin', true);
-    this.goToPoint(b.kind === 'house' ? freeToward(s.map, doorPoint(s.map, b.home), s.map.center) : cabinPoint(s.map, b.home), false);
+    // La maison ou la cabane d'un autre : on y va, et on y entre (une maison vide : on la regarde).
+    this.goToPoint(b.kind === 'house' ? freeToward(s.map, doorPoint(s.map, b.home), s.map.center) : cabinPoint(s.map, b.home), true);
   }
 
   private movePlayer(dt: number): void {
@@ -577,7 +589,7 @@ export class WalkScene extends Phaser.Scene {
     this.shade.alpha += (alpha - this.shade.alpha) * k;
     this.shade.color = mixColor(this.shade.color, color, k);
     this.night.setFillStyle(this.shade.color, this.shade.alpha);
-    this.view.lightWindows(session.walking && (t > 0.86 || t < 0.04));
+    this.view.lightWindows(this.inside);
   }
 
   private updateContext(): void {
@@ -586,6 +598,8 @@ export class WalkScene extends Phaser.Scene {
     let near: number | null = null;
     let best = this.overview ? 0 : TALK_RANGE;
     for (const [id, b] of this.view.bodies) {
+      // Ceux qui sont rentrés chez eux ne sont pas à portée de parole : on entre chez eux pour leur parler.
+      if (!b.root.visible) continue;
       const d = Math.hypot(b.root.x - p.x, b.root.y - p.y);
       if (d < best) {
         best = d;
@@ -593,8 +607,19 @@ export class WalkScene extends Phaser.Scene {
       }
     }
     const home = session.homeOf(session.playerId);
-    const place = placeAt(session.map, p, home);
-    const afloat = onWater(session.map, p) && !this.view.onDeck(p, home);
+    const map = session.map;
+    const place = placeAt(map, p, home);
+    const afloat = onWater(map, p) && !this.view.onDeck(p, home);
+    // Devant la porte ou sur la cabane d'une autre maison (fiche 0044).
+    let door: number | null = null;
+    let cabin: number | null = null;
+    if (place === null && !this.overview) {
+      for (let h = map.minHome; h <= map.maxHome; h++) {
+        if (h === home) continue;
+        if (Math.hypot(p.x - doorPoint(map, h).x, p.y - doorPoint(map, h).y) < 34) door = h;
+        else if (Math.hypot(p.x - cabinPoint(map, h).x, p.y - cabinPoint(map, h).y) < 24) cabin = h;
+      }
+    }
     if (near !== null) {
       const b = this.view.bodies.get(near)!;
       const v = session.byId(near);
@@ -607,8 +632,9 @@ export class WalkScene extends Phaser.Scene {
       if (grave) this.nameLabel.setText(grave.label).setPosition(grave.x, grave.y).setVisible(true);
       else this.nameLabel.setVisible(false);
     }
-    if (near !== this.context.near || place !== this.context.place || afloat !== this.context.afloat) {
-      this.context = { place, near, afloat };
+    const c = this.context;
+    if (near !== c.near || place !== c.place || afloat !== c.afloat || door !== c.door || cabin !== c.cabin) {
+      this.context = { place, near, afloat, door, cabin };
       this.bridge.onContext(this.context);
     }
   }

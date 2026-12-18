@@ -16,7 +16,7 @@ import { HAULS, LIFE_PACING, dueChoices, type Card, type CardChoice, type Line, 
 import { Guide, type GuideTarget } from '../core/guide';
 import { GRANARY_HIGH, granaryLevel, villageNeed } from '../core/mapState';
 import { SCALES, type Face, type QuestionId } from '../core/speech';
-import { hasGiven } from '../core/walkChoreo';
+import { hasFished as hasFishedAt, hasGiven } from '../core/walkChoreo';
 import type { WalkContext } from '../scenes/WalkScene';
 import { el } from './dom';
 import { LAKE_BIRDS, LAKE_FISH } from '../core/mapState';
@@ -40,9 +40,12 @@ export interface LifeHooks {
   /** Entrer dans le grenier, et en sortir : la vue d'intérieur (fiche 0041). */
   enterGranary(): void;
   leaveGranary(): void;
-  /** Entrer chez soi, et en sortir. */
-  enterHouse(): void;
+  /** Entrer dans une maison (la sienne ou une autre), et en sortir (fiche 0044). */
+  enterHouse(home: number): void;
   leaveHouse(): void;
+  /** Entrer dans une cabane de pêche, et en sortir. */
+  enterCabin(home: number): void;
+  leaveCabin(): void;
   /** Garder la vie dans le navigateur (fiche 0043). */
   persist(): void;
   /** Le lien de cette vie, à partager. */
@@ -65,7 +68,12 @@ function storedPathMode(): PathMode {
   return 'events';
 }
 
-type Panel = 'talk' | 'granary' | 'cabin' | 'chiefCabin' | 'funeral' | 'conduct' | 'neighbors' | 'rules' | 'help' | 'house';
+type Panel = 'talk' | 'granary' | 'cabin' | 'chiefCabin' | 'cabinVisit' | 'funeral' | 'conduct' | 'neighbors' | 'rules' | 'help' | 'house';
+
+/** Les pièces où l'on entre : la scène de l'intérieur se montre à gauche du panneau (fiche 0044). */
+const ROOMS: ReadonlySet<Panel> = new Set(['granary', 'house', 'cabin', 'chiefCabin', 'cabinVisit']);
+/** Les pièces où le temps passe pendant qu'on y est : on y voit venir les gens. */
+const LIVING_ROOMS: ReadonlySet<Panel> = new Set(['granary', 'house', 'cabinVisit']);
 
 /**
  * Les mots de la ligne de conduite au grenier et ce que reçoit le moteur (fiches 0022 et 0035) : la part du dû payée,
@@ -176,7 +184,15 @@ export class LifeUI {
   private readonly timelineBox = el('div', { class: 'life-card-wrap', hidden: true });
   private readonly book: LifeBook;
   private panel: Panel | null = null;
-  private context: WalkContext = { place: null, near: null, afloat: false };
+  private context: WalkContext = { place: null, near: null, afloat: false, door: null, cabin: null };
+  /** La maison ou la cabane où l'on est entré. */
+  private roomHome: number | null = null;
+  /** La pièce d'où l'on parle à quelqu'un : on y revient en fermant la conversation. */
+  private returnTo: Panel | null = null;
+  /** Dormir avant le soir, ou sans avoir pêché : la question attend sa réponse. */
+  private confirmSleep = false;
+  private granarySeen = '';
+  private houseDayOver = false;
   private talking: number | null = null;
   /** La question posée en dernier (null : le salut), et celles déjà posées dans cette conversation. */
   private talkAsked: QuestionId | null = null;
@@ -235,9 +251,60 @@ export class LifeUI {
     this.renderPrompt();
   }
 
-  /** Un panneau, une carte, la frise ou le menu ouvert : le joueur ne bouge plus et le temps s'arrête. */
+  /** Un panneau, une carte, la frise ou le menu ouvert : le joueur ne bouge plus dans le village. */
   busy(): boolean {
     return this.panel !== null || this.session.cards.length > 0 || !this.timelineBox.hidden || this.menuOpen;
+  }
+
+  /**
+   * Le temps s'arrête : une carte, la frise, le menu, un panneau. Dans une maison, au grenier ou dans la cabane d'un
+   * autre, il passe : on y voit les gens aller et venir (fiche 0044).
+   */
+  frozen(): boolean {
+    if (this.session.cards.length > 0 || !this.timelineBox.hidden || this.menuOpen) return true;
+    return this.panel !== null && !(LIVING_ROOMS.has(this.panel) && !this.confirmSleep);
+  }
+
+  /** Dans une pièce, le joueur ne bouge pas tant qu'une conversation ou une question est ouverte. */
+  roomLocked(): boolean {
+    return this.panel === 'talk' || this.confirmSleep || this.session.cards.length > 0 || this.menuOpen;
+  }
+
+  /** Le joueur passe la porte de la pièce. */
+  leaveRoom(): void {
+    if (this.panel !== null && ROOMS.has(this.panel)) this.close();
+  }
+
+  /** Le joueur rejoint quelqu'un dans la pièce : la conversation s'ouvre, puis on revient à la pièce. */
+  talkInside(id: number): void {
+    if (this.panel === null || !ROOMS.has(this.panel)) return;
+    this.returnTo = this.panel;
+    this.openTalk(id);
+  }
+
+  /** Le joueur se sert d'un objet de la pièce : le lit. */
+  useInRoom(what: string): void {
+    if (what !== 'bed' || this.panel !== 'house') return;
+    this.askSleep();
+  }
+
+  /**
+   * Le lit, chez soi : le soir, on dort ; avant le soir, ou sans avoir pêché quand il le fallait, on demande d'abord.
+   */
+  private askSleep(): void {
+    const s = this.session;
+    if (!s.walking || this.roomHome !== s.homeOf(s.playerId)) return;
+    if (s.dayOver && !s.sleepWithoutFishing) return this.goToSleep();
+    this.confirmSleep = true;
+    this.renderPanel();
+  }
+
+  private goToSleep(): void {
+    const s = this.session;
+    this.confirmSleep = false;
+    this.close();
+    s.sleep();
+    this.seasonEnded();
   }
 
   // --- Ce que la scène dit à l'interface ---
@@ -262,16 +329,11 @@ export class LifeUI {
   interact(): void {
     const s = this.session;
     if (this.busy() || !s.walking) return;
-    const { place, near } = this.context;
-    // Au grenier, à la cabane et devant chez soi, il y a du monde : le geste passe avant la conversation (un clic sur
-    // quelqu'un pour lui parler). On ne rentre dormir que d'une saison vécue à pied : les autres passent d'elles-mêmes.
-    if (place === 'cemetery' && s.funeralWaiting) this.open('funeral');
-    else if (place === 'granary' && !s.funeralWaiting) this.openGranary();
-    else if (place === 'cabin' && s.canFish() && !s.funeralWaiting) {
-      if (s.playerIsChief) this.open('chiefCabin');
-      else this.openCabin();
-    } else if (place === 'home') this.openHouse();
-    else if (near !== null) this.openTalk(near);
+    const { near } = this.context;
+    // Au grenier, à la cabane et devant une porte, il y a du monde : on entre d'abord (un clic sur quelqu'un pour lui
+    // parler).
+    if (this.enterHere()) return;
+    if (near !== null) this.openTalk(near);
   }
 
   /**
@@ -281,19 +343,55 @@ export class LifeUI {
   arrive(): void {
     const s = this.session;
     if (this.busy() || !s.walking) return;
-    const { place } = this.context;
-    if (place === 'cemetery' && s.funeralWaiting) this.open('funeral');
-    else if (place === 'granary' && !s.funeralWaiting) this.openGranary();
-    else if (place === 'cabin' && s.canFish() && !s.funeralWaiting) {
-      if (s.playerIsChief) this.open('chiefCabin');
-      else this.openCabin();
-    } else if (place === 'home' && !s.funeralWaiting) this.openHouse();
+    this.enterHere();
   }
 
-  /** Entrer chez soi : sa réserve, un lit, et dormir (fiche 0041). */
-  private openHouse(): void {
-    this.hooks.enterHouse();
+  /** Le geste du lieu où l'on est : l'enterrement, le grenier, sa cabane, une maison, une autre cabane. */
+  private enterHere(): boolean {
+    const s = this.session;
+    const { place, door, cabin } = this.context;
+    if (place === 'cemetery' && s.funeralWaiting) this.open('funeral');
+    else if (place === 'granary' && !s.funeralWaiting) this.openGranary();
+    else if (place === 'cabin' && !s.funeralWaiting) this.openOwnCabin();
+    else if (place === 'home' && !s.funeralWaiting) this.openHouse(s.homeOf(s.playerId));
+    else if (door !== null && !s.funeralWaiting) this.openHouse(door);
+    else if (cabin !== null && !s.funeralWaiting) this.openCabinVisit(cabin);
+    else return false;
+    return true;
+  }
+
+  /** Entrer dans une maison (fiche 0044) : chez soi, sa réserve, un lit, et dormir ; chez un autre, les siens. */
+  private openHouse(home: number): void {
+    this.roomHome = home;
+    this.confirmSleep = false;
+    this.hooks.enterHouse(home);
     this.open('house');
+  }
+
+  /** Sa cabane : on y pêche si on le peut encore, sinon on la regarde. */
+  private openOwnCabin(): void {
+    const s = this.session;
+    const home = s.homeOf(s.playerId);
+    this.roomHome = home;
+    this.hooks.enterCabin(home);
+    if (s.canFish()) {
+      if (s.playerIsChief) this.open('chiefCabin');
+      else this.openCabin();
+    } else this.open('cabinVisit');
+  }
+
+  /** La cabane d'une autre maison : le matériel, la vue sur le lac, et le pêcheur s'il y est. */
+  private openCabinVisit(home: number): void {
+    this.roomHome = home;
+    this.hooks.enterCabin(home);
+    this.open('cabinVisit');
+  }
+
+  /** Qui habite une maison, pour la nommer : un adulte, sinon un enfant ; null si elle est vide. */
+  private houseHead(home: number): number | null {
+    const s = this.session;
+    const here = s.sim.state.villagers.filter((v) => v.home === home);
+    return (here.find((v) => isAdult(v, s.p)) ?? here[0])?.id ?? null;
   }
 
   /**
@@ -499,26 +597,26 @@ export class LifeUI {
     return b;
   }
 
-  /** Avance la jauge de la saison sans tout redessiner. */
+  /** Avance la jauge de la saison sans tout redessiner ; au grenier, ce que les voisins viennent de porter. */
   tickBar(): void {
     const sun = this.bar.querySelector<SVGCircleElement>('.life-sun-dot');
     if (sun) placeSun(sun, this.session.progress);
     this.renderGoal();
+    if (this.panel === 'granary') {
+      const before = this.granarySeen;
+      const text = this.granarySeenText();
+      const p = this.panelBox.querySelector('.life-granary-seen');
+      if (p && text !== before) p.textContent = text;
+    }
+    // Dans une pièce où le temps passe, la nuit tombe : le panneau de la maison propose alors de dormir.
+    if (this.panel === 'house' && !this.confirmSleep && this.session.dayOver !== this.houseDayOver) this.renderPanel();
+    this.houseDayOver = this.session.dayOver;
   }
 
   private button(key: TextKey, run: () => void, attrs: Record<string, string> = {}): HTMLButtonElement {
     const b = el('button', { type: 'button', ...attrs }, tr(key));
     b.addEventListener('click', run);
     return b;
-  }
-
-  /**
-   * On peut rentrer dormir une fois la journée finie, ou plus tôt quand on n'a plus rien à faire comme adulte. Un enfant
-   * vit sa journée jusqu'au soir : sinon, l'invite du sommeil, devant sa porte, la ferait sauter dès le matin.
-   */
-  private canSleep(): boolean {
-    const s = this.session;
-    return s.walking && (s.dayOver || (s.playerAdult && !this.hasTodo()));
   }
 
   /** Vrai s'il reste au joueur, cette saison, à pêcher ou à passer au grenier. */
@@ -544,13 +642,15 @@ export class LifeUI {
     else if (place === 'granary') text = tr(s.canGive() ? 'life.prompt.granary' : 'life.prompt.granaryEnter') + orClick;
     else if (place === 'cabin' && s.canFish()) text = tr('life.prompt.cabin') + orClick;
     else if (place === 'home') text = tr('life.prompt.homeEnter') + orClick;
-    else if (near !== null) text = tr('life.prompt.talk', { name: villagerName(near) });
-    else if (place === 'cabin') {
-      if (s.playerIsChief) text = tr('life.prompt.cabinChief');
-      else if (!s.playerAdult) text = tr('life.prompt.cabinYoung');
-      else if (!s.walking) text = tr('life.prompt.fast');
-      else text = tr('life.prompt.cabinDone');
-    } else if (afloat) text = tr(s.winter ? 'life.prompt.ice' : 'life.prompt.water');
+    else if (place === 'cabin') text = tr('life.prompt.cabinEnter') + orClick;
+    else if (this.context.door !== null) {
+      const head = this.houseHead(this.context.door);
+      text = head === null ? tr('life.prompt.emptyHouse') : tr('life.prompt.door', { name: villagerName(head) }) + orClick;
+    } else if (this.context.cabin !== null) {
+      const head = this.houseHead(this.context.cabin);
+      text = tr('life.prompt.otherCabin', { name: head === null ? '—' : villagerName(head) }) + orClick;
+    } else if (near !== null) text = tr('life.prompt.talk', { name: villagerName(near) });
+    else if (afloat) text = tr(s.winter ? 'life.prompt.ice' : 'life.prompt.water');
     else if (this.paused) text = tr('life.prompt.paused');
     else if (this.hasTodo()) text = tr('life.prompt.todo');
     else if (s.dayOver) text = tr('life.prompt.dayOver');
@@ -570,8 +670,19 @@ export class LifeUI {
   private close(): void {
     this.stopTyping();
     const was = this.panel;
+    // La conversation commencée dans une pièce : on y revient.
+    if (was === 'talk' && this.returnTo !== null) {
+      const back = this.returnTo;
+      this.returnTo = null;
+      this.talking = null;
+      this.open(back);
+      return;
+    }
+    this.confirmSleep = false;
     if (was === 'granary') this.hooks.leaveGranary();
     if (was === 'house') this.hooks.leaveHouse();
+    if (was === 'cabin' || was === 'chiefCabin' || was === 'cabinVisit') this.hooks.leaveCabin();
+    this.roomHome = null;
     this.panel = null;
     this.talking = null;
     this.panelBox.hidden = true;
@@ -622,7 +733,7 @@ export class LifeUI {
   private renderPanel(): void {
     const box = this.panelBox;
     box.hidden = false;
-    box.classList.toggle('inside', this.panel === 'granary' || this.panel === 'house');
+    box.classList.toggle('inside', (this.panel !== null && ROOMS.has(this.panel)) || this.returnTo !== null);
     box.classList.toggle('funeral', this.panel === 'funeral');
     const closeBtn = el('button', { type: 'button', class: 'life-close', 'aria-label': tr('life.close') }, '×');
     closeBtn.addEventListener('click', () => this.close());
@@ -655,6 +766,8 @@ export class LifeUI {
         return this.helpPanel();
       case 'house':
         return this.housePanel();
+      case 'cabinVisit':
+        return this.cabinVisitPanel();
       default:
         return [];
     }
@@ -783,8 +896,7 @@ export class LifeUI {
         ),
       );
     }
-    const seen = this.neighborGifts();
-    out.push(el('p', {}, seen.length > 0 ? tr('life.granary.neighbors', { list: seen.join(', ') }) : tr('life.granary.nobodyYet')));
+    out.push(el('p', { class: 'life-granary-seen' }, this.granarySeenText()));
     if (s.canGive()) {
       const surplus = s.surplusFish;
       const max = s.carryMax;
@@ -852,6 +964,14 @@ export class LifeUI {
       el('p', { class: 'help' }, tr('life.funeral.talk')),
       el('div', { class: 'life-row' }, done),
     ];
+  }
+
+  /** Ce que les voisins ont déjà porté : le temps passe au grenier, la ligne se met à jour quand ils arrivent. */
+  private granarySeenText(): string {
+    const seen = this.neighborGifts();
+    const text = seen.length > 0 ? tr('life.granary.neighbors', { list: seen.join(', ') }) : tr('life.granary.nobodyYet');
+    this.granarySeen = text;
+    return text;
   }
 
   private neighborGifts(): string[] {
@@ -1104,60 +1224,99 @@ export class LifeUI {
   }
 
   /**
-   * Chez soi (fiche 0041) : la réserve du foyer et ce qu'il mange, qui vit là, la ligne de conduite des saisons qui
-   * passent ; et dormir. Avant le soir, un enfant (ou un adulte qui n'a pas fini sa journée) peut attendre le soir.
+   * Une maison (fiches 0041 et 0044). Chez soi : la réserve du foyer et ce qu'il mange, qui vit là, la ligne de conduite
+   * des saisons qui passent, et dormir (le lit, ou le bouton) ; avant le soir, on demande d'abord. Chez un autre : sa
+   * réserve, qui vit là et qui est rentré. Une maison vide : pourquoi elle l'est.
    */
   private housePanel(): Node[] {
     const s = this.session;
     const v = s.player;
-    if (!v) return [];
+    const home = this.roomHome;
+    if (!v || home === null) return [];
+    const leave = this.button('life.inside.leave', () => this.close());
+    const people = s.sim.state.villagers.filter((o) => o.home === home && o.id !== s.playerId);
+    const named = (ids: number[]) =>
+      ids.map((id) => {
+        const o = s.byId(id);
+        const rel = o ? s.relation(o) : null;
+        return rel ? line(rel) : villagerName(id);
+      });
+    if (home !== s.homeOf(s.playerId)) {
+      const head = this.houseHead(home);
+      if (head === null) return [el('h3', {}, tr('room.house.empty')), el('p', {}, tr('room.house.emptyText')), el('div', { class: 'life-row' }, this.button('life.inside.leave', () => this.close(), { class: 'primary', 'data-focus': '' }))];
+      const wealth = people.reduce((a, o) => a + o.wealth, 0);
+      return [
+        el('h3', {}, tr('room.house.heading', { name: villagerName(head) })),
+        el('p', { class: 'life-level' }, tr('room.house.reserve', { wealth: Math.round(wealth) })),
+        el('p', {}, tr('room.house.lives', { names: named(people.map((o) => o.id)).join(', ') })),
+        el('p', { class: 'help' }, tr('room.house.talk')),
+        el('div', { class: 'life-row' }, this.button('life.inside.leave', () => this.close(), { class: 'primary', 'data-focus': '' })),
+      ];
+    }
     // Un enfant vit sur la réserve de son parent : c'est celle du foyer qu'on montre.
-    const head = !s.playerAdult ? s.byId(s.parentId) : undefined;
-    const wealth = Math.round(head ? head.wealth : v.wealth);
-    const need = head ? s.sim.need(head) : s.need;
-    const family = s.sim.state.villagers.filter((o) => o.id !== s.playerId && o.home === v.home).map((o) => {
-      const rel = s.relation(o);
-      return rel ? line(rel) : villagerName(o.id);
-    });
+    const parent = !s.playerAdult ? s.byId(s.parentId) : undefined;
+    const wealth = Math.round(parent ? parent.wealth : v.wealth);
+    const need = parent ? s.sim.need(parent) : s.need;
+    const family = named(people.map((o) => o.id));
     const out: Node[] = [
       el('h3', {}, tr('life.house.heading')),
       el(
         'p',
         { class: 'life-level' },
-        head
-          ? tr('life.house.reserveParent', { parent: villagerName(head.id), wealth, need, seasons: formatNumber(need > 0 ? head.wealth / need : 0) })
+        parent
+          ? tr('life.house.reserveParent', { parent: villagerName(parent.id), wealth, need, seasons: formatNumber(need > 0 ? parent.wealth / need : 0) })
           : tr('life.house.reserve', { wealth, need, seasons: formatNumber(need > 0 ? v.wealth / need : 0) }),
       ),
       el('p', {}, family.length > 0 ? tr('life.house.family', { names: family.join(', ') }) : tr('life.house.alone')),
     ];
-    const leave = this.button('life.inside.leave', () => this.close());
-    if (this.canSleep()) {
-      // Dormir sans avoir pêché, quand il faut pêcher pour manger cette saison : on demande (fiche 0042).
+    if (!s.walking) return [...out, el('div', { class: 'life-row' }, leave)];
+    if (this.confirmSleep) {
+      // Dormir avant le soir, ou sans avoir pêché quand il le fallait : la saison se termine, on demande (fiche 0042).
       const hungry = s.sleepWithoutFishing;
-      const sleep = this.button('life.sleep.go', () => {
-        this.close();
-        s.sleep();
-        this.seasonEnded();
-      }, hungry ? {} : { class: 'primary', 'data-focus': '' });
-      if (hungry) {
-        sleep.textContent = tr('life.sleep.anyway');
-        out.push(el('p', { class: 'life-warn' }, tr(s.playerIsChief ? 'life.sleep.noFishChief' : 'life.sleep.noFish', { need, wealth })));
-        leave.classList.add('primary');
-        leave.setAttribute('data-focus', '');
-      } else out.push(el('p', {}, tr('life.sleep.text')));
-      if (this.hasTodo() && !hungry) out.push(el('p', { class: 'help' }, tr('life.sleep.warn')));
-      out.push(...s.conductLines().map((l) => el('p', { class: 'help' }, line(l))), el('div', { class: 'life-row' }, sleep, leave));
-    } else {
-      // Il fait encore jour : un enfant ne dort pas dès le matin ; il peut attendre le soir.
+      const yes = this.button('life.sleep.go', () => this.goToSleep(), hungry ? {} : { class: 'primary', 'data-focus': '' });
+      if (hungry) yes.textContent = tr('life.sleep.anyway');
+      const no = this.button('life.sleep.stay', () => {
+        this.confirmSleep = false;
+        this.renderPanel();
+      }, hungry ? { class: 'primary', 'data-focus': '' } : {});
+      const why: Node[] = [];
+      if (hungry) why.push(el('p', { class: 'life-warn' }, tr(s.playerIsChief ? 'life.sleep.noFishChief' : 'life.sleep.noFish', { need, wealth })));
+      else if (!s.dayOver) why.push(el('p', {}, tr(this.hasTodo() ? 'life.sleep.early.todo' : 'life.sleep.early')));
+      return [...out, ...why, ...s.conductLines().map((l) => el('p', { class: 'help' }, line(l))), el('div', { class: 'life-row' }, yes, no)];
+    }
+    const sleep = this.button('life.sleep.go', () => this.askSleep(), s.dayOver ? { class: 'primary', 'data-focus': '' } : {});
+    out.push(el('p', {}, tr(s.dayOver ? 'life.sleep.text' : 'life.house.day')), el('p', { class: 'help' }, tr('room.house.bedHelp')));
+    const row: Node[] = [sleep];
+    if (!s.dayOver) {
       const wait = this.button('life.house.wait', () => {
         s.waitForEvening();
         this.renderPanel();
-      }, { class: 'primary', 'data-focus': '' });
-      out.push(
-        el('p', {}, tr(this.hasTodo() ? 'life.house.todo' : 'life.house.day')),
-        el('div', { class: 'life-row' }, wait, leave),
-      );
+      }, { 'data-focus': '' });
+      row.push(wait);
     }
+    row.push(leave);
+    out.push(el('div', { class: 'life-row' }, ...row));
+    return out;
+  }
+
+  /** La cabane d'une autre maison, ou la sienne quand on n'y pêche pas : qui y est, ce qu'on y voit. */
+  private cabinVisitPanel(): Node[] {
+    const s = this.session;
+    const home = this.roomHome;
+    if (home === null) return [];
+    const own = home === s.homeOf(s.playerId);
+    const head = this.houseHead(home);
+    const t = s.progress;
+    const fishers = s.sim.state.villagers.filter((v) => v.home === home && v.id !== s.playerId && isAdult(v, s.p) && s.forecastOf(v.id)?.actor && t >= 0.12 && !hasFishedAt(v.id, t));
+    const out: Node[] = [el('h3', {}, own ? tr('room.cabin.own') : tr('room.cabin.other', { name: head === null ? '—' : villagerName(head) }))];
+    if (fishers.length > 0) out.push(el('p', {}, tr('room.cabin.fishing', { names: fishers.map((v) => villagerName(v.id)).join(', ') })));
+    else out.push(el('p', {}, tr('room.cabin.nobody')));
+    if (own) {
+      const why = !s.playerAdult ? 'life.prompt.cabinYoung' : s.playerIsChief ? 'life.prompt.cabinChief' : s.casts !== null ? 'room.cabin.done' : 'room.cabin.notNow';
+      out.push(el('p', { class: 'help' }, tr(why, { caught: Math.round(s.expectedCatch) })));
+    }
+    out.push(el('p', { class: 'help' }, tr('room.cabin.lake', { lake: pct(s.lakeShown(t)) })));
+    out.push(el('div', { class: 'life-row' }, this.button('life.inside.leave', () => this.close(), { class: 'primary', 'data-focus': '' })));
     return out;
   }
 
@@ -1366,8 +1525,9 @@ export class LifeUI {
       e.preventDefault();
       this.close();
     } else if (this.panel === 'granary') {
-      if (e.key === 'ArrowLeft' || e.key === '-' || e.key === 'q' || e.key === 'a') this.adjust(-1, surplus);
-      else if (e.key === 'ArrowRight' || e.key === '+' || e.key === 'e' || e.key === 'd') this.adjust(1, surplus);
+      // Les lettres déplacent le joueur dans la pièce : le compteur se règle aux flèches, à + et à −.
+      if (e.key === 'ArrowLeft' || e.key === '-') this.adjust(-1, surplus);
+      else if (e.key === 'ArrowRight' || e.key === '+') this.adjust(1, surplus);
       else if (e.key === 'Enter') {
         e.preventDefault();
         this.confirmGive();

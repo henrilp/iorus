@@ -158,7 +158,7 @@ export class VillageScene extends Phaser.Scene {
       marked: sanctionsShown && v.last.sanctionsReceived + v.last.lakeSanctionsReceived > 0,
       gift: v.last.actor ? { deposited: v.last.deposited, surplus: v.last.surplus } : null,
     }));
-    this.view.drawVillagers(walkers, t, walking);
+    const inside = this.view.drawVillagers(walkers, t, walking);
 
     const current = session.current;
     if (current) {
@@ -172,7 +172,7 @@ export class VillageScene extends Phaser.Scene {
       this.view.drawLake(state.lakeCapacity > 0 ? state.lakeStock / state.lakeCapacity : 0);
       this.view.drawGranary(state.granary, this.need);
     }
-    this.view.lightWindows(walking && t > 0.86);
+    this.view.lightWindows(inside);
 
     const selected = this.bridge.selected === null ? undefined : this.view.bodies.get(this.bridge.selected);
     this.ring.setVisible(selected !== undefined);

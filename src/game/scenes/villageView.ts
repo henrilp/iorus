@@ -28,7 +28,7 @@ import {
   type VillageMap,
 } from '../core/villageMap';
 import { VILLAGER_MAX_SPEED } from '../core/choreography';
-import { atGranary, hasFished, hasGiven, walkPose, type Pose, type Role } from '../core/walkChoreo';
+import { atGranary, hasFished, hasGiven, walkInside, walkPose, type Pose, type Role } from '../core/walkChoreo';
 import { hash01 } from '../core/visualHash';
 import { PALETTE, SEASON_COUNT, makeArt, villagerLook } from './art';
 
@@ -133,7 +133,13 @@ export class VillageView {
   /** La fumée des cheminées, la neige et les feuilles : redessinées à chaque image, sans rien tirer au hasard. */
   private ambientGfx!: Phaser.GameObjects.Graphics;
   private smokeGfx!: Phaser.GameObjects.Graphics;
-  private banner!: Phaser.GameObjects.Image;
+  /** Le drapeau sur le toit du joueur, et celui du chef (fiche 0044). */
+  private flags: Phaser.GameObjects.Image[] = [];
+  private flagHomes = { player: null as number | null, chief: null as number | null };
+  /** La maison du joueur, pour son drapeau. */
+  playerHome: number | null = null;
+  /** La cabane où le joueur pêche en ce moment : sa ligne sort. */
+  playerFishingHome: number | null = null;
   private granaryLabel!: Phaser.GameObjects.Text;
   private lived = new Set<number>();
   private shorePoints: Phaser.Math.Vector2[] = [];
@@ -263,7 +269,8 @@ export class VillageView {
       const r = besideDoor(map, h, 1, 22);
       this.racks.set(h, s.add.image(r.x, r.y, 'rack-0').setOrigin(0.5, 0.9).setDepth(r.y));
     }
-    this.banner = s.add.image(0, 0, 'banner').setOrigin(0.25, 0.95).setVisible(false);
+    this.flags = [];
+    this.flagHomes = { player: null, chief: null };
 
     // Le cimetière : une clôture basse, une entrée côté village, un sentier jusqu'aux maisons.
     const yard = map.cemetery;
@@ -290,19 +297,20 @@ export class VillageView {
   }
 
   /**
-   * Un bâtiment qu'on peut cliquer : la main au survol, un contour clair autour de lui, et le clic dit lequel. Les
-   * maisons vides ne se cliquent pas.
+   * Un bâtiment qu'on peut cliquer : la main au survol, un contour clair autour de lui, et le clic dit lequel. Une maison
+   * vide se clique aussi (on va la voir) ; la cabane d'une maison vide, non.
    */
   private pickable(img: Phaser.GameObjects.Image, pick: BuildingPick): void {
     if (!this.onBuilding) return;
     img.setInteractive({ useHandCursor: true, pixelPerfect: false });
+    const dead = () => pick.kind === 'cabin' && !this.lived.has(pick.home);
     img.on('pointerover', () => {
-      if (pick.kind !== 'granary' && !this.lived.has(pick.home)) return;
+      if (dead()) return;
       this.glow(img);
     });
     img.on('pointerout', () => this.glow(null));
     img.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
-      if (pick.kind !== 'granary' && !this.lived.has(pick.home)) return;
+      if (dead()) return;
       e.stopPropagation();
       this.onBuilding?.(pick);
     });
@@ -341,6 +349,8 @@ export class VillageView {
     this.hoverGlow?.destroy();
     this.hoverGlow = null;
     for (const b of this.bodies.values()) destroyBody(b);
+    for (const f of this.flags) f.destroy();
+    this.flags = [];
     this.objects = [];
     this.crates = [];
     this.graveImages = [];
@@ -394,11 +404,10 @@ export class VillageView {
 
   private applyWinter(): void {
     for (const [h, b] of this.boats) b.setVisible(!this.winter && this.lived.has(h));
-    for (const b of this.bobbers.values()) b.setVisible(!this.winter);
     for (const h of this.holes.values()) h.setVisible(this.winter);
   }
 
-  /** Les maisons habitées ou vides, la réserve de chaque foyer sur sa claie, la bannière devant la maison du chef. */
+  /** Les maisons habitées ou vides, la réserve de chaque foyer sur sa claie, les drapeaux du joueur et du chef. */
   syncHouses(homes: Map<number, Household>): void {
     this.lived = new Set(homes.keys());
     let chiefHome: number | null = null;
@@ -409,11 +418,27 @@ export class VillageView {
       this.racks.get(h)?.setTexture(`rack-${hh ? rackFish(hh.wealth, hh.need) : 0}`).setVisible(!!hh);
       if (hh?.chief) chiefHome = h;
     }
-    if (chiefHome !== null && this.houses.has(chiefHome)) {
-      const p = besideDoor(this.map, chiefHome, -1, 20);
-      this.banner.setPosition(p.x, p.y).setDepth(p.y).setVisible(true);
-    } else this.banner.setVisible(false);
+    this.placeFlags(this.playerHome, chiefHome);
     this.applyWinter();
+  }
+
+  /** Un drapeau vert sur le toit du joueur, or sur celui du chef ; un seul, des deux couleurs, si le joueur est chef. */
+  private placeFlags(player: number | null, chief: number | null): void {
+    if (player === this.flagHomes.player && chief === this.flagHomes.chief && this.flags.length > 0) return;
+    this.flagHomes = { player, chief };
+    for (const f of this.flags) f.destroy();
+    this.flags = [];
+    const put = (home: number, key: string) => {
+      if (!this.houses.has(home)) return;
+      const p = housePoint(this.map, home);
+      const base = p.y + HOUSE_SIZE.height / 2;
+      this.flags.push(this.scene.add.image(p.x - 8, base - 22, key).setOrigin(0.1, 1).setDepth(base + 0.5));
+    };
+    if (player !== null && player === chief) put(player, 'flag-both');
+    else {
+      if (player !== null) put(player, 'flag-player');
+      if (chief !== null) put(chief, 'flag-chief');
+    }
   }
 
   /**
@@ -498,10 +523,10 @@ export class VillageView {
     }
   }
 
-  /** Les fenêtres s'allument le soir. */
-  lightWindows(lit: boolean): void {
-    for (const h of this.houses.values()) {
-      if (h.getData('lived')) h.setTexture(`house${h.getData('side') as string}${lit ? '-lit' : ''}`);
+  /** Les fenêtres s'allument quand quelqu'un est chez lui (fiche 0044). */
+  lightWindows(lit: ReadonlySet<number>): void {
+    for (const [home, h] of this.houses) {
+      if (h.getData('lived')) h.setTexture(`house${h.getData('side') as string}${lit.has(home) ? '-lit' : ''}`);
     }
   }
 
@@ -659,9 +684,14 @@ export class VillageView {
     return Math.hypot(p.x - c.x, p.y - c.y) < 14;
   }
 
-  /** Les villageois à l'instant t de la saison. `walking` faux : chacun reste devant chez lui (vitesse ×32). */
-  drawVillagers(walkers: Walker[], t: number, walking: boolean): void {
+  /**
+   * Les villageois à l'instant t de la saison. `walking` faux : chacun reste devant chez lui (vitesse ×32). Pendant une
+   * journée vécue, ceux qui sont rentrés chez eux ne se voient plus, et leur fenêtre s'allume (fiche 0044) ; renvoie
+   * les maisons où quelqu'un est à l'intérieur.
+   */
+  drawVillagers(walkers: Walker[], t: number, walking: boolean): Set<number> {
     const live = new Set<number>();
+    const insideHomes = new Set<number>();
     const time = this.scene.time.now;
     const afloatHomes = new Set<number>();
     const fishingHomes = new Set<number>();
@@ -692,6 +722,15 @@ export class VillageView {
         }
       }
       this.shown.set(w.id, { x: pose.x, y: pose.y });
+      // Rentré chez lui : on ne le voit plus, sa fenêtre est allumée.
+      const inside = walking && !w.at && walkInside(this.map, w.home, w.id, w.role, t);
+      b.root.setVisible(!inside);
+      if (b.root.input) b.root.input.enabled = !inside;
+      if (inside) {
+        insideHomes.add(w.home);
+        b.boat.setVisible(false);
+        continue;
+      }
       // Sur sa cabane, on se tient sur le plancher : pas de barque.
       if (this.onDeck(pose, w.home)) pose.afloat = false;
       b.root.setScale(w.role === 'child' ? 0.75 : 1);
@@ -716,22 +755,24 @@ export class VillageView {
       this.shown.delete(id);
     }
     for (const [h, boat] of this.boats) boat.setVisible(!this.winter && this.lived.has(h) && !afloatHomes.has(h));
+    if (this.playerFishingHome !== null) fishingHomes.add(this.playerFishingHome);
     this.drawLines(fishingHomes, time);
+    return insideHomes;
   }
 
-  /** Les longues lignes : de chaque cabane habitée vers le large ; le flotteur danse quand on y pêche. */
+  /** Les lignes : de la cabane vers le large, seulement quand quelqu'un y pêche (fiche 0044) ; le flotteur danse. */
   private drawLines(fishing: Set<number>, time: number): void {
     const g = this.lineGfx;
     g.clear();
+    for (const [h, b] of this.bobbers) b.setVisible(!this.winter && fishing.has(h));
     if (this.winter) return;
-    for (const h of this.lived) {
+    for (const h of fishing) {
       const c = cabinPoint(this.map, h);
       const e = lineEndPoint(this.map, h);
-      const bob = fishing.has(h) ? Math.sin(time / 200 + h) * 1.5 : 0;
-      g.lineStyle(1, 0xf4f0e0, fishing.has(h) ? 0.8 : 0.35).lineBetween(c.x, c.y, e.x, e.y + bob);
+      const bob = Math.sin(time / 200 + h) * 1.5;
+      g.lineStyle(1, 0xf4f0e0, 0.8).lineBetween(c.x, c.y, e.x, e.y + bob);
       this.bobbers.get(h)?.setPosition(e.x, e.y + bob);
     }
-    for (const [h, b] of this.bobbers) if (!this.lived.has(h)) b.setVisible(false);
   }
 
   floatText(x: number, y: number, text: string): void {

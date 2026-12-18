@@ -57,7 +57,7 @@ import { villagerName } from '../../vie/names';
 import { LAKE_WINDOW, levelAt } from './choreography';
 import { buildVillageMap, type VillageMap } from './villageMap';
 import { ELDER_AGE, speak, type Face, type Question } from './speech';
-import { hasFished, hasGiven, type Role } from './walkChoreo';
+import { atGranary, hasFished, hasGiven, type Role } from './walkChoreo';
 
 /**
  * Le rythme d'une vie jouée. Ces nombres ne touchent pas le moteur, mais ils décident quand le joueur peut agir
@@ -804,6 +804,21 @@ export class WalkSession {
       if (f?.actor && hasGiven(this.map, v.home, t)) fish += f.deposited;
     }
     return fish + (this.given ?? 0);
+  }
+
+  /**
+   * Ceux qui sont au comptoir du grenier à l'instant t d'une journée vécue, et ce qu'ils y déposent (fiche 0044) : les
+   * adultes qui pêchent, chacun à son tour dans l'ordre de la rive. D'après la prévision, qui est exacte.
+   */
+  granaryVisitors(t: number): { id: number; deposited: number }[] {
+    if (this.phase !== 'alive' || !this.walking) return [];
+    const out: { id: number; deposited: number }[] = [];
+    for (const v of this.adults()) {
+      if (v.id === this.playerId) continue;
+      const f = this.forecast.get(v.id);
+      if (f?.actor && atGranary(this.map, v.home, t)) out.push({ id: v.id, deposited: f.deposited });
+    }
+    return out;
   }
 
   /** Le visage d'un villageois pour un portrait (cartes, bandeau) : son âge, sa faim, sa place de chef. */

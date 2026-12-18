@@ -1,52 +1,45 @@
 /**
- * L'intérieur de la maison du joueur (fiche 0041) : un lit, le foyer, et la claie de sa réserve, qui se remplit d'un
- * poisson par quart de saison de repas du foyer, jusqu'à trois saisons. On y entre pour dormir. La scène lit la session
+ * L'intérieur d'une maison (fiches 0041 et 0044) : la sienne ou celle d'un autre. Un lit, le foyer, la claie de la
+ * réserve du foyer (un poisson par quart de saison de repas, jusqu'à trois saisons), une fenêtre de la couleur du ciel,
+ * et ceux qui sont chez eux à cette heure-là. Chez soi, un clic sur le lit propose de dormir. La scène lit la session
  * et ne décide de rien.
  */
-import * as Phaser from 'phaser';
+import type * as Phaser from 'phaser';
 import { tr } from '../../i18n';
-import { PALETTE, makeArt, villagerLook } from './art';
+import { villagerName } from '../../vie/names';
+import { households } from '../core/mapState';
+import { walkInside } from '../core/walkChoreo';
+import { RoomScene, type RoomPerson, type RoomWorld } from './RoomScene';
 
-/** Ce que la scène montre : la réserve du foyer et ce qu'il mange en une saison. */
-export interface HouseView {
-  wealth(): number;
-  need(): number;
-  playerId(): number;
-  /** Vrai le soir : les fenêtres sont sombres et le feu éclaire. */
-  evening(): boolean;
-}
-
-const W = 320;
-const H = 220;
 /** Poissons sur la claie : un par quart de saison de repas du foyer, jusqu'à trois saisons. */
 const RACK = 12;
-const TEXT = { fontFamily: 'system-ui, sans-serif', color: '#fffaf0', stroke: '#2b2420', strokeThickness: 3, resolution: 4 } as const;
 
-export class HouseScene extends Phaser.Scene {
-  private readonly view: HouseView;
+export class HouseScene extends RoomScene {
+  /** La maison où l'on est entré (son emplacement). */
+  private home = 0;
   private fish: Phaser.GameObjects.Image[] = [];
   private fire!: Phaser.GameObjects.Graphics;
   private windowGfx!: Phaser.GameObjects.Graphics;
-  private title!: Phaser.GameObjects.Text;
-  private shown = { fish: -1, evening: false };
+  private shown = { fish: -1, sky: -1, title: '' };
 
-  constructor(view: HouseView) {
-    super('house');
-    this.view = view;
+  constructor(world: RoomWorld) {
+    super('house', world);
   }
 
-  create(): void {
-    // La scène se relance à chaque visite : ce qui était dessiné à la précédente ne l'est plus.
-    this.shown = { fish: -1, evening: false };
+  init(data: { home?: number }): void {
+    this.home = data.home ?? this.world.session.homeOf(this.world.session.playerId);
+  }
+
+  private get own(): boolean {
+    const s = this.world.session;
+    return this.home === s.homeOf(s.playerId);
+  }
+
+  protected drawRoom(): void {
     this.fish = [];
-    makeArt(this);
+    this.shown = { fish: -1, sky: -1, title: '' };
     const g = this.add.graphics();
-    // Les murs en torchis et colombages, le sol de terre battue.
-    g.fillStyle(0xe0bf92, 1).fillRect(0, 0, W, 150);
-    g.fillStyle(0x6b4a30, 1).fillRect(0, 0, W, 8).fillRect(0, 142, W, 8).fillRect(0, 0, 8, 150).fillRect(W - 8, 0, 8, 150);
-    for (const x of [80, 160, 240]) g.fillStyle(0x6b4a30, 1).fillRect(x, 8, 6, 134);
-    g.fillStyle(0x8a6a48, 1).fillRect(0, 150, W, H - 150);
-    g.fillStyle(0x7a5c3c, 1).fillRect(0, 150, W, 3);
+    this.walls(g, 'plaster');
     this.windowGfx = this.add.graphics();
 
     // Le lit, à gauche.
@@ -54,10 +47,11 @@ export class HouseScene extends Phaser.Scene {
     g.fillStyle(0xe8e4dc, 1).fillRect(26, 122, 20, 12);
     g.fillStyle(0x8f4a37, 1).fillRect(44, 122, 60, 30);
     g.fillStyle(0x6e3326, 1).fillRect(44, 146, 60, 6);
+    if (this.own) this.spot('bed', 20, 118, 88, 46, tr('room.bed'), { x: 70, y: 180 });
 
     // Le foyer, au fond à droite, et son feu.
-    g.fillStyle(0x6c6962, 1).fillRect(246, 96, 52, 54);
-    g.fillStyle(0x3e2a1a, 1).fillRect(256, 116, 32, 30);
+    g.fillStyle(0x6c6962, 1).fillRect(226, 96, 52, 54);
+    g.fillStyle(0x3e2a1a, 1).fillRect(236, 116, 32, 30);
     this.fire = this.add.graphics();
 
     // La claie de la réserve, au mur du milieu.
@@ -68,56 +62,47 @@ export class HouseScene extends Phaser.Scene {
       const y = 50 + row * 34;
       this.fish.push(this.add.image(x, y, 'fish').setRotation(Math.PI / 2).setScale(1.4).setVisible(false));
     }
-
-    // Le joueur, sur le seuil.
-    this.add.image(W / 2, 200, 'shadow');
-    this.add.image(W / 2, 200, 'body-0').setOrigin(0.5, 1).setTint(PALETTE.player);
-    const look = villagerLook(this.view.playerId());
-    this.add.image(W / 2, 200, 'head').setOrigin(0.5, 1).setTint(look.skin);
-    this.add.image(W / 2, 200, 'hair').setOrigin(0.5, 1).setTint(look.hair);
-    this.title = this.add.text(164, 24, '', { ...TEXT, fontSize: '10px' }).setOrigin(0.5, 0.5);
-
-    this.fit();
-    this.scale.on('resize', this.fit, this);
-    this.events.once('shutdown', () => this.scale.off('resize', this.fit, this));
   }
 
-  /** La maison tient dans la moitié gauche de l'écran (la droite est au panneau), ou en haut sur un écran étroit. */
-  private fit(): void {
-    const cam = this.cameras.main;
-    const w = this.scale.width;
-    const h = this.scale.height;
-    const narrow = w <= 600; // comme le CSS (max-width: 600px)
-    const areaW = narrow ? w : w * 0.55;
-    const areaH = narrow ? h * 0.45 : h;
-    const zoom = Math.max(1, Math.floor(Math.min(areaW / W, (areaH - 60) / H) * 2) / 2);
-    cam.setViewport(0, 0, w, h);
-    cam.setBackgroundColor('rgba(20,14,10,0.97)');
-    cam.setZoom(zoom);
-    // Sur un écran étroit, la pièce en haut, au-dessus du panneau ; sinon à gauche, à côté.
-    cam.centerOn(W / 2 + (narrow ? 0 : (w * 0.45) / 2 / zoom), H / 2 + (narrow ? (h - areaH) / 2 / zoom - 20 / zoom : 0));
+  /** Ceux de la maison qui sont chez eux à cette heure : rangés devant la claie et le foyer. */
+  protected peopleNow(): RoomPerson[] {
+    const s = this.world.session;
+    if (!s.walking) return [];
+    const t = s.progress;
+    const here = s.sim.state.villagers.filter((v) => v.id !== s.playerId && v.home === this.home && walkInside(s.map, v.home, v.id, s.roleOf(v), t));
+    return here.map((v, i) => ({ id: v.id, x: 130 + ((i * 37) % 150), y: 182 + (i % 2) * 12, child: s.roleOf(v) === 'child' }));
   }
 
-  update(time: number): void {
-    // Le feu tremble.
+  protected refresh(time: number): void {
+    const s = this.world.session;
+    const hh = households(s.sim).get(this.home);
+    // Le feu tremble ; dans une maison vide, le foyer est froid.
     const f = this.fire;
     f.clear();
-    const flick = Math.sin(time / 90) * 2 + Math.sin(time / 47);
-    f.fillStyle(0xd8402f, 1).fillTriangle(260, 146, 284, 146, 272 + flick, 124);
-    f.fillStyle(0xf0b33a, 1).fillTriangle(264, 146, 280, 146, 272 - flick / 2, 132);
+    if (hh) {
+      const flick = Math.sin(time / 90) * 2 + Math.sin(time / 47);
+      f.fillStyle(0xd8402f, 1).fillTriangle(240, 146, 264, 146, 252 + flick, 124);
+      f.fillStyle(0xf0b33a, 1).fillTriangle(244, 146, 260, 146, 252 - flick / 2, 132);
+    }
 
-    const wealth = this.view.wealth();
-    const need = this.view.need();
-    const evening = this.view.evening();
+    const wealth = hh?.wealth ?? 0;
+    const need = hh?.need ?? 1;
     const n = wealth < 0.5 ? 0 : Math.max(1, Math.min(RACK, Math.round((4 * wealth) / Math.max(1, need))));
-    if (n === this.shown.fish && evening === this.shown.evening) return;
-    this.shown = { fish: n, evening };
+    const sky = this.skyColor();
+    const head = s.sim.state.villagers.find((v) => v.home === this.home && s.roleOf(v) !== 'child') ?? s.sim.state.villagers.find((v) => v.home === this.home);
+    const title = !hh
+      ? tr('room.house.empty')
+      : this.own
+        ? tr('life.house.title', { n: Math.round(wealth) })
+        : tr('room.house.other', { name: head ? villagerName(head.id) : '—', n: Math.round(wealth) });
+    if (n === this.shown.fish && sky === this.shown.sky && title === this.shown.title) return;
+    this.shown = { fish: n, sky, title };
     this.fish.forEach((img, i) => img.setVisible(i < n));
     const w = this.windowGfx;
     w.clear();
     w.fillStyle(0x3e2a1a, 1).fillRect(176, 92, 44, 34);
-    w.fillStyle(evening ? 0x2f3b5a : 0x9cc8e8, 1).fillRect(180, 96, 36, 26);
+    w.fillStyle(sky, 1).fillRect(180, 96, 36, 26);
     w.fillStyle(0x3e2a1a, 1).fillRect(197, 96, 2, 26).fillRect(180, 108, 36, 2);
-    this.title.setText(tr('life.house.title', { n: Math.round(wealth) }));
+    this.title.setText(title);
   }
 }
