@@ -3,7 +3,7 @@
  * sa graine, ses réglages, ses versions et ses gestes (fiche 0034) ; le temps passé à marcher n'y est pas.
  *
  * Les gestes s'écrivent en jetons séparés par « ; » : `s` (une fin de saison, `s12` pour douze à la suite), `w` (vivre
- * la saison à pied), `f3` (trois lancers), `g2` (deux poissons portés), `r<choix>` (réponse à une carte), `c{…}` (ligne
+ * la saison à pied), `v` (la laisser passer vite, fiche 0044), `u` (la fin d'un enterrement), `f3` (trois lancers), `g2` (deux poissons portés), `r<choix>` (réponse à une carte), `c{…}` (ligne
  * de conduite), `R<grenier><lac>,<dû>` (règles du chef), `S<id><g|l>` (sanction). Le lien compresse ce texte quand le
  * navigateur le permet. Pas de Phaser ni de DOM ici.
  */
@@ -27,6 +27,12 @@ export function encodeInputs(inputs: readonly WalkInput[]): string {
     switch (i.kind) {
       case 'walk':
         out.push('w');
+        break;
+      case 'fast':
+        out.push('v');
+        break;
+      case 'funeral':
+        out.push('u');
         break;
       case 'fish':
         out.push(`f${i.casts}`);
@@ -71,6 +77,12 @@ export function decodeInputs(text: string): WalkInput[] {
       }
       case 'w':
         out.push({ kind: 'walk' });
+        break;
+      case 'v':
+        out.push({ kind: 'fast' });
+        break;
+      case 'u':
+        out.push({ kind: 'funeral' });
         break;
       case 'f':
         out.push({ kind: 'fish', casts: int(rest) });

@@ -15,7 +15,10 @@ import {
   cabinPoint,
   cairnPoint,
   graveSpot,
-  GRAVE_SLOTS,
+  graveSlots,
+  cemeteryGround,
+  cemeteryFences,
+  CEMETERY_GATE,
   doorPoint,
   homeAngle,
   housePoint,
@@ -234,7 +237,7 @@ export class VillageView {
       const r = shoreRadius(map, a) + 44 + (map.houseRadius - map.lakeRadius + 120) * hash01(i, 62);
       const p = polar(map, a, r);
       if (this.nearHouse(p, 30)) continue;
-      const yardRect = map.cemetery;
+      const yardRect = cemeteryGround(map);
       if (p.x > yardRect.x - 10 && p.x < yardRect.x + yardRect.width + 10 && p.y > yardRect.y - 10 && p.y < yardRect.y + yardRect.height + 10) continue;
       const rock = hash01(i, 64) < 0.1;
       const img = s.add.image(p.x, p.y, rock ? 'rock' : `flower-${seasonOfYear}`).setDepth(rock ? p.y : -60);
@@ -272,21 +275,28 @@ export class VillageView {
     this.flags = [];
     this.flagHomes = { player: null, chief: null };
 
-    // Le cimetière : une clôture basse, une entrée côté village, un sentier jusqu'aux maisons.
+    // Le cimetière (fiche 0044) : une clôture du côté du village, avec une seule entrée et un sentier jusqu'aux
+    // maisons, et sur ses côtés ; vers la forêt, il reste ouvert et ses rangées continuent.
     const yard = map.cemetery;
+    const field = cemeteryGround(map);
     ground.fillStyle(PALETTE.soilDark, 0.18).fillRect(yard.x, yard.y, yard.width, yard.height);
+    ground.fillStyle(PALETTE.soilDark, 0.09).fillRect(field.x, yard.y + yard.height, field.width, field.height - yard.height);
     const gate = { x: yard.x + yard.width / 2, y: yard.y };
     const toward = polar(map, Math.atan2(gate.y - c.y, gate.x - c.x), map.houseRadius + 26);
     ground.lineStyle(7, PALETTE.road, 0.7).lineBetween(gate.x, gate.y, toward.x, toward.y);
-    for (let x = yard.x; x <= yard.x + yard.width; x += 12) {
-      if (Math.abs(x - gate.x) < 12) continue;
-      s.add.image(x, yard.y, 'fence-post').setOrigin(0.5, 1).setDepth(yard.y);
-      s.add.image(x, yard.y + yard.height, 'fence-post').setOrigin(0.5, 1).setDepth(yard.y + yard.height);
+    for (const [a, b] of cemeteryFences(map)) {
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const n = Math.max(1, Math.round(len / 10));
+      for (let k = 0; k <= n; k++) {
+        const x = a.x + ((b.x - a.x) * k) / n;
+        const y = a.y + ((b.y - a.y) * k) / n;
+        s.add.image(x, y + 4, 'fence-post').setOrigin(0.5, 1).setDepth(y + 4);
+      }
+      // La lisse qui relie les piquets.
+      ground.lineStyle(2, PALETTE.woodDark, 1).lineBetween(a.x, a.y - 2, b.x, b.y - 2);
     }
-    for (let y = yard.y + 12; y < yard.y + yard.height; y += 12) {
-      s.add.image(yard.x, y, 'fence-post').setOrigin(0.5, 1).setDepth(y);
-      s.add.image(yard.x + yard.width, y, 'fence-post').setOrigin(0.5, 1).setDepth(y);
-    }
+    // Les deux poteaux de l'entrée.
+    for (const dx of [-CEMETERY_GATE, CEMETERY_GATE]) s.add.image(gate.x + dx, gate.y + 5, 'fence-post').setOrigin(0.5, 1).setScale(1.3, 1.5).setDepth(gate.y + 5);
     this.smokeGfx = s.add.graphics().setDepth(8_500);
     this.ambientGfx = s.add.graphics().setDepth(9_100);
 
@@ -452,7 +462,7 @@ export class VillageView {
     for (const g of this.graveImages) g.destroy();
     this.graveImages = [];
     const s = this.scene;
-    const hidden = Math.max(0, graves.length - GRAVE_SLOTS);
+    const hidden = Math.max(0, graves.length - graveSlots(this.map));
     if (hidden > 0) {
       const c = cairnPoint(this.map);
       this.graveImages.push(s.add.image(c.x, c.y + 8, 'cairn').setOrigin(0.5, 1).setDepth(c.y + 8));
@@ -485,7 +495,7 @@ export class VillageView {
 
   /** La place d'une tombe montrée, par son rang parmi toutes les tombes ; null si elle est dans le tas de pierres. */
   graveAt(index: number, total: number): Point | null {
-    const hidden = Math.max(0, total - GRAVE_SLOTS);
+    const hidden = Math.max(0, total - graveSlots(this.map));
     return index < hidden ? null : graveSpot(this.map, index - hidden);
   }
 

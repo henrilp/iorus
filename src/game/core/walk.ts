@@ -81,8 +81,13 @@ export const LIFE_PACING = {
   childDays: [6, 10, 14],
   /** Les premières saisons d'adulte se vivent à pied : la première pêche, le premier passage au grenier. */
   firstAdultWalks: 2,
-  /** Ensuite, une journée vécue au printemps tous les N ans (fiche 0039). */
+  /**
+   * Ensuite, une invitation à vivre une journée au printemps tous les N ans (fiche 0044) : le temps ne ralentit plus de
+   * lui-même, le joueur choisit.
+   */
   adultDayYears: 3,
+  /** Combien de temps, en millisecondes réelles, une invitation retient le temps qui passe avant de s'effacer. */
+  invitationMs: 9_000,
   /** Un rendez-vous tous les N ans, au printemps, à partir de l'âge adulte. */
   rendezvousYears: 5,
   /**
@@ -220,7 +225,16 @@ export interface Goal {
 }
 
 /** Pourquoi la saison en cours se vit à pied. */
-export type WalkReason = 'child' | 'firstAdult' | 'firstChief' | 'adultDay' | 'asked' | 'funeral';
+export type WalkReason = 'child' | 'firstAdult' | 'firstChief' | 'asked' | 'funeral';
+
+/**
+ * Une invitation (fiche 0044) : un événement qu'on peut vivre à pied sans y être obligé, l'enterrement d'un voisin ou
+ * d'un mort de faim, ou une journée au village. Accepter, c'est vivre la saison à pied (le geste `walk`).
+ */
+export interface Invitation {
+  kind: 'funeral' | 'day';
+  text: Line;
+}
 
 /** Vivant, mort (la carte de la mort), ou la chronique racontée. */
 export type LifePhase = 'alive' | 'dead' | 'over';
@@ -256,7 +270,7 @@ export interface Forecast {
  * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
  * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
  */
-export const WALK_VERSION = 7;
+export const WALK_VERSION = 8;
 
 /** Un geste du joueur, dans l'ordre où il l'a fait. */
 export type WalkInput =
@@ -270,7 +284,11 @@ export type WalkInput =
   | { kind: 'rules'; granary: boolean; lake: boolean; due: number }
   | { kind: 'sanction'; targetId: number; domain: 'granary' | 'lake' }
   /** Vivre à pied la saison en cours. */
-  | { kind: 'walk' };
+  | { kind: 'walk' }
+  /** Laisser passer vite la saison vécue à pied (fiche 0044) : la ligne de conduite s'applique au reste. */
+  | { kind: 'fast' }
+  /** L'enterrement est fini (ou passé) : la journée commence, et les nouvelles qui attendaient arrivent (fiche 0044). */
+  | { kind: 'funeral' };
 
 /**
  * Une vie enregistrée : de quoi la refaire à l'identique. Elle ne se compare qu'à une vie de même `key` : même moteur,
@@ -394,11 +412,22 @@ export class WalkSession {
   /** L'enterrement de la saison en cours, s'il en est un (ou celui du joueur, après sa mort). */
   funeral: Funeral | null = null;
   private pendingFuneral: Omit<Funeral, 'stage'> | null = null;
+  /** Les cartes qui attendent la fin de l'enterrement de la saison (fiche 0044). */
+  private readonly afterFuneral: Card[] = [];
   private lastFuneralSeason = -Infinity;
   /** Pourquoi la saison en cours se vit à pied ; null si elle passe. */
   walkReason: WalkReason | null = null;
   /** Ce que la dernière saison a fait au grenier. */
   flows: GranaryFlows | null = null;
+  /** L'invitation de la saison en cours, s'il en est une ; l'enterrement qu'elle propose. */
+  invitation: Invitation | null = null;
+  private invitedFuneral: Omit<Funeral, 'stage'> | null = null;
+  private pendingInvitation: Omit<Funeral, 'stage'> | null = null;
+  /**
+   * Vrai une fois que le joueur a pêché ou porté au grenier de ses mains : sa ligne de conduite est alors apprise de ses
+   * gestes (fiche 0044). Avant, il fait comme ses voisins.
+   */
+  conductLearned = false;
   /** Le dernier mort de faim enterré à pied : son nom et ce qu'il restait au grenier (pour la carte du chef). */
   lastStarved: { id: number; granary: number } | null = null;
 
@@ -504,6 +533,12 @@ export class WalkSession {
       case 'walk':
         this.walkThisSeason();
         break;
+      case 'fast':
+        this.goFast();
+        break;
+      case 'funeral':
+        this.endFuneral();
+        break;
     }
     return this.inputs.length === before + 1;
   }
@@ -535,6 +570,8 @@ export class WalkSession {
         return [{ key: 'life.mark.conduct' }];
       case 'walk':
         return [{ key: 'life.mark.walk' }];
+      case 'fast':
+        return [{ key: 'life.mark.fast' }];
       case 'rules':
         return [{ key: 'life.mark.rules', vars: { due: input.due } }, { key: rulesKey(input.granary, input.lake, 'life.rules.choice') }];
       case 'sanction':
@@ -667,6 +704,16 @@ export class WalkSession {
     const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));
     const target = fishingTarget(this.need, this.due, this.player?.wealth ?? 0, 1 - k / LIFE_PACING.maxCasts, this.p);
     return { now, full, hauls: now > 0 ? Math.ceil(target / now - 1e-9) : HAULS + 1 };
+  }
+
+  /**
+   * Les lancers en plus que ferait sa ligne de conduite (fiche 0044) : sa modération, ou, s'il fait comme ses voisins,
+   * celle que la prévision lui donne.
+   */
+  get usualCasts(): number {
+    const r = this.conduct?.restraint;
+    const restraint = typeof r === 'number' ? r : (this.forecast.get(this.playerId)?.restraint ?? 1);
+    return Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round((1 - restraint) * LIFE_PACING.maxCasts)));
   }
 
   /** La prise du joueur s'il lance sa ligne n fois en plus de ce qu'il lui faut. */
@@ -872,7 +919,10 @@ export class WalkSession {
     return this.phase === 'alive' && !this.walking && this.cards.length === 0 && !!this.player;
   }
 
-  /** Vivre à pied la saison en cours : la journée reprend au même moment, à la vitesse de la marche. */
+  /**
+   * Vivre à pied la saison en cours : la journée reprend au même moment, à la vitesse de la marche. Si un enterrement y
+   * invitait, la journée s'ouvre à l'aube, au cimetière (fiche 0044).
+   */
   walkThisSeason(): void {
     if (!this.canWalk()) return;
     this.gesture({ kind: 'walk' }, () => {
@@ -880,6 +930,38 @@ export class WalkSession {
       this.walking = true;
       this.walkReason = 'asked';
       this.clock = t * LIFE_PACING.walkDayMs;
+      if (this.invitedFuneral) {
+        this.funeral = { ...this.invitedFuneral, stage: 'gather' };
+        this.invitedFuneral = null;
+        this.walkReason = 'funeral';
+        this.clock = 0;
+      }
+      this.invitation = null;
+    });
+  }
+
+  /**
+   * Vrai si le joueur peut laisser passer vite la saison qu'il vit à pied (fiche 0044) : pas tant qu'un enterrement
+   * l'attend ; dans les journées qui se vivent (l'enfance, les premières pêches, la première saison de chef), seulement
+   * une fois leur but atteint.
+   */
+  canGoFast(): boolean {
+    if (this.phase !== 'alive' || !this.walking || this.cards.length > 0 || this.funeralWaiting || !this.player) return false;
+    const r = this.walkReason;
+    if (r !== 'child' && r !== 'firstAdult' && r !== 'firstChief') return true;
+    if (!this.playerAdult) return this.dayOver;
+    if (this.playerIsChief) return !this.chiefMustFish || this.casts !== null;
+    return this.casts !== null && !this.canGive();
+  }
+
+  /** Laisser passer vite le reste de la saison : la ligne de conduite s'applique à ce que le joueur n'a pas fait. */
+  goFast(): void {
+    if (!this.canGoFast()) return;
+    this.gesture({ kind: 'fast' }, () => {
+      const t = this.progress;
+      this.walking = false;
+      this.walkReason = null;
+      this.clock = t * LIFE_PACING.passingSeasonMs;
     });
   }
 
@@ -896,9 +978,17 @@ export class WalkSession {
     if (this.phase === 'alive' && this.walking && !this.funeralWaiting) this.clock = LIFE_PACING.walkDayMs;
   }
 
-  /** L'enterrement est fini (ou passé) : la journée commence. Ne change rien à la partie. */
+  /**
+   * L'enterrement est fini (ou passé) : la journée commence, et les cartes qui attendaient la fin de l'enterrement
+   * arrivent (la place de chef après l'enterrement de son parent, un rendez-vous). Un geste, pour que la vie se refasse
+   * à l'identique : les cartes n'existent qu'à partir de lui.
+   */
   endFuneral(): void {
-    if (this.funeral && this.funeral.stage === 'gather') this.funeral.stage = 'done';
+    if (this.phase !== 'alive' || !this.funeral || this.funeral.stage !== 'gather') return;
+    this.gesture({ kind: 'funeral' }, () => {
+      this.funeral!.stage = 'done';
+      this.cards.push(...this.afterFuneral.splice(0));
+    });
   }
 
   /** Vrai tant que les proches attendent le joueur au cimetière. */
@@ -936,7 +1026,7 @@ export class WalkSession {
     if (this.phase !== 'alive' || !this.walking || !this.player) return null;
     const f = this.funeral;
     if (f && f.stage === 'gather') return { place: 'cemetery', text: { key: 'life.goal.funeral', vars: { names: namesOf(f.dead) } }, event: true };
-    const event = this.walkReason !== 'adultDay' && this.walkReason !== 'asked';
+    const event = this.walkReason !== 'asked';
     if (this.playerAdult && !this.playerIsChief) {
       if (this.casts === null) return { place: 'cabin', text: { key: 'life.goal.fish' }, event };
       if (this.canGive()) return { place: 'granary', text: { key: 'life.goal.give', vars: { due: this.due } }, event };
@@ -989,6 +1079,7 @@ export class WalkSession {
     const k = Math.max(0, Math.min(LIFE_PACING.maxCasts, Math.round(n)));
     this.gesture({ kind: 'fish', casts: k }, () => {
       this.casts = k;
+      this.conductLearned = true;
       this.setConduct({ restraint: 1 - k / LIFE_PACING.maxCasts });
     });
   }
@@ -1006,6 +1097,7 @@ export class WalkSession {
     const k = Math.max(0, Math.min(this.carryMax, Math.round(n)));
     this.gesture({ kind: 'give', fish: k }, () => {
       this.given = k;
+      this.conductLearned = true;
       const due = this.due;
       const paid = Math.min(k, this.payableDue);
       const cap = this.giftCapAfter(paid);
@@ -1196,6 +1288,8 @@ export class WalkSession {
     this.walking = false;
     this.walkReason = null;
     this.funeral = null;
+    this.invitation = null;
+    this.invitedFuneral = null;
     const v = this.player;
     if (!v) return;
     const p = this.p;
@@ -1215,17 +1309,31 @@ export class WalkSession {
       this.walkReason = 'child';
       this.childDay(age);
     } else if (spring && this.playerAdult && age > p.adultAge && (age - p.adultAge) % LIFE_PACING.adultDayYears === 0) {
-      this.walking = true;
-      this.walkReason = 'adultDay';
+      // Une journée au village, si le joueur le veut (fiche 0044).
+      this.invitation = { kind: 'day', text: { key: 'life.invite.day' } };
     }
-    // Un enterrement : la journée s'ouvre au cimetière (fiche 0041).
-    if (this.pendingFuneral) {
-      this.funeral = { ...this.pendingFuneral, stage: 'gather' };
+    // L'enterrement d'un voisin ou d'un mort de faim : vécu si la journée se vit déjà, sinon une invitation, pas une
+    // obligation (fiche 0044).
+    let funeral = this.pendingFuneral;
+    const invited = this.pendingInvitation;
+    this.pendingInvitation = null;
+    if (!funeral && invited) {
+      if (this.walking) funeral = invited;
+      else {
+        this.invitedFuneral = invited;
+        this.invitation = { kind: 'funeral', text: { key: 'life.invite.funeral', vars: { names: namesOf(invited.dead) } } };
+      }
+    }
+    if (spring && age >= p.adultAge && (age - p.adultAge) % LIFE_PACING.rendezvousYears === 0 && age !== this.lastRendezvousAge) this.rendezvous(age);
+    // Un enterrement : la journée s'ouvre au cimetière (fiche 0041). On enterre d'abord : les cartes de la saison
+    // (devenir chef à la mort de son parent, un rendez-vous) attendent la fin de l'enterrement (fiche 0044).
+    if (funeral) {
+      this.funeral = { ...funeral, stage: 'gather' };
       this.pendingFuneral = null;
       this.walking = true;
       this.walkReason = 'funeral';
+      this.afterFuneral.push(...this.cards.splice(0));
     }
-    if (spring && age >= p.adultAge && (age - p.adultAge) % LIFE_PACING.rendezvousYears === 0 && age !== this.lastRendezvousAge) this.rendezvous(age);
     this.forecastSeason = -1;
   }
 
@@ -1326,12 +1434,19 @@ export class WalkSession {
     const anyFamily = others.some(family);
     const anyNear = others.some((d) => adjacent(d.home, me.home) || starvedOf(d));
     const cooled = s.season - this.lastFuneralSeason >= LIFE_PACING.funeralCooldown;
-    // L'enterrement du chef se vit toujours : tout le village y va.
+    // L'enterrement de la famille et celui du chef se vivent toujours (tout le village vient au second), comme, dans
+    // l'enfance, celui d'un voisin ou d'un mort de faim ; adulte, ceux-là sont une invitation (fiche 0044).
     const chiefGone = chiefBefore !== null && others.some((d) => d.id === chiefBefore);
-    const walked = age >= LIFE_PACING.funeralFromAge && (anyFamily || chiefGone || (anyNear && cooled));
-    if (walked) {
+    const ofAge = age >= LIFE_PACING.funeralFromAge;
+    const near = anyNear && cooled;
+    if (ofAge && (anyFamily || chiefGone || (near && !isAdult(me, p)))) {
       this.lastFuneralSeason = s.season;
       this.pendingFuneral = this.funeralOf(others, attendees(others), starvedOf, ageOf, snapshot, chiefBefore);
+      return [];
+    }
+    if (ofAge && near) {
+      this.lastFuneralSeason = s.season;
+      this.pendingInvitation = this.funeralOf(others, attendees(others), starvedOf, ageOf, snapshot, chiefBefore);
       return [];
     }
     // Pas d'enterrement vécu : un bandeau, sans répéter les morts de la famille (dites par `familyNews`).
@@ -1898,7 +2013,10 @@ export class WalkSession {
       // Le chef ne porte rien au grenier et ne pêche que ce qui lui manque : de sa ligne de conduite, seuls les enfants comptent.
       choices.push({ id: 'rules', label: { key: 'life.rdv.rules' } });
       if (this.fertile(v)) choices.push({ id: 'conduct', label: { key: 'life.rdv.children' } });
-    } else choices.push({ id: 'conduct', label: { key: 'life.card.changeConduct' } });
+    } else if (this.conductLearned) choices.push({ id: 'conduct', label: { key: 'life.card.changeConduct' } });
+    // Tant que le joueur n'a rien fait de ses mains, sa ligne de conduite n'est pas encore apprise : il fait comme ses
+    // voisins, et le rendez-vous le dit (fiche 0044).
+    if (!this.playerIsChief && !this.conductLearned) lines.push({ key: 'life.rdv.notLearned' });
     choices.push({ id: 'go', label: { key: 'life.rdv.go' } });
     this.cards.push({ id: 'rendezvous', title: { key: 'life.open.title', vars: { age } }, lines, choices });
   }

@@ -1,6 +1,6 @@
 # 0041. La mort comme un moment : un cimetière, des enterrements vécus, un chemin qui guide, et une première vie guidée
 
-- Statut : Acceptée
+- Statut : Acceptée, en partie remplacée par [0044](0044-le-temps-qui-passe-vite-les-invitations-et-les-interieurs.md) (quels enterrements se vivent, et comment ils finissent)
 - Date : 2026-12-18
 - Complète : [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) (quand on vit une journée)
 

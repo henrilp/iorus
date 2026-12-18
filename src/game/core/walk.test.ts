@@ -300,12 +300,34 @@ describe('une vie à pied', () => {
     expect(s.trace().inputs.at(-1)).toEqual({ kind: 'walk' });
   });
 
-  it('changer de ligne de conduite à un rendez-vous ne laisse pas filer le temps', () => {
+  it('la ligne de conduite s’apprend des gestes : le rendez-vous ne propose de la changer qu’une fois apprise (fiche 0044)', () => {
     const s = new WalkSession(SETTINGS);
     let guard = 0;
     while (s.cards[0]?.id !== 'rendezvous' && s.phase === 'alive' && guard++ < 200) {
       if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.at(-1)!);
       else endSeason(s);
+    }
+    // Rien fait de ses mains : il fait comme ses voisins, et le rendez-vous le dit, sans bouton pour changer.
+    const first = s.cards[0]!;
+    expect(s.conductLearned).toBe(false);
+    expect(first.choices.some((c) => c.id === 'conduct')).toBe(false);
+    expect(first.lines.some((l) => l.key === 'life.rdv.notLearned')).toBe(true);
+    s.resolve(first.choices.find((c) => c.id === 'go')!);
+    expect(s.walking).toBe(true);
+    s.fish(2);
+    expect(s.conductLearned).toBe(true);
+    expect(s.conduct?.restraint).toBeCloseTo(1 - 2 / LIFE_PACING.maxCasts, 9);
+  });
+
+  it('changer de ligne de conduite à un rendez-vous ne laisse pas filer le temps', () => {
+    const s = new WalkSession(SETTINGS);
+    let guard = 0;
+    while (!(s.cards[0]?.id === 'rendezvous' && s.cards[0].choices.some((c) => c.id === 'conduct')) && s.phase === 'alive' && guard++ < 200) {
+      if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.at(-1)!);
+      else {
+        if (s.canFish()) s.fish(1);
+        endSeason(s);
+      }
     }
     const card = s.cards[0]!;
     expect(card.id).toBe('rendezvous');
@@ -453,9 +475,12 @@ describe('le temps continu sur 40 vies (fiche 0032, étape 5)', () => {
         continue;
       }
       if (s.playerAdult) maxGap = Math.max(maxGap, s.sim.state.season - lastStop);
+      // Le joueur de ce test accepte les invitations (fiche 0044) : une journée tous les trois ans, les enterrements.
+      if (!s.walking && s.invitation) s.walkThisSeason();
       if (s.walking) {
         if (s.playerAdult) lastStop = s.sim.state.season;
         ms += LIFE_PACING.walkDayMs;
+        s.endFuneral();
         s.sleep();
       } else {
         ms += s.seasonMs;
@@ -507,20 +532,49 @@ describe('deux plans, le temps qui passe et la journée vécue (fiche 0039)', ()
     expect(lakeFish(1)).toBe(LAKE_FISH);
   });
 
-  it('adulte, une journée se vit au printemps tous les trois ans, en plus des premières fois', () => {
+  it('adulte, une journée au printemps tous les trois ans est une invitation : le temps ne ralentit pas de lui-même (fiche 0044)', () => {
     const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
     const s = new WalkSession(LIFE);
+    const invitedAt: number[] = [];
     const walkedAt: number[] = [];
     for (let guard = 0; guard < 400 && s.phase === 'alive' && s.ageYears < 40; guard++) {
       if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.find((c) => c.id === 'go' || c.id === 'keep') ?? s.cards[0]!.choices.at(-1)!);
       else if (s.walking) {
-        if (s.playerAdult && s.seasonOfYear === 0 && !s.playerIsChief) walkedAt.push(s.ageYears);
+        if (s.playerAdult && !s.playerIsChief && s.walkReason !== 'firstAdult' && s.walkReason !== 'funeral') walkedAt.push(s.ageYears);
+        s.endFuneral();
         s.sleep();
-      } else s.tick(s.seasonMs);
+      } else {
+        if (s.invitation?.kind === 'day' && s.clock === 0) invitedAt.push(s.ageYears);
+        s.tick(s.seasonMs);
+      }
     }
     const p = s.p;
-    for (const age of walkedAt) if (age > p.adultAge) expect((age - p.adultAge) % LIFE_PACING.adultDayYears).toBe(0);
-    expect(walkedAt.filter((a) => a > p.adultAge).length).toBeGreaterThan(2);
+    for (const age of invitedAt) expect((age - p.adultAge) % LIFE_PACING.adultDayYears).toBe(0);
+    expect(invitedAt.length).toBeGreaterThan(2);
+    // Sans réponse, on ne vit à pied que les journées obligatoires.
+    expect(walkedAt.filter((a) => a > p.adultAge && s.p && (a - p.adultAge) % LIFE_PACING.adultDayYears === 0).length).toBe(0);
+  });
+
+  it('on peut laisser passer une journée vécue, une fois son but atteint (fiche 0044)', () => {
+    const s = new WalkSession(SETTINGS);
+    let guard = 0;
+    while (!(s.walking && s.walkReason === 'firstAdult' && s.cards.length === 0) && s.phase === 'alive' && guard++ < 200) {
+      if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.at(-1)!);
+      else endSeason(s);
+    }
+    expect(s.canGoFast()).toBe(false);
+    s.fish(1);
+    if (s.canGive()) expect(s.canGoFast()).toBe(false);
+    s.give(s.payableDue);
+    expect(s.canGoFast()).toBe(true);
+    const season = s.sim.state.season;
+    s.goFast();
+    expect(s.walking).toBe(false);
+    expect(s.sim.state.season).toBe(season);
+    // La vie se rejoue à l'identique, geste « laisser passer » compris.
+    const again = WalkSession.fromTrace(s.trace());
+    expect(again.walking).toBe(false);
+    expect(again.trace().inputs).toEqual(s.trace().inputs);
   });
 });
 

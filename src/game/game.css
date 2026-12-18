@@ -611,14 +611,8 @@ button.back {
   display: flex;
   gap: 0.6rem;
   align-items: flex-start;
-  background: #fffaf0;
-  color: #2b2620;
-  border: 1px solid #c9b896;
   border-left: 4px solid #d8402f;
-  border-radius: 10px;
   padding: 0.5rem 2rem 0.5rem 0.6rem;
-  font-size: 0.88rem;
-  box-shadow: 0 3px 12px rgb(0 0 0 / 0.25);
   animation: life-rise 0.3s ease-out;
 }
 
@@ -879,7 +873,8 @@ button.back {
 }
 
 .life-panel button,
-.life-card button {
+.life-card button,
+.life-invite button {
   background: #fffaf0;
   color: #2b2620;
   border-color: #d8ccb6;
@@ -887,10 +882,27 @@ button.back {
 
 .life-panel button.primary,
 .life-card button.primary,
+.life-invite button.primary,
 .life-panel button[aria-pressed='true'] {
   background: #8f4a37;
   color: #fff;
   border-color: #8f4a37;
+}
+
+/*
+ * Les bulles de texte (fiche 0044) : l'aide du guide, les nouvelles, les invitations, les cartes et les panneaux
+ * partagent le même papier, le même bord et le même arrondi ; une bande de couleur à gauche dit d'où vient le texte
+ * (rouge : le guide, brun : le récit, vert : une invitation, gris : un enterrement).
+ */
+.life-toast,
+.life-hint,
+.life-invite {
+  background: #fffaf0;
+  color: #2b2620;
+  border: 1px solid #d8ccb6;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+  font-size: 0.88rem;
 }
 
 .life-toast {
@@ -898,12 +910,50 @@ button.back {
   bottom: 3.6rem;
   left: 0.6rem;
   width: min(24rem, calc(100% - 1.2rem));
-  background: rgb(43 38 32 / 0.9);
-  color: #fffaf0;
-  border-radius: 8px;
+  border-left: 4px solid #8f4a37;
   padding: 0.5rem 0.8rem;
-  font-size: 0.88rem;
   cursor: pointer;
+  animation: life-rise 0.3s ease-out;
+}
+
+.life-invite {
+  --tx: -50%;
+  position: absolute;
+  top: 4.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(24rem, calc(100% - 1.2rem));
+  border-left: 4px solid #4f8a4a;
+  padding: 0.55rem 0.8rem 0.7rem;
+  overflow: hidden;
+  animation: life-rise 0.3s ease-out;
+}
+
+.life-invite p {
+  margin: 0 0 0.45rem;
+  font-weight: 600;
+}
+
+.life-invite .life-row {
+  margin: 0;
+}
+
+/* Le temps qu'il reste pour répondre : la barre se vide, puis l'invitation s'efface. */
+.life-invite-time {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: #4f8a4a;
+  transform-origin: left;
+  animation: life-invite-time linear forwards;
+}
+
+@keyframes life-invite-time {
+  to {
+    transform: scaleX(0);
+  }
 }
 
 .life-toast p {
@@ -1264,7 +1314,12 @@ button.back {
 }
 
 .life-toast .life-close {
-  color: #fffaf0;
+  color: #2b2620;
+}
+
+.life-invite button:focus-visible {
+  outline: 3px solid #d8402f;
+  outline-offset: 2px;
 }
 
 /* Le bouton qui a le focus, au clavier (fiche 0041). */

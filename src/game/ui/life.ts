@@ -192,6 +192,13 @@ export class LifeUI {
   /** Dormir avant le soir, ou sans avoir pêché : la question attend sa réponse. */
   private confirmSleep = false;
   private granarySeen = '';
+  /** L'invitation montrée (fiche 0044) : la saison où on l'a écartée, et jusqu'à quand elle retient le temps. */
+  private inviteDismissed = -1;
+  private inviteUntil = 0;
+  private inviteKey = '';
+  private readonly inviteBox = el('div', { class: 'life-invite life-bubble', hidden: true, role: 'status' });
+  /** Vrai une fois la carte de l'enterrement ouverte : en quittant le cimetière, l'enterrement se termine. */
+  private funeralSeen = false;
   private houseDayOver = false;
   private talking: number | null = null;
   /** La question posée en dernier (null : le salut), et celles déjà posées dans cette conversation. */
@@ -221,7 +228,7 @@ export class LifeUI {
     this.hooks = hooks;
     this.book = book;
     this.guide = options.guided ? new Guide(session) : null;
-    root.replaceChildren(this.bar, this.goalBox, this.hintBox, this.prompt, this.panelBox, this.toast, this.cardBox, this.timelineBox);
+    root.replaceChildren(this.bar, this.goalBox, this.hintBox, this.inviteBox, this.prompt, this.panelBox, this.toast, this.cardBox, this.timelineBox);
     // Un bandeau à lire (un lien à copier) ne se ferme que par sa croix.
     this.toast.addEventListener('click', () => {
       if (!this.toast.classList.contains('sticky')) this.hideToast();
@@ -253,7 +260,8 @@ export class LifeUI {
 
   /** Un panneau, une carte, la frise ou le menu ouvert : le joueur ne bouge plus dans le village. */
   busy(): boolean {
-    return this.panel !== null || this.session.cards.length > 0 || !this.timelineBox.hidden || this.menuOpen;
+    // L'enterrement ne retient pas le joueur : il peut marcher parmi les proches et leur parler (fiche 0044).
+    return (this.panel !== null && this.panel !== 'funeral') || this.session.cards.length > 0 || !this.timelineBox.hidden || this.menuOpen;
   }
 
   /**
@@ -262,6 +270,8 @@ export class LifeUI {
    */
   frozen(): boolean {
     if (this.session.cards.length > 0 || !this.timelineBox.hidden || this.menuOpen) return true;
+    // Une invitation retient un moment le temps qui passe, pour qu'on ait le temps d'y répondre.
+    if (this.inviteShown() && performance.now() < this.inviteUntil) return true;
     return this.panel !== null && !(LIVING_ROOMS.has(this.panel) && !this.confirmSleep);
   }
 
@@ -313,6 +323,11 @@ export class LifeUI {
     this.context = ctx;
     const s = this.session;
     if (ctx.place !== this.lastPlace) {
+      // Quitter le cimetière après l'enterrement, c'est le finir : les proches repartent.
+      if (this.lastPlace === 'cemetery' && s.funeralWaiting && this.funeralSeen) {
+        this.lastPlace = ctx.place;
+        this.endFuneral();
+      }
       this.lastPlace = ctx.place;
       if (ctx.place && ctx.place !== 'cemetery' && s.walking) this.guide?.notify({ kind: 'arrive', place: ctx.place });
       // Arrivé au cimetière, l'enterrement commence, le temps de voir les proches réunis.
@@ -423,8 +438,8 @@ export class LifeUI {
       : goal
         ? line(goal.text)
         : '';
-    const showGoal = s.phase === 'alive' && s.walking && text !== '' && !this.busy();
-    const hint = step && !this.guide!.hidden && !this.busy() ? step.text.map(line) : [];
+    const showGoal = s.phase === 'alive' && s.walking && text !== '' && !this.busy() && this.panel === null;
+    const hint = step && !this.guide!.hidden && !this.busy() && this.panel === null ? step.text.map(line) : [];
     const key = `${showGoal}|${text}|${s.funeralWaiting}|${hint.join('|')}|${this.pathMode}`;
     if (key === this.goalKey) return;
     this.goalKey = key;
@@ -462,15 +477,20 @@ export class LifeUI {
     const s = this.session;
     const starved = !!s.funeral?.starved;
     s.endFuneral();
+    this.funeralSeen = false;
+    this.hooks.persist();
     this.guide?.notify({ kind: 'funeralDone', starved });
-    if (this.panel !== null) this.close();
+    if (this.panel === 'funeral') this.close();
     else this.refresh();
   }
 
   pick(id: number): void {
     if (!this.session.walking) return;
-    if (this.hooks.distanceTo(id) < 40) this.openTalk(id);
-    else this.hooks.walkTo(id);
+    if (this.hooks.distanceTo(id) < 40) {
+      // Pendant l'enterrement, on parle aux proches, puis on revient à la carte de l'enterrement.
+      if (this.panel === 'funeral') this.returnTo = 'funeral';
+      this.openTalk(id);
+    } else this.hooks.walkTo(id);
   }
 
   /** Garder la vie dans le navigateur, telle qu'elle est (fiche 0043). */
@@ -481,9 +501,13 @@ export class LifeUI {
   /** Une saison vient de se terminer : bilan, cartes. */
   seasonEnded(): void {
     this.hooks.persist();
-    const sum = this.session.summary;
+    const s = this.session;
+    const sum = s.summary;
     // Le bilan d'une saison vécue à pied ; les saisons rapides passent sans bilan, le rendez-vous les résume.
-    if (sum && this.session.phase === 'alive' && this.session.lastWalked) this.showToast(sum.lines.map(line));
+    if (sum && s.phase === 'alive' && s.lastWalked) this.showToast(sum.lines.map(line));
+    // Le temps ralentit de lui-même : on dit pourquoi (fiche 0044).
+    const why = s.walking && s.walkReason && s.walkReason !== 'asked' ? s.walkReason : null;
+    if (why && s.phase === 'alive') this.storyQueue.push([tr(`life.why.${why}`)]);
     const stories = this.session.stories;
     for (; this.storiesTaken < stories.length; this.storiesTaken++) this.storyQueue.push(stories[this.storiesTaken]!.map(line));
     // Les nouvelles de la famille, au moment où elles arrivent, à la suite des récits.
@@ -500,6 +524,7 @@ export class LifeUI {
     this.renderPrompt();
     this.renderCard();
     this.renderGoal();
+    this.renderInvite();
   }
 
   // --- Bandeau ---
@@ -532,15 +557,10 @@ export class LifeUI {
     const pause = el('button', { type: 'button', class: 'life-icon-button', 'aria-pressed': String(this.paused), title: tr('life.speed.pauseHelp'), 'aria-label': tr(this.paused ? 'life.speed.resume' : 'life.speed.pause') }, this.paused ? '▶' : '❚❚');
     pause.addEventListener('click', () => this.togglePause());
     const speed = el('span', { class: 'life-speed' }, pause);
-    // Le seul geste quand le temps passe : descendre vivre la saison ; toujours visible, même sur petit écran.
-    if (s.canWalk()) {
-      speed.append(
-        this.button('life.walk.button', () => {
-          s.walkThisSeason();
-          this.refresh();
-        }, { class: 'life-walk' }),
-      );
-    }
+    // Quand le temps passe : descendre vivre la journée ; quand on la vit : la laisser passer (fiche 0044). Toujours
+    // visibles, même sur petit écran.
+    if (s.canWalk()) speed.append(this.button('life.walk.button', () => this.walkNow(), { class: 'life-walk' }));
+    else if (s.canGoFast()) speed.append(this.button('life.fast.button', () => this.goFast(), { class: 'life-walk', title: tr('life.fast.help') }));
     const menu = el('button', { type: 'button', class: 'life-menu life-icon-button', 'aria-expanded': String(this.menuOpen), 'aria-label': tr('life.bar.menu'), title: tr('life.bar.menu') }, '☰');
     menu.addEventListener('click', () => {
       this.menuOpen = !this.menuOpen;
@@ -597,8 +617,59 @@ export class LifeUI {
     return b;
   }
 
+  /** Vivre la journée qui passe : à pied, à la vitesse de la marche. */
+  private walkNow(): void {
+    this.session.walkThisSeason();
+    this.inviteBox.hidden = true;
+    this.inviteKey = '';
+    this.hooks.persist();
+    this.refresh();
+  }
+
+  /** Laisser passer le reste de la journée : la ligne de conduite fait ce que le joueur n'a pas fait. */
+  private goFast(): void {
+    if (this.panel !== null) this.close();
+    this.session.goFast();
+    this.hooks.persist();
+    this.refresh();
+  }
+
+  private inviteShown(): boolean {
+    const s = this.session;
+    return s.phase === 'alive' && !s.walking && s.invitation !== null && this.inviteDismissed !== s.sim.state.season && s.cards.length === 0;
+  }
+
+  /**
+   * L'invitation de la saison (fiche 0044) : un enterrement, une journée au village. Elle retient le temps quelques
+   * secondes, puis s'efface ; « Y aller » vit la journée à pied.
+   */
+  private renderInvite(): void {
+    const s = this.session;
+    const show = this.inviteShown();
+    const key = show ? `${s.sim.state.season}|${s.invitation!.kind}` : '';
+    if (show && performance.now() > this.inviteUntil && key === this.inviteKey) {
+      // Le temps de répondre est passé : l'invitation s'efface, la saison continue.
+      this.inviteDismissed = s.sim.state.season;
+      return this.renderInvite();
+    }
+    if (key === this.inviteKey) return;
+    this.inviteKey = key;
+    this.inviteBox.hidden = !show;
+    if (!show) return;
+    this.inviteUntil = performance.now() + LIFE_PACING.invitationMs;
+    const go = this.button('life.invite.go', () => this.walkNow(), { class: 'primary' });
+    const skip = this.button('life.invite.skip', () => {
+      this.inviteDismissed = s.sim.state.season;
+      this.renderInvite();
+    });
+    const bar = el('span', { class: 'life-invite-time', 'aria-hidden': 'true' });
+    bar.style.animationDuration = `${LIFE_PACING.invitationMs}ms`;
+    this.inviteBox.replaceChildren(el('p', {}, line(s.invitation!.text)), el('div', { class: 'life-row' }, go, skip), bar);
+  }
+
   /** Avance la jauge de la saison sans tout redessiner ; au grenier, ce que les voisins viennent de porter. */
   tickBar(): void {
+    this.renderInvite();
     const sun = this.bar.querySelector<SVGCircleElement>('.life-sun-dot');
     if (sun) placeSun(sun, this.session.progress);
     this.renderGoal();
@@ -661,6 +732,7 @@ export class LifeUI {
   // --- Panneaux ---
 
   private open(panel: Panel): void {
+    if (panel === 'funeral') this.funeralSeen = true;
     this.panel = panel;
     this.menuOpen = false;
     this.renderPanel();
@@ -687,10 +759,9 @@ export class LifeUI {
     this.talking = null;
     this.panelBox.hidden = true;
     this.panelBox.replaceChildren();
-    // Fermer la carte de l'enterrement, c'est le finir.
-    if (was === 'funeral' && this.session.funeralWaiting) return this.endFuneral();
-    // Au cimetière, après avoir parlé à un proche, l'enterrement commence.
-    if (this.session.funeralWaiting && this.context.place === 'cemetery' && this.session.cards.length === 0) return this.open('funeral');
+    // Fermer la carte de l'enterrement ne le finit pas : les proches restent tant qu'on est au cimetière (fiche 0044).
+    // Au cimetière, après avoir parlé à un proche, la carte de l'enterrement revient.
+    if (was !== 'funeral' && this.session.funeralWaiting && this.context.place === 'cemetery' && this.session.cards.length === 0) return this.open('funeral');
     this.renderBar();
     this.renderPrompt();
     this.renderCard();
@@ -1000,6 +1071,14 @@ export class LifeUI {
     this.session.give(n);
     this.hooks.give(n);
     this.close();
+    this.tellConduct();
+  }
+
+  /** Ce que le joueur a fait de ses mains devient sa façon de faire : on le lui dit (fiche 0044). */
+  private tellConduct(): void {
+    const s = this.session;
+    if (s.playerIsChief || !s.playerAdult) return;
+    this.showToast([tr('life.conduct.learned'), ...s.conductLines().map(line)]);
   }
 
   private castOnce(): void {
@@ -1014,6 +1093,17 @@ export class LifeUI {
   private stopFishing(): void {
     this.session.fish(this.pending);
     this.close();
+    this.tellConduct();
+  }
+
+  /** Pêcher comme d'habitude, d'un coup : les lancers de sa ligne de conduite (fiche 0044). */
+  private fishAsUsual(): void {
+    const s = this.session;
+    const n = s.usualCasts;
+    this.hooks.cast(Math.max(1, Math.round((s.catchFor(n) - s.catchFor(0)) / 2) + 1));
+    s.fish(n);
+    this.close();
+    this.tellConduct();
   }
 
   private cabinPanel(): Node[] {
@@ -1038,6 +1128,10 @@ export class LifeUI {
       out.push(el('p', { class: 'help' }, tr('life.cabin.first')));
     }
     out.push(el('div', { class: 'life-row' }, cast, stop));
+    // D'un coup, sans compter les lancers : ce que ferait sa ligne de conduite (fiche 0044).
+    const usual = this.button('life.cabin.usual', () => this.fishAsUsual());
+    usual.textContent = tr('life.cabin.usual', { n: this.session.usualCasts });
+    out.push(el('div', { class: 'life-row' }, usual));
     if (!TOUCH) out.push(el('p', { class: 'help' }, tr('life.cabin.keys')));
     return out;
   }
@@ -1492,7 +1586,8 @@ export class LifeUI {
     }
     // Les flèches passent d'un bouton à l'autre dans une carte ou un panneau ; Entrée valide (fiche 0041).
     const box = !this.timelineBox.hidden ? this.timelineBox : !this.cardBox.hidden ? this.cardBox : this.panel !== null ? this.panelBox : null;
-    const arrows = this.panel === 'granary' ? ['ArrowUp', 'ArrowDown'] : ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    // Au cimetière, les flèches font marcher parmi les proches ; au grenier, ← et → règlent le compteur.
+    const arrows = this.panel === 'funeral' ? [] : this.panel === 'granary' ? ['ArrowUp', 'ArrowDown'] : ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     if (box && arrows.includes(e.key)) {
       e.preventDefault();
       this.finishTyping?.();

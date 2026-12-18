@@ -106,7 +106,6 @@
   "life.prompt.orClick": " · clic sur un villageois pour lui parler",
   "life.prompt.todo": "Pêche depuis ta cabane, au bord de l’eau devant chez toi, puis prends ta barque jusqu’au grenier, sur l’îlot.",
   "life.prompt.cabin": "E : pêcher depuis ta cabane",
-  "life.prompt.cabinDone": "Tu as déjà pêché cette saison.",
   "life.prompt.cabinChief": "Ta cabane. Tu es chef : tu ne pêches que si le grenier ne nourrit pas ton foyer.",
   "life.prompt.cabinYoung": "La cabane de ta maison : les adultes y pêchent.",
   "life.prompt.water": "Sur l’eau, tu es en barque. Elle va aussi vite qu’à pied et ne pêche pas.",
@@ -217,7 +216,6 @@
 
 
   "life.sleep.text": "Dormir jusqu’à la saison suivante ? Le moteur calcule alors la saison.",
-  "life.sleep.warn": "Tu n’es pas passé au grenier : ta ligne de conduite s’appliquera.",
   "life.sleep.go": "Dormir",
 
   "life.summary.child": "Tu vis chez {parent}, qui te nourrit sur sa réserve.",
@@ -337,7 +335,7 @@
   "life.conduct.childrenYes": "Enfants : tu en veux.",
   "life.conduct.childrenNo": "Enfants : pas pour l’instant.",
   "life.conduct.title": "Ta ligne de conduite",
-  "life.conduct.help": "Elle s’applique dans toutes les saisons qui passent sans être vécues. Dans une saison vécue à pied, c’est toi qui pêches et vas au grenier : si tu ne vas pas à ta cabane, tu ne pêches rien. Au grenier, c’est la part du dû que tu paies, et ce que tu donnes en plus. Au lac, tu pêches toujours d’abord ce que mange ton foyer. « Comme tes voisins » : tu fais ce que tu crois qu’ils font.",
+  "life.conduct.help": "Elle vient de tes gestes : ce que tu as pêché et porté au grenier la dernière fois que tu l’as fait toi-même devient ta façon de faire, et s’applique quand le temps passe vite. Tant que tu n’as rien fait de tes mains, tu fais comme tes voisins. Tu peux aussi la choisir ici.",
   "life.conduct.helpChief": "Tu es le chef : tu ne portes rien au grenier, qui nourrit ton foyer, et tu ne pêches que ce qui lui manque. De ta ligne de conduite, seul le choix d’avoir des enfants compte encore.",
   "life.conduct.share": "Au grenier",
   "life.conduct.fish": "Au lac",
@@ -361,13 +359,12 @@
   "life.card.heir": "Selon la coutume, la place de chef passe à l’un de tes enfants quand il a {age} {age|an|ans} : l’aîné, à moins que tu n’en désignes un autre. Aujourd’hui, elle irait à {name}.",
   "life.card.heirChoice": "{name}, {age} {age|an|ans}",
   "life.card.heirKeep": "Ne rien changer",
-  "life.walk.button": "Vivre cette saison à pied",
+  "life.walk.button": "Vivre cette journée",
   "life.speed.pause": "Pause",
   "life.speed.resume": "Reprendre",
   "life.speed.pauseHelp": "P : pause. Le temps ne passe plus.",
   "life.prompt.paused": "En pause : le temps ne passe pas. P pour reprendre.",
   "life.help.speed": "Quand tu ne vis pas une saison, elle passe en {s} {s|seconde|secondes} : la carte montre tout le village, personne ne marche, et tu vois changer le lac, le grenier et les maisons. P : pause. « Vivre cette saison à pied » pour y descendre.",
-  "life.prompt.fast": "Cette saison passe vite : ta ligne de conduite s’applique. « Vivre cette saison à pied » pour pêcher et porter au grenier toi-même.",
   "life.prompt.dayOver": "La journée est finie. Rentre dormir quand tu veux : la saison attend.",
 
   "life.story.age": "{age} {age|an|ans}",
@@ -410,7 +407,7 @@
   "life.help.act": "E, Espace, ou un toucher sur l’invite en bas de l’écran : parler à un villageois proche, pêcher depuis ta cabane, porter du poisson au grenier, rentrer dormir devant ta porte. Clic sur un villageois : aller lui parler. Sur l’eau, tu es en barque, à la même vitesse ; la barque ne pêche pas.",
   "life.help.pacingTitle": "Le rythme de la vie",
   "life.help.season": "Une saison vécue à pied : la journée du village dure {s} secondes, puis la saison attend que tu ailles dormir. Le temps s’arrête pendant les conversations.",
-  "life.help.pace": "Tu vis à pied une journée de ton enfance à {days} ans, tes {walks} premières saisons d’adulte, ta première saison de chef, puis une journée tous les {every} ans, au printemps, et quand tu le demandes. À partir de {funeral} ans, tu vis aussi les enterrements de ta famille, toujours ; ceux de tes voisins de maison et des morts de faim, au plus une fois tous les {cooldown} saisons. Dans ces journées, personne ne marche plus vite que toi. Un rendez-vous tous les {rdv} ans, au printemps, à partir de {age} {age|an|ans}.",
+  "life.help.pace": "Le temps passe vite. Il ralentit, et tu vis la journée à pied, à {days} ans dans ton enfance, pour tes {walks} premières saisons d’adulte, ta première saison de chef, et les enterrements de ta famille et du chef (à partir de {funeral} ans). Les enterrements de tes voisins de maison et des morts de faim, au plus une fois tous les {cooldown} saisons, se vivent dans l’enfance ; adulte, ils sont une invitation, comme une journée au village tous les {every} ans, au printemps. « Vivre cette journée » ralentit le temps quand tu veux ; « Laisser passer » le fait repartir vite. Dans ces journées, personne ne marche plus vite que toi. Un rendez-vous tous les {rdv} ans, au printemps, à partir de {age} {age|an|ans}.",
   "life.help.casts": "À ta cabane, tu pêches d’abord ce qu’il te faut : les repas de ton foyer, le dû, et ce qui manque à ta réserve d’hiver. {max} lancers en plus = pêcher en plus autant que les repas de ton foyer ; aucun = ne pêcher que ce qu’il te faut.",
   "life.help.cooldown": "Une même carte (sanction, faim) revient au plus toutes les {n} saisons.",
   "life.help.engine": "Ces réglages ne changent pas le moteur : le geste fixe ta décision, le moteur calcule le résultat, avec les mêmes règles pour tous. La barque, la cabane, la glace et l’îlot sont du décor. Les règles et leurs sources sont dans le labo.",
@@ -551,7 +548,7 @@
   "life.goal.go": "Y aller",
   "life.funeral.skip": "Passer l’enterrement",
   "life.funeral.done": "Se recueillir, puis partir",
-  "life.funeral.talk": "Après l’enterrement, les proches restent un moment : tu peux leur parler.",
+  "life.funeral.talk": "Les proches restent tant que tu es au cimetière : clique sur l’un d’eux pour lui parler. En partant, l’enterrement se termine.",
   "life.prompt.funeral": "E : l’enterrement",
   "life.prompt.funeral.touch": "Toucher ici : l’enterrement",
   "life.prompt.funeralWait": "Les proches t’attendent au cimetière.",
@@ -646,7 +643,6 @@
   "life.house.family": "Vivent ici avec toi : {names}.",
   "life.house.alone": "Personne d’autre ne vit ici.",
   "life.house.day": "Il fait encore jour. Tu peux sortir, attendre le soir ici, ou dormir dès maintenant.",
-  "life.house.todo": "Ta journée n’est pas finie : tu n’as pas encore pêché, ou pas porté ta part au grenier. Attendre le soir, c’est y renoncer pour cette saison.",
   "life.house.wait": "Attendre le soir",
 
   "life.prompt.homeEnter": "E : entrer chez toi",
@@ -698,5 +694,21 @@
   "room.cabin.nobody": "Personne ne pêche ici en ce moment : la ligne est rentrée.",
   "room.cabin.done": "Tu as pêché cette saison : {caught} {caught|poisson|poissons}.",
   "room.cabin.notNow": "Tu ne peux plus pêcher cette saison.",
-  "room.cabin.lake": "Le lac, par l’ouverture : {lake} % de ce qu’il peut porter."
+  "room.cabin.lake": "Le lac, par l’ouverture : {lake} % de ce qu’il peut porter.",
+
+  "life.mark.fast": "tu laisses passer la journée",
+  "life.invite.day": "Le printemps revient. Vivre cette journée au village, à pied ?",
+  "life.invite.funeral": "On enterre {names} aujourd’hui. Y aller ?",
+
+  "life.rdv.notLearned": "Ta ligne de conduite n’est pas encore apprise : tant que tu n’as pas pêché ni porté au grenier toi-même, tu fais comme tes voisins. Ce que tu feras de tes mains deviendra ta façon de faire.",
+  "life.conduct.learned": "Ta façon de faire, désormais",
+  "life.fast.button": "⏩ Laisser passer",
+  "life.fast.help": "Laisser passer le reste de la journée : ta ligne de conduite fait ce que tu n’as pas fait.",
+  "life.invite.go": "Y aller",
+  "life.invite.skip": "Laisser passer",
+  "life.why.child": "Une journée de ton enfance : le temps ralentit, tu la vis à pied.",
+  "life.why.firstAdult": "Ta première saison d’adulte : le temps ralentit, tu pêches et portes au grenier toi-même.",
+  "life.why.firstChief": "Ta première saison de chef : le temps ralentit, tu la vis à pied.",
+  "life.why.funeral": "Un enterrement : le temps ralentit, on t’attend au cimetière.",
+  "life.cabin.usual": "Pêcher comme d’habitude ({n} {n|lancer|lancers} en plus)"
 }

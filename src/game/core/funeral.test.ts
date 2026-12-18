@@ -126,3 +126,48 @@ describe('une saison vécue sans pêcher (fiche 0042)', () => {
     expect(s.sleepWithoutFishing).toBe(v.wealth < s.need);
   });
 });
+
+describe('l’enterrement du chef (fiche 0044)', () => {
+  /**
+   * Cherche, sur quelques graines, la saison où le parent du joueur, chef, meurt alors que le joueur est adulte : la
+   * place lui revient. On enterre d'abord : la carte du chef n'arrive qu'après l'enterrement.
+   */
+  it('on enterre d’abord son parent chef, tout le village autour ; la place de chef vient après', () => {
+    let found = 0;
+    for (let seed = 1; seed <= 40 && found < 3; seed++) {
+      const s = new WalkSession(life(seed));
+      for (let i = 0; i < 260 && s.phase === 'alive'; i++) {
+        const parentChief = s.sim.state.chief?.id === s.parentId && s.parentId !== null;
+        nextSeasonKeepingFuneral(s);
+        if (!(parentChief && s.funeralWaiting && s.funeral?.dead.includes(s.parentId!) && s.playerIsChief)) {
+          s.endFuneral();
+          continue;
+        }
+        found++;
+        const f = s.funeral!;
+        expect(f.chiefDied).toBe(true);
+        expect(s.cards.some((c) => c.id === 'chief')).toBe(false);
+        // Tout le village vient : chaque villageois vivant, hors le joueur, est là.
+        const living = s.sim.state.villagers.filter((v) => v.id !== s.playerId).length;
+        expect(f.attendees.length).toBe(Math.min(40, living));
+        s.endFuneral();
+        expect(s.cards[0]?.id).toBe('chief');
+        // Et la vie se refait à l'identique : la fin de l'enterrement est un geste.
+        expect(WalkSession.fromTrace(s.trace()).cards[0]?.id).toBe('chief');
+        break;
+      }
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+});
+
+/** Comme `nextSeason`, mais laisse l'enterrement de la nouvelle saison en attente. */
+function nextSeasonKeepingFuneral(s: WalkSession): void {
+  for (let guard = 0; s.cards.length > 0 && guard < 20; guard++) {
+    const card = s.cards[0]!;
+    s.resolve(card.choices.find((c) => ['go', 'keep', 'later', 'epilogue', 'due-1', 'none'].includes(c.id)) ?? card.choices.at(-1)!);
+  }
+  if (s.phase !== 'alive') return;
+  s.endFuneral();
+  s.sleep();
+}

@@ -106,7 +106,6 @@
   "life.prompt.orClick": " · click a villager to talk",
   "life.prompt.todo": "Fish from your cabin, at the water’s edge in front of your house, then take your boat to the granary on the islet.",
   "life.prompt.cabin": "E: fish from your cabin",
-  "life.prompt.cabinDone": "You have already fished this season.",
   "life.prompt.cabinChief": "Your hut. You are chief: you only fish when the granary cannot feed your household.",
   "life.prompt.cabinYoung": "Your household’s cabin: adults fish from it.",
   "life.prompt.water": "On the water, you are in your boat. It is as fast as walking and does not fish.",
@@ -217,7 +216,6 @@
 
 
   "life.sleep.text": "Sleep until next season? The engine then works out the season.",
-  "life.sleep.warn": "You have not been to the granary: your line of conduct will apply.",
   "life.sleep.go": "Sleep",
 
   "life.summary.child": "You live with {parent}, who feeds you from their reserve.",
@@ -337,7 +335,7 @@
   "life.conduct.childrenYes": "Children: you want them.",
   "life.conduct.childrenNo": "Children: not for now.",
   "life.conduct.title": "Your line of conduct",
-  "life.conduct.help": "It applies in every season that passes without being lived. In a season lived on foot, you fish and go to the granary yourself: if you do not go to your hut, you catch nothing. At the granary, it is the share of the due you pay, and what you give on top. At the lake, you always catch what your household eats first. “Like my neighbours”: you do what you believe they do.",
+  "life.conduct.help": "It comes from your gestures: what you fished and took to the granary the last time you did it yourself becomes your way, and applies while time passes quickly. Until you have done anything with your own hands, you do as your neighbours do. You can also choose it here.",
   "life.conduct.helpChief": "You are the chief: you bring nothing to the granary, which feeds your household, and you only catch what it lacks. Of your conduct, only the choice to have children still counts.",
   "life.conduct.share": "At the granary",
   "life.conduct.fish": "At the lake",
@@ -361,13 +359,12 @@
   "life.card.heir": "By custom, the chief’s place passes to one of your children when they turn {age}: the eldest, unless you name another. Today, it would go to {name}.",
   "life.card.heirChoice": "{name}, age {age}",
   "life.card.heirKeep": "Change nothing",
-  "life.walk.button": "Live this season on foot",
+  "life.walk.button": "Live this day",
   "life.speed.pause": "Pause",
   "life.speed.resume": "Resume",
   "life.speed.pauseHelp": "P: pause. Time stops.",
   "life.prompt.paused": "Paused: time does not pass. P to resume.",
   "life.help.speed": "When you do not live a season, it passes in {s} second(s): the map shows the whole village, nobody walks, and you see the lake, the granary and the houses change. P: pause. “Live this season on foot” to go down into it.",
-  "life.prompt.fast": "This season passes quickly: your line of conduct applies. “Live this season on foot” to fish and bring fish to the granary yourself.",
   "life.prompt.dayOver": "The day is over. Go home to sleep whenever you like: the season waits.",
 
   "life.story.age": "Age {age}",
@@ -410,7 +407,7 @@
   "life.help.act": "E, Space, or a tap on the prompt at the bottom of the screen: talk to a nearby villager, fish from your cabin, bring fish to the granary, go to sleep at your door. Click a villager: walk over to talk. On the water, you are in your boat, at the same speed; the boat does not fish.",
   "life.help.pacingTitle": "The pace of life",
   "life.help.season": "A season lived on foot: the village’s day lasts {s} seconds, then the season waits until you go to sleep. Time stops during conversations.",
-  "life.help.pace": "You live on foot one day of your childhood at ages {days}, your first {walks} adult seasons, your first season as chief, then one day every {every} years, in spring, and whenever you ask. From age {funeral}, you also live the burials of your family, always; those of your house neighbours and of those who starved, at most once every {cooldown} seasons. During these days, nobody walks faster than you. A meeting point every {rdv} years, in spring, from age {age}.",
+  "life.help.pace": "Time passes quickly. It slows down, and you live the day on foot, at {days} in your childhood, for your first {walks} seasons as an adult, your first season as chief, and the funerals of your family and of the chief (from age {funeral}). The funerals of your house neighbours and of those who starved, at most once every {cooldown} seasons, are lived in childhood; as an adult, they are an invitation, like a day in the village every {every} years, in spring. “Live this day” slows time down whenever you want; “Let it pass” makes it go fast again. On those days, nobody walks faster than you. A meeting every {rdv} years, in spring, from age {age}.",
   "life.help.casts": "At your cabin, you first catch what you need: your household’s meals, the due, and what is missing from your winter reserve. {max} extra casts = catching, on top, as much as your household’s meals; none = catching only what you need.",
   "life.help.cooldown": "The same card (sanction, hunger) comes back at most every {n} seasons.",
   "life.help.engine": "These settings do not change the engine: the gesture sets your decision, the engine computes the result, with the same rules for everyone. The boat, the cabin, the ice and the islet are scenery. The rules and their sources are in the lab.",
@@ -551,7 +548,7 @@
   "life.goal.go": "Go there",
   "life.funeral.skip": "Skip the burial",
   "life.funeral.done": "Pay respects, then leave",
-  "life.funeral.talk": "After the burial, the mourners stay a while: you can talk to them.",
+  "life.funeral.talk": "The mourners stay as long as you are at the cemetery: click one of them to talk. When you leave, the funeral ends.",
   "life.prompt.funeral": "E: the burial",
   "life.prompt.funeral.touch": "Tap here: the burial",
   "life.prompt.funeralWait": "The mourners are waiting for you at the cemetery.",
@@ -646,7 +643,6 @@
   "life.house.family": "Living here with you: {names}.",
   "life.house.alone": "Nobody else lives here.",
   "life.house.day": "It is still daytime. You can go out, wait here for the evening, or sleep right away.",
-  "life.house.todo": "Your day is not over: you have not fished yet, or not brought your share to the granary. Waiting for the evening means giving that up this season.",
   "life.house.wait": "Wait for the evening",
 
   "life.prompt.homeEnter": "E: go into your house",
@@ -698,5 +694,21 @@
   "room.cabin.nobody": "Nobody is fishing here right now: the line is in.",
   "room.cabin.done": "You have fished this season: {caught} {caught|fish|fish}.",
   "room.cabin.notNow": "You can no longer fish this season.",
-  "room.cabin.lake": "The lake, through the opening: {lake}% of what it can hold."
+  "room.cabin.lake": "The lake, through the opening: {lake}% of what it can hold.",
+
+  "life.mark.fast": "you let the day pass",
+  "life.invite.day": "Spring is back. Live this day in the village, on foot?",
+  "life.invite.funeral": "{names} is being buried today. Go?",
+
+  "life.rdv.notLearned": "Your way of doing things is not learned yet: until you have fished or taken fish to the granary yourself, you do as your neighbours do. What you do with your own hands will become your way.",
+  "life.conduct.learned": "Your way from now on",
+  "life.fast.button": "⏩ Let it pass",
+  "life.fast.help": "Let the rest of the day pass: your way of doing things does what you have not done.",
+  "life.invite.go": "Go",
+  "life.invite.skip": "Let it pass",
+  "life.why.child": "A day of your childhood: time slows down, you live it on foot.",
+  "life.why.firstAdult": "Your first season as an adult: time slows down, you fish and take fish to the granary yourself.",
+  "life.why.firstChief": "Your first season as chief: time slows down, you live it on foot.",
+  "life.why.funeral": "A funeral: time slows down, you are expected at the cemetery.",
+  "life.cabin.usual": "Fish as usual ({n} more {n|cast|casts})"
 }

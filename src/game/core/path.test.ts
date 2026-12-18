@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clearLine, findPath, freeToward, goalPoint } from './path';
-import { blocked, buildVillageMap, doorPoint, placeAt, type VillageMap } from './villageMap';
+import { CEMETERY_GATE, blocked, buildVillageMap, cemeteryGround, doorPoint, placeAt, type VillageMap } from './villageMap';
 
 const map: VillageMap = buildVillageMap(0, 11, 12);
 
@@ -33,8 +33,32 @@ describe('le chemin rouge (fiche 0041)', () => {
     }
   });
 
-  it('le cimetière est dans la clairière : aucun arbre dedans', () => {
+  it('la clôture du cimetière ne se traverse pas : on entre par la porte, côté village (fiche 0044)', () => {
     const c = map.cemetery;
+    const gate = c.x + c.width / 2;
+    // Juste au-dessus de la clôture, à côté de l'entrée : la ligne droite vers l'intérieur heurte la clôture.
+    const from = { x: c.x + 14, y: c.y - 24 };
+    const to = { x: c.x + 14, y: c.y + 30 };
+    expect(clearLine(map, from, to)).toBe(false);
+    const path = findPath(map, from, to);
+    expect(path.length).toBeGreaterThan(1);
+    let at = from;
+    let crossed = false;
+    for (const p of path) {
+      expect(clearLine(map, at, p)).toBe(true);
+      // Le passage de la clôture se fait dans l'entrée.
+      if ((at.y - c.y) * (p.y - c.y) < 0) {
+        const x = at.x + ((p.x - at.x) * (c.y - at.y)) / (p.y - at.y);
+        expect(Math.abs(x - gate)).toBeLessThan(CEMETERY_GATE);
+        crossed = true;
+      }
+      at = p;
+    }
+    expect(crossed).toBe(true);
+  });
+
+  it('le cimetière est dans la clairière : aucun arbre dedans, ni là où ses rangées continuent', () => {
+    const c = cemeteryGround(map);
     for (const t of map.trees) expect(t.x > c.x - 20 && t.x < c.x + c.width + 20 && t.y > c.y - 20 && t.y < c.y + c.height + 20).toBe(false);
   });
 });

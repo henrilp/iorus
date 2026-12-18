@@ -79,8 +79,9 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0036](0036-sans-imprevu-des-comportements.md) | Sans imprévu des comportements : deux villageois aux mêmes traits et aux mêmes croyances font pareil | Acceptée |
 | [0037](0037-ni-alea-de-peche-ni-variation-a-la-naissance.md) | Ni aléa de la pêche ni variation à la naissance | Acceptée |
 | [0038](0038-ce-que-disent-les-villageois.md) | Ce que disent les villageois : des questions, des réponses tirées du moteur par un registre de tiers égaux, un visage en pixels | Acceptée |
-| [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) | Deux plans : le temps qui passe, vu d'en haut, et la journée vécue, où personne ne va plus vite que le joueur | Proposée, en partie remplacée par 0042 |
+| [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) | Deux plans : le temps qui passe, vu d'en haut, et la journée vécue, où personne ne va plus vite que le joueur | Proposée, en partie remplacée par 0042 et 0044 |
 | [0040](0040-ce-qu-un-foyer-peche.md) | Ce qu'un foyer pêche : ce qu'il lui faut (repas, dû, réserve d'hiver), plus un excès borné ; le poisson qui se perd | Proposée, en partie remplacée par 0042 |
-| [0041](0041-la-mort-comme-un-moment-et-une-premiere-vie-guidee.md) | La mort comme un moment : un cimetière, des enterrements vécus, un chemin rouge qui guide, l'intérieur du grenier et une première vie guidée | Acceptée |
+| [0041](0041-la-mort-comme-un-moment-et-une-premiere-vie-guidee.md) | La mort comme un moment : un cimetière, des enterrements vécus, un chemin rouge qui guide, l'intérieur du grenier et une première vie guidée | Acceptée, en partie remplacée par 0044 |
 | [0042](0042-le-chef-peche-ce-qui-lui-manque.md) | Le chef pêche ce que le grenier ne lui donne pas, et une saison vécue sans pêcher ne rapporte rien | Acceptée |
 | [0043](0043-garder-ses-vies.md) | Garder ses vies : dans le navigateur, et un lien pour les partager | Acceptée |
+| [0044](0044-le-temps-qui-passe-vite-les-invitations-et-les-interieurs.md) | Le temps passe vite, on choisit ses journées (invitations, « Laisser passer ») ; la ligne de conduite s'apprend des gestes ; des intérieurs où l'on entre ; enterrer d'abord, dans un cimetière ouvert | Proposée |
