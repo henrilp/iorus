@@ -375,7 +375,7 @@ export class LifeSession {
   /** Ce qu'un adulte a fait cette saison, en une courte parenthèse. */
   private didText(n: Villager): string {
     const l = n.last;
-    if (!l.actor) return this.sim.state.chief?.id === n.id ? 'chef, ne pêche pas' : 'n’a pas pêché';
+    if (!l.actor) return this.sim.state.chief?.id === n.id ? (l.caught > 0 ? `chef, a pêché ${fmt(l.caught)} faute de grenier` : 'chef, nourri par le grenier') : 'n’a pas pêché';
     const parts = [`a pêché ${fmt(l.caught)}`];
     parts.push(`a porté ${fmt(l.deposited)} au grenier pour un dû de ${fmt(l.owed)}`);
     if (l.relief > 0) parts.push(`secouru par le grenier : ${fmt(l.relief)}`);
@@ -590,7 +590,7 @@ export class LifeSession {
 
     // Mêmes critères que les sanctions du moteur : au grenier, celui qui paie nettement moins que le dû, qu'il ait pu
     // payer ou non (une saison sans dû ne compte ni pour ni contre) ; au lac, une modération nettement sous la moyenne
-    // de ceux qui pêchent. Le chef ne pêche ni ne verse : sa série s'arrête.
+    // de ceux qui pêchent. Le chef ne verse rien : sa série s'arrête.
     const actors = s.villagers.filter((v) => v.last.actor);
     const avgRestraint = mean(actors.map((v) => v.last.restraint));
     for (const v of this.adults()) {
@@ -651,7 +651,7 @@ export class LifeSession {
     const how = e.path === 'heir' ? chiefPathText(e.path, 1) : `par tirage au sort ${chiefPathText(e.path, this.p.chiefCandidates)}`;
     const text =
       `${name} devient chef, ${how}${this.chiefTermText('il')}. ` +
-      `Le chef ne pêche pas : le grenier nourrit son foyer. Désormais, ${rules}.`;
+      `Le grenier nourrit le foyer du chef en premier ; quand il ne suffit pas, le chef pêche ce qui manque. Désormais, ${rules}.`;
     if (this.phase === 'chapter') this.push({ id: 'chief', title: 'Un nouveau chef', lines: [text], choices: [] });
     else this.event(`Quand tu avais ${age} ans, ${text}`);
   }
@@ -910,7 +910,7 @@ export class LifeSession {
       p.playerStartAge < p.adultAge
         ? `À ${p.adultAge} ans, tu pêcheras toi-même. D’ici là, ${name} te nourrit.`
         : 'Dès cette saison, tu pêches toi-même. Ta réserve est vide.';
-    const chief = p.chiefEnabled ? ' Le chef ne pêche pas : le grenier le nourrit, avant les autres.' : '';
+    const chief = p.chiefEnabled ? ' Le grenier nourrit le chef, avant les autres ; quand il ne suffit pas, le chef pêche ce qui manque.' : '';
     const n = this.sim.state.villagers.length;
     const born = this.bornChild;
     const lines = [
@@ -1148,8 +1148,8 @@ export class LifeSession {
       return ns.find((n) => n.id !== exclude.id);
     };
 
-    // Un voisin porte au grenier moins que le dû, ou pêche nettement plus que les autres. Le joueur chef ne pêche ni ne
-    // verse, mais peut sanctionner comme tout adulte.
+    // Un voisin porte au grenier moins que le dû, ou pêche nettement plus que les autres. Le joueur chef ne verse rien, mais
+    // peut sanctionner comme tout adulte.
     if (this.ready('cheater', c.cheater)) {
       const actors = adults.filter((a) => a.last.actor);
       const avgRestraint = mean(actors.map((a) => a.last.restraint));

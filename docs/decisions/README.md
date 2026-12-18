@@ -71,7 +71,7 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0028](0028-la-nourriture-se-perd.md) | La nourriture se perd : 2 % de la réserve chaque saison | Remplacée par 0031 |
 | [0029](0029-configuration-du-jeu.md) | La configuration du jeu en un seul endroit, revérifiée par l'outil de robustesse | Acceptée (valeurs à trancher) |
 | [0030](0030-une-vie-a-pied.md) | Une vie à pied : les maisons sur l'anneau du moteur, la saison prévue sur une copie, des gestes qui fixent la ligne de conduite | Proposée, en partie remplacée par 0031 |
-| [0031](0031-village-de-pecheurs.md) | Un village de pêcheurs au bord d'un lac : une seule nourriture, un grenier qui stocke, un dû fixé par le chef | Acceptée, en partie remplacée par 0035, 0036 et 0037 |
+| [0031](0031-village-de-pecheurs.md) | Un village de pêcheurs au bord d'un lac : une seule nourriture, un grenier qui stocke, un dû fixé par le chef | Acceptée, en partie remplacée par 0035, 0036, 0037 et 0042 |
 | [0032](0032-une-vie-enfant-du-chef.md) | Une vie en trente minutes : naître enfant du chef, un temps qui ne saute pas, un petit village, aucun but annoncé | Proposée ; 0039 en remplacerait le rythme |
 | [0033](0033-alea-par-cle.md) | Un aléa par clé : chaque tirage ne dépend que de la graine et de ce qu'il tire, pour qui et quand | Acceptée |
 | [0034](0034-comparer-les-vies-d-une-graine.md) | Comparer les vies d'une graine : les gestes enregistrés, une frise à la fin, le même aléa dans tous les navigateurs | Proposée |
@@ -79,5 +79,6 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0036](0036-sans-imprevu-des-comportements.md) | Sans imprévu des comportements : deux villageois aux mêmes traits et aux mêmes croyances font pareil | Acceptée |
 | [0037](0037-ni-alea-de-peche-ni-variation-a-la-naissance.md) | Ni aléa de la pêche ni variation à la naissance | Acceptée |
 | [0038](0038-ce-que-disent-les-villageois.md) | Ce que disent les villageois : des questions, des réponses tirées du moteur par un registre de tiers égaux, un visage en pixels | Acceptée |
-| [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) | Deux plans : le temps qui passe, vu d'en haut, et la journée vécue, où personne ne va plus vite que le joueur | Proposée |
-| [0040](0040-ce-qu-un-foyer-peche.md) | Ce qu'un foyer pêche : ce qu'il lui faut (repas, dû, réserve d'hiver), plus un excès borné ; le poisson qui se perd | Proposée |
+| [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) | Deux plans : le temps qui passe, vu d'en haut, et la journée vécue, où personne ne va plus vite que le joueur | Proposée, en partie remplacée par 0042 |
+| [0040](0040-ce-qu-un-foyer-peche.md) | Ce qu'un foyer pêche : ce qu'il lui faut (repas, dû, réserve d'hiver), plus un excès borné ; le poisson qui se perd | Proposée, en partie remplacée par 0042 |
+| [0042](0042-le-chef-peche-ce-qui-lui-manque.md) | Le chef pêche ce que le grenier ne lui donne pas, et une saison vécue sans pêcher ne rapporte rien | Acceptée |

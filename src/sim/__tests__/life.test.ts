@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'vitest';
 import { fishingEffort, fishingTarget } from '../behavior';
 import { Simulation, isAdult, replay } from '../engine';
+import { stateFingerprint } from '../version';
 import { DEFAULT_PARAMS } from '../params';
 import { LIFE_PARAMS, LIFE_SIZE } from '../gameConfig';
 import type { PlayerConduct, SimConfig } from '../types';
@@ -388,19 +389,23 @@ describe('chef', () => {
     expect(chiefs.length).toBeGreaterThan(20);
   });
 
-  test('le chef ne pêche ni ne verse ; le grenier nourrit son foyer avant le secours des autres', () => {
+  test('le chef ne verse pas et ne pêche que ce que le grenier et sa réserve ne couvrent pas ; le grenier le nourrit avant le secours des autres', () => {
     const sim = new Simulation({ ...base, params: { chiefEnabled: true } });
     sim.runYears(1);
     const chiefId = sim.state.chief!.id;
     let seasons = 0;
     for (let i = 0; i < 20 * spy && sim.state.chief?.id === chiefId; i++) {
       const granary = sim.state.granary;
-      const need = sim.need(sim.state.villagers.find((v) => v.id === chiefId)!);
+      const before = sim.state.villagers.find((v) => v.id === chiefId)!;
+      const need = sim.need(before);
+      const target = Math.max(0, need - granary - before.wealth);
+      expect(sim.chiefFishingTarget(before)).toBeCloseTo(target, 9);
       sim.step();
       const chief = sim.state.villagers.find((v) => v.id === chiefId);
       if (!chief || sim.state.chief?.id !== chiefId) break;
       expect(chief.last.actor).toBe(false);
-      expect(chief.last.caught).toBe(0);
+      if (target === 0) expect(chief.last.caught).toBe(0);
+      else expect(chief.last.caught).toBeLessThanOrEqual(target + 1e-9);
       expect(chief.last.deposited).toBe(0);
       const m = sim.state.history.at(-1)!;
       // Le chef est servi en premier, sur ce qu'il y avait plus ce qui a été versé cette saison.
@@ -523,6 +528,40 @@ describe('une vie née enfant du chef (fiche 0032)', () => {
     while (s.season % p.seasonsPerYear !== 0) sim.step();
     expect(s.chief?.id).toBe(playerId);
     expect(s.chief?.path).toBe('heir');
+  });
+
+  test('un chef dont le grenier est vide va pêcher ce qui manque à ses repas (fiche 0042)', () => {
+    const sim = new Simulation(lifeConfig(2));
+    sim.runYears(1);
+    const chief = sim.chiefVillager!;
+    sim.state.granary = 0;
+    chief.wealth = 0;
+    const need = sim.need(chief);
+    sim.step();
+    const after = sim.state.villagers.find((v) => v.id === chief.id)!;
+    expect(after.last.caught).toBeCloseTo(need, 6);
+    expect(after.last.hungry).toBe(false);
+  });
+
+  test('le joueur qui ne va pas pêcher ne pêche rien cette saison, et seulement celle-là (fiche 0042)', () => {
+    const run = (skip: boolean) => {
+      const sim = new Simulation(lifeConfig(2));
+      while (!isAdult(sim.controlled!, sim.state.params)) sim.step();
+      for (let i = 0; i < 4; i++) sim.step();
+      if (skip) expect(sim.act({ kind: 'skipFishing' })).toBe(true);
+      sim.step();
+      const first = sim.controlled!.last.caught;
+      sim.step();
+      return { first, next: sim.controlled!.last.caught, sim };
+    };
+    const kept = run(false);
+    const skipped = run(true);
+    expect(kept.first).toBeGreaterThan(0);
+    expect(skipped.first).toBe(0);
+    expect(skipped.next).toBeGreaterThan(0);
+    // Le journal suffit à refaire la même vie.
+    const again = replay(lifeConfig(2), skipped.sim.state.journal, skipped.sim.state.season);
+    expect(stateFingerprint(again)).toBe(stateFingerprint(skipped.sim));
   });
 
   test('désigner un héritier n’est possible qu’au chef, parmi ses enfants', () => {

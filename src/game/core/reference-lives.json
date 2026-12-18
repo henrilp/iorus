@@ -2,7 +2,7 @@
  {
   "name": "village mêlé, graine 7",
   "trace": {
-   "engine": 6,
+   "engine": 7,
    "walk": 5,
    "settings": {
     "seed": 7,
@@ -773,6 +773,507 @@
      "kind": "season"
     },
     {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0.3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "rules"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0.2
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0.4
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0.1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "rules"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0.3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0.3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0.2
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "rules"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0.4
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": false,
+     "lake": false,
+     "due": 0.1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "rules",
+     "granary": true,
+     "lake": false,
+     "due": 0.3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.8,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
      "kind": "resolve",
      "choice": "keep"
     },
@@ -786,17 +1287,197 @@
      "kind": "season"
     },
     {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "go"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 3
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 0
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "keep"
+    },
+    {
+     "kind": "fish",
+     "casts": 0
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "walk"
+    },
+    {
+     "kind": "fish",
+     "casts": 3
+    },
+    {
+     "kind": "give",
+     "fish": 1
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "resolve",
+     "choice": "conduct"
+    },
+    {
+     "kind": "conduct",
+     "change": {
+      "share": 0.4,
+      "restraint": "neighbors"
+     }
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
      "kind": "resolve",
      "choice": "epilogue"
     }
    ]
   },
-  "fingerprint": "9c34d373aa429c89"
+  "fingerprint": "d0bc244ba43c17dd"
  },
  {
   "name": "village de profiteurs, graine 42",
   "trace": {
-   "engine": 6,
+   "engine": 7,
    "walk": 5,
    "settings": {
     "seed": 42,
@@ -1840,17 +2521,10 @@
     },
     {
      "kind": "resolve",
-     "choice": "keep"
+     "choice": "go"
     },
     {
-     "kind": "resolve",
-     "choice": "rules"
-    },
-    {
-     "kind": "rules",
-     "granary": false,
-     "lake": false,
-     "due": 0.1
+     "kind": "season"
     },
     {
      "kind": "season"
@@ -1931,23 +2605,17 @@
      "kind": "season"
     },
     {
-     "kind": "walk"
-    },
-    {
-     "kind": "season"
-    },
-    {
      "kind": "resolve",
      "choice": "epilogue"
     }
    ]
   },
-  "fingerprint": "c4fa399471a707b6"
+  "fingerprint": "3e2a5224aff9cfde"
  },
  {
   "name": "sanctions autorisées, graine 3",
   "trace": {
-   "engine": 6,
+   "engine": 7,
    "walk": 5,
    "settings": {
     "seed": 3,
@@ -2917,6 +3585,6 @@
     }
    ]
   },
-  "fingerprint": "131e8b78f37d37ea"
+  "fingerprint": "436425a8d3e6d872"
  }
 ]

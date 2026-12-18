@@ -93,6 +93,8 @@ export class Simulation {
   private counts = emptyCounts();
   /** Sanction voulue par le joueur pour la saison suivante, au plus une par domaine. */
   private readonly pendingSanctions = new Map<SanctionDomain, number>();
+  /** Le joueur ne pêche pas la saison qui vient (fiche 0042). */
+  private pendingSkipFishing = false;
   /** La composition de départ : les nouveaux venus sont tirés de la même façon (fiche 0025). */
   private readonly composition: Composition;
   /** Prochaines places libres aux deux bouts de la rive, et le bout où s'installe la prochaine arrivée. */
@@ -222,6 +224,8 @@ export class Simulation {
       const heir = s.villagers.find((v) => v.id === action.heirId);
       if (s.chief?.id !== s.controlledId || !heir || heir.parentId !== s.controlledId) return false;
       s.heirId = heir.id;
+    } else if (action.kind === 'skipFishing') {
+      this.pendingSkipFishing = true;
     } else {
       const allowed = action.domain === 'granary' ? p.sanctionsEnabled : p.lakeSanctionsEnabled;
       const target = s.villagers.find((v) => v.id === action.targetId);
@@ -323,14 +327,14 @@ export class Simulation {
 
     const adults = s.villagers.filter((v) => this.isAdult(v));
     const chief = this.chiefVillager;
-    // Le chef en place ne pêche ni ne verse : le grenier le nourrit.
+    // Le chef en place ne verse pas : le grenier le nourrit. Il ne pêche que ce que le grenier ne lui donnera pas (fiche 0042).
     const actors = adults.filter((v) => v.id !== chief?.id);
     const deps = this.dependents();
+    const chiefTarget = chief && this.isAdult(chief) ? this.chiefFishingTarget(chief, deps) : 0;
 
-    if (actors.length > 0) {
-      this.fish(actors, factor, deps);
-      this.deposit(actors, deps);
-    }
+    if (actors.length > 0 || chiefTarget > 0) this.fish(actors, factor, deps, chief && chiefTarget > 0 ? { v: chief, target: chiefTarget } : null);
+    this.pendingSkipFishing = false;
+    if (actors.length > 0) this.deposit(actors, deps);
     if (adults.length > 0) {
       if (p.sanctionsEnabled) this.counts.sanctions += this.sanction(adults, actors, 'granary');
       if (p.lakeSanctionsEnabled) this.counts.lakeSanctions += this.sanction(adults, actors, 'lake');
@@ -394,11 +398,13 @@ export class Simulation {
    * sa réserve d'hiver), plus un excès que sa modération retient. La prise par effort suit le stock (Schaefer) : l'effort
    * est celui qu'il faut pour sa prise visée, au plus 1. Rien n'y est tiré au hasard (fiches 0036 et 0037).
    */
-  private fish(actors: Villager[], factor: number, deps: Map<number, Villager[]>): void {
+  private fish(actors: Villager[], factor: number, deps: Map<number, Villager[]>, chief: { v: Villager; target: number } | null): void {
     const s = this.state;
     const p = s.params;
     const density = s.lakeCapacity > 0 ? s.lakeStock / s.lakeCapacity : 0;
     const perEffort = p.maxCatch * density * factor;
+    // Le joueur qui a vécu la saison sans aller pêcher ne pêche rien (fiche 0042).
+    const skips = (v: Villager) => this.pendingSkipFishing && v.id === s.controlledId;
     const raw = actors.map((v) => {
       const conduct = this.conductOf(v);
       const restraint = conduct
@@ -407,9 +413,14 @@ export class Simulation {
       const target = fishingTarget(this.need(v, deps), s.due, v.wealth, restraint, p);
       v.last.actor = true;
       v.last.restraint = restraint;
-      v.last.effort = fishingEffort(target, perEffort);
+      v.last.effort = skips(v) ? 0 : fishingEffort(target, perEffort);
       return Math.max(0, perEffort * v.last.effort);
     });
+    // Le chef pêche ce que le grenier et sa réserve ne couvrent pas de ses repas, sans excès.
+    if (chief) {
+      chief.v.last.effort = skips(chief.v) ? 0 : fishingEffort(chief.target, perEffort);
+      raw.push(Math.max(0, perEffort * chief.v.last.effort));
+    }
     // Garde-fou : on ne peut pas pêcher plus de poissons qu'il n'y en a.
     const total = raw.reduce((a, b) => a + b, 0);
     const scale = total > s.lakeStock && total > 0 ? s.lakeStock / total : 1;
@@ -417,7 +428,21 @@ export class Simulation {
       v.last.caught = (raw[i] ?? 0) * scale;
       s.lakeStock -= v.last.caught;
     });
+    if (chief) {
+      const caught = (raw[actors.length] ?? 0) * scale;
+      chief.v.last.caught = caught;
+      chief.v.wealth += caught;
+      s.lakeStock -= caught;
+    }
     s.lakeStock = Math.max(0, s.lakeStock);
+  }
+
+  /**
+   * Ce que le chef doit pêcher cette saison (fiche 0042) : les repas de son foyer que ni le grenier, tel qu'il est au
+   * début de la saison, ni sa réserve ne couvrent. Zéro quand le grenier suffit.
+   */
+  chiefFishingTarget(chief: Villager, deps: Map<number, Villager[]> = this.dependents()): number {
+    return Math.max(0, this.need(chief, deps) - Math.max(0, this.state.granary) - Math.max(0, chief.wealth));
   }
 
   /**

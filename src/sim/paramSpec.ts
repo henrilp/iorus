@@ -456,21 +456,21 @@ export const PARAM_SPECS: Record<keyof SimParams, ParamSpec> = {
     group: 'sanctions',
     label: { fr: 'Un chef pour le village', en: 'A chief for the village' },
     help: {
-      fr: 'Le village a un chef, qui fixe le dû et décide quelles sanctions sont autorisées. Il est choisi par l’un de trois chemins tiré au hasard : l’âge, le revenu de l’année ou ce qu’on a apporté au grenier dans l’année. Pendant son mandat, il ne pêche ni ne verse : le grenier nourrit son foyer. Les deux options de sanctions ne valent alors qu’au départ ; le dû réglé vaut au départ et quand la place est libre.',
-      en: 'The village has a chief, who sets the due and decides which sanctions are allowed. They are chosen through one of three paths drawn at random: age, the year’s income or what one brought to the granary during the year. During their term, they neither fish nor give: the granary feeds their household. The two sanction options then only apply at the start; the set due applies at the start and while the place is empty.',
+      fr: 'Le village a un chef, qui fixe le dû et décide quelles sanctions sont autorisées. Il est choisi par l’un de trois chemins tiré au hasard : l’âge, le revenu de l’année ou ce qu’on a apporté au grenier dans l’année. Pendant son mandat, il ne verse rien : le grenier nourrit son foyer en premier, et quand il ne suffit pas, le chef pêche ce qui manque (fiche 0042). Les deux options de sanctions ne valent alors qu’au départ ; le dû réglé vaut au départ et quand la place est libre.',
+      en: 'The village has a chief, who sets the due and decides which sanctions are allowed. They are chosen through one of three paths drawn at random: age, the year’s income or what one brought to the granary during the year. During their term, they give nothing: the granary feeds their household first, and when it is not enough, the chief catches what is missing (record 0042). The two sanction options then only apply at the start; the set due applies at the start and while the place is empty.',
     },
     status: 'hypothese',
     note: {
-      fr: 'Désactivé par défaut : les faits stylisés fixent eux-mêmes les sanctions, qu’un chef changerait. Trois chemins tirés au hasard plutôt qu’un seul, pour qu’aucun (le gain, la générosité, l’âge) ne soit présenté comme la voie vers le pouvoir (fiches 0026 et 0027). Un chef non joueur fixe le dû selon sa seule disposition, sans regarder son propre repas : un chef qui fixe un dû nul vide le grenier dont il mange (fiche 0031).',
-      en: 'Off by default: the stylised facts set the sanctions themselves, which a chief would change. Three paths drawn at random rather than one, so that none (gain, generosity, age) is presented as the way to power (decisions 0026 and 0027). A non-player chief sets the due from their disposition alone, without looking at their own meals: a chief who sets a zero due empties the granary they eat from (decision 0031).',
+      fr: 'Désactivé par défaut : les faits stylisés fixent eux-mêmes les sanctions, qu’un chef changerait. Trois chemins tirés au hasard plutôt qu’un seul, pour qu’aucun (le gain, la générosité, l’âge) ne soit présenté comme la voie vers le pouvoir (fiches 0026 et 0027). Un chef non joueur fixe le dû selon sa seule disposition, sans regarder son propre repas : un chef qui fixe un dû nul vide le grenier dont il mange, puis doit pêcher (fiches 0031 et 0042).',
+      en: 'Off by default: the stylised facts set the sanctions themselves, which a chief would change. Three paths drawn at random rather than one, so that none (gain, generosity, age) is presented as the way to power (decisions 0026 and 0027). A non-player chief sets the due from their disposition alone, without looking at their own meals: a chief who sets a zero due empties the granary they eat from, then has to fish (decisions 0031 and 0042).',
     },
   },
   chiefTermYears: {
     group: 'sanctions',
     label: { fr: 'Mandat du chef', en: 'Chief’s term' },
     help: {
-      fr: 'Nombre d’années avant qu’un nouveau chef soit choisi, si le chef n’est pas mort avant. Le même peut être choisi à nouveau, mais seulement par le chemin de l’âge, puisqu’en place il ne pêche ni ne verse.',
-      en: 'Number of years before a new chief is chosen, unless the chief dies earlier. The same person can be chosen again, but only through the path of age, since in office they neither fish nor give.',
+      fr: 'Nombre d’années avant qu’un nouveau chef soit choisi, si le chef n’est pas mort avant. Le même peut être choisi à nouveau, mais pas par le chemin des apports au grenier, puisqu’en place il ne verse rien.',
+      en: 'Number of years before a new chief is chosen, unless the chief dies earlier. The same person can be chosen again, but not through the path of contributions to the granary, since in office they give nothing.',
     },
     unit: YEARS,
     min: 1,

@@ -139,7 +139,12 @@ export type PlayerAction =
   /** Seulement s'il est chef : les sanctions autorisées au village et le dû (borné par `dueAmountMax`). */
   | { kind: 'rules'; granary: boolean; lake: boolean; due: number }
   /** Seulement s'il est chef, avec la chefferie héréditaire : celui de ses enfants qui lui succédera. */
-  | { kind: 'heir'; heirId: number };
+  | { kind: 'heir'; heirId: number }
+  /**
+   * Le joueur a vécu la saison à pied sans aller pêcher (fiche 0042) : il ne pêche rien cette saison, qu'il soit adulte
+   * ou chef. Les saisons qui passent sans être vécues, sa ligne de conduite pêche pour lui.
+   */
+  | { kind: 'skipFishing' };
 
 /** Les chemins vers la place de chef (fiches 0026 et 0027). */
 export type ChiefPath = 'eldest' | 'highestIncome' | 'mostGenerous' | 'heir';

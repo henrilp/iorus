@@ -1,6 +1,6 @@
 # 0039. Deux plans : le temps qui passe, vu d'en haut, et la journée vécue, à hauteur de personne
 
-- Statut : Proposée
+- Statut : Proposée, en partie remplacée par 0042 (la pêche du joueur dans une journée vécue)
 - Date : 2026-12-16
 - Remplacerait en partie : [0032](0032-une-vie-enfant-du-chef.md) (le rythme, les vitesses à choisir, l'enfance qui passe vite)
 

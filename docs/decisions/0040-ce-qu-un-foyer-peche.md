@@ -1,6 +1,6 @@
 # 0040. Ce qu'un foyer pêche : ce qu'il lui faut, plus un excès borné ; le poisson qui se perd
 
-- Statut : Proposée
+- Statut : Proposée, en partie remplacée par 0042 (la règle du chef)
 - Date : 2026-12-16
 - Remplacerait en partie : [0031](0031-village-de-pecheurs.md) (l'effort de pêche : le besoin, puis la modération sur tout le reste) et [0035](0035-un-du-fixe-par-foyer.md) (le don plafonné à une part de ce qui reste du surplus)
 
