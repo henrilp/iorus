@@ -273,7 +273,7 @@
   "life.card.keep": "Change nothing",
   "life.card.sanctionedTitle": "A sanction",
   "life.card.sanctionedGranary": "You brought {paid} to the granary, for a due of {due}.",
-  "life.card.sanctionedCost": "I made you lose {lost}. It cost me {cost}.",
+  "life.card.sanctionedCost": "I fined you: {lost} {lost|fish|fish} taken from your reserve. Doing it cost me {cost} {cost|fish|fish}.",
   "life.card.hungerTitle": "Hunger",
   "life.card.hunger": "Your reserve is empty, and the granary, which holds {granary} fish, could not give you what you lacked: you have been hungry for {n} season(s). After {max}, one dies. Your household eats {need} per season.",
   "life.card.childTitle": "You could have a child",
@@ -516,13 +516,13 @@
   "life.funeral.granary": "At the start of that season, the granary held {start} fish; households brought {deposited} more.",
   "life.funeral.chiefTake": "The granary first fed the chief’s household, {name}’s: {take} fish.",
   "life.funeral.chiefFished": "As the granary was not enough, {name} had to go fishing: {caught} fish.",
-  "life.funeral.relief": "Then it gave {relief} fish to those who had nothing left to eat; {missing} were still missing.",
+  "life.funeral.relief": "Then it gave {relief} {relief|fish|fish} to those who had nothing left to eat.",
   "life.funeral.due": "The due was {due} fish per household: {paid} households out of {n} paid it in full.",
   "life.funeral.unpaid": "Did not pay it in full although they could: {names}.",
   "life.funeral.richest": "The largest reserves in the village, that evening: {list}.",
   "life.funeral.present": "Around the graves: {names}.",
 
-  "guide.funeral.first": "{names} is being buried. The family, the neighbours of the house and the chief are waiting at the cemetery.",
+  "guide.funeral.first": "{names} is being buried. Their family, the neighbours of their house and the chief gather at the cemetery.",
   "guide.funeral.path": "Follow the red path to the cemetery, behind the houses. Time waits until you arrive.",
   "guide.funeral.again": "The mourners are waiting for you at the cemetery.",
   "guide.starved.granary": "The granary helps those who have nothing left to eat. Go and see what it holds: go in through its door, on the islet.",
@@ -534,7 +534,6 @@
   "guide.day10.granary": "The due is {due} fish per household each season. Go to the granary and see what becomes of it.",
   "guide.day14.parent": "Nearly grown up. Go and talk to {parent}.",
   "guide.home": "Go home to sleep.",
-  "guide.homeLater": "Go home: you will sleep when night falls.",
   "guide.chief.fish": "The granary cannot feed your household: go to your hut and catch what is missing, {n} fish.",
   "guide.chief.granary": "You are the chief: the granary feeds your household first. Go and see what it holds.",
   "guide.adult.cabin": "Your first catch as an adult. Go to your hut: you first catch what you need, then choose whether to cast your line for more. If you do not fish today, you will catch nothing this season.",
@@ -565,7 +564,7 @@
   "life.inside.lastSeason": "Last season",
   "life.inside.flow.in": "Brought by households, due and gifts: {n}",
   "life.inside.flow.chief": "Taken first by the chief’s household: {n}",
-  "life.inside.flow.relief": "Given to those who had nothing left to eat: {n} ({missing} still missing)",
+  "life.inside.flow.relief": "Given to those who had nothing left to eat: {n}",
   "life.inside.flow.spoiled": "Spoiled ({pct}% of what was left): {n}",
   "life.inside.leave": "Leave",
   "life.inside.young": "You are still too young to bring fish: you watch.",
@@ -653,5 +652,17 @@
   "life.prompt.homeEnter": "E: go into your house",
   "life.prompt.homeEnter.touch": "Tap here: go into your house",
 
-  "life.house.reserveParent": "The household’s reserve, {parent}’s: {wealth} fish. The household eats {need} a season: enough for {seasons} seasons."
+  "life.house.reserveParent": "The household’s reserve, {parent}’s: {wealth} fish. The household eats {need} a season: enough for {seasons} seasons.",
+
+  "life.inside.flow.reliefShort": "Given to those who had nothing left to eat: {n}. It would have taken {missing} more for everyone to eat their fill.",
+  "life.funeral.reliefShort": "Then it gave {relief} {relief|fish|fish} to those who had nothing left to eat; it would have taken {missing} more for everyone to eat their fill.",
+
+  "life.card.sanctionedCostMany": "{names} and I fined you: {lost} {lost|fish|fish} taken from your reserve in all. Each of us lost {cost} {cost|fish|fish} doing it.",
+  "life.card.sanctionedReserve": "Your reserve: {before} at the start of the season, {after} tonight, fishing, meals and fine included.",
+
+  "life.funeral.titleChief": "The funeral of {names}, the chief",
+  "guide.funeral.firstParent": "We are burying {names}. Their family, the neighbours of their house and the chief gather at the cemetery. Come with me.",
+  "guide.funeral.firstChief": "We are burying {names}. Their family and the neighbours of their house gather at the cemetery; as chief, I go too. Come with me.",
+  "guide.funeral.chief": "{names}, the chief, is being buried. The whole village gathers at the cemetery.",
+  "guide.funeral.chiefParent": "We are burying {names}, the chief. The whole village gathers at the cemetery. Come with me."
 }

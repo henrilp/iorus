@@ -630,6 +630,20 @@ button.back {
   margin-bottom: 0;
 }
 
+.life-hint-who {
+  margin: 0;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.life-hint-who figcaption {
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
 .life-hint-portrait {
   width: 44px;
   height: 44px;

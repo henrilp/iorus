@@ -88,12 +88,19 @@ export class Guide {
     if (s.funeralWaiting) {
       const f = s.funeral!;
       const firstFuneral = !this.done.has('funeral-seen');
+      const names = f.dead.map((id) => villagerName(id)).join(', ');
+      // Qui parle : le parent d'un enfant (son visage est dans la bulle), sinon personne. Le texte dit « je » s'il parle.
+      const speaker = !s.playerAdult ? parent : undefined;
+      const chiefDead = f.chiefDied;
+      const opening: Line = chiefDead
+        ? { key: speaker ? 'guide.funeral.chiefParent' : 'guide.funeral.chief', vars: { names } }
+        : speaker && s.sim.state.chief?.id === speaker.id
+          ? { key: 'guide.funeral.firstChief', vars: { names } }
+          : { key: speaker ? 'guide.funeral.firstParent' : 'guide.funeral.first', vars: { names } };
       const st: GuideStep = {
         id: key('funeral'),
         target: { place: 'cemetery' },
-        text: firstFuneral
-          ? [{ key: 'guide.funeral.first', vars: { names: f.dead.map((id) => villagerName(id)).join(', ') } }, { key: 'guide.funeral.path' }]
-          : [{ key: 'guide.funeral.again' }],
+        text: firstFuneral || chiefDead ? [opening, { key: 'guide.funeral.path' }] : [{ key: 'guide.funeral.again' }],
       };
       return st;
     }
@@ -101,12 +108,12 @@ export class Guide {
 
     // Juste après l'enterrement d'un mort de faim : aller voir le grenier.
     if (this.starvedFuneralSeason === season && this.granaryVisitSeason !== season) {
-      return first({ id: key('starved-granary'), target: { place: 'granary' }, text: [{ key: 'guide.starved.granary' }] }, this.homeStep(key));
+      return first({ id: key('starved-granary'), target: { place: 'granary' }, text: [{ key: 'guide.starved.granary' }] }, ...this.homeStep(key));
     }
 
     if (!s.playerAdult) {
       const days = LIFE_PACING.childDays;
-      if (s.walkReason !== 'child') return first(this.homeStep(key));
+      if (s.walkReason !== 'child') return first(...this.homeStep(key));
       if (age === days[0]) {
         const near = s.sim
           .neighbors(s.playerId, 8)
@@ -116,15 +123,15 @@ export class Guide {
           { id: key('day6-cabin'), target: { place: 'cabin' }, text: [{ key: 'guide.day6.cabin', vars: { parent: parentName ?? '—' } }, { key: 'guide.controls' }] },
           ...(near ? [{ id: key('day6-talk'), target: { villager: near.id }, text: [{ key: 'guide.day6.talk', vars: { name: villagerName(near.id) } }] } as GuideStep] : []),
           { id: key('day6-granary'), target: { place: 'granary' }, text: [{ key: 'guide.day6.granary' }] },
-          this.homeStep(key),
+          ...this.homeStep(key),
         );
       }
       if (age === days[1]) {
-        return first({ id: key('day10-granary'), target: { place: 'granary' }, text: [{ key: 'guide.day10.granary', vars: { due: s.due } }] }, this.homeStep(key));
+        return first({ id: key('day10-granary'), target: { place: 'granary' }, text: [{ key: 'guide.day10.granary', vars: { due: s.due } }] }, ...this.homeStep(key));
       }
       return first(
         ...(parent ? [{ id: key('day14-parent'), target: { villager: parent.id }, text: [{ key: 'guide.day14.parent', vars: { parent: parentName! } }] } as GuideStep] : []),
-        this.homeStep(key),
+        ...this.homeStep(key),
       );
     }
 
@@ -134,17 +141,18 @@ export class Guide {
       return first(
         ...(s.chiefMustFish ? [{ id: key('chief-fish'), target: { place: 'cabin' }, text: [{ key: 'guide.chief.fish', vars: { n: Math.ceil(s.chiefTarget - 1e-9) } }] } as GuideStep] : []),
         { id: key('chief-granary'), target: { place: 'granary' }, text: [{ key: 'guide.chief.granary' }] },
-        this.homeStep(key),
+        ...this.homeStep(key),
       );
     }
     if (s.walkReason !== 'firstAdult') return null;
     if (s.casts === null) return { id: key('adult-cabin'), target: { place: 'cabin' }, text: [{ key: 'guide.adult.cabin' }] };
     if (s.canGive()) return { id: key('adult-granary'), target: { place: 'granary' }, text: [{ key: 'guide.adult.granary', vars: { due: s.due } }] };
-    return first(this.homeStep(key));
+    return first(...this.homeStep(key));
   }
 
-  private homeStep(key: (name: string) => string): GuideStep {
-    const s = this.session;
-    return { id: key('home'), target: { place: 'home' }, text: [{ key: s.dayOver || s.playerAdult ? 'guide.home' : 'guide.homeLater' }] };
+  /** Rentrer dormir, une fois la journée finie seulement : avant le soir, rien ne presse (on se promène, on parle). */
+  private homeStep(key: (name: string) => string): GuideStep[] {
+    if (!this.session.dayOver) return [];
+    return [{ id: key('home'), target: { place: 'home' }, text: [{ key: 'guide.home' }] }];
   }
 }

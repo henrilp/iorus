@@ -705,7 +705,8 @@ export class VillageView {
       b.carried.setVisible(walking && !!gift && gift.deposited >= 0.5 && hasFished(w.id, t) && !hasGiven(this.map, w.home, t));
       if (walking && gift && atGranary(this.map, w.home, t) && !this.floated.has(w.id)) {
         this.floated.add(w.id);
-        if (gift.surplus >= 0.5) this.floatText(pose.x, pose.y - 26, `${Math.round(gift.deposited)}/${Math.round(gift.surplus)}`);
+        // Ce qu'il dépose, en poissons (rien s'il ne dépose rien).
+        if (gift.deposited >= 0.5) this.floatText(pose.x, pose.y - 26, `+${Math.round(gift.deposited)}`);
       }
     }
     for (const [id, b] of this.bodies) {

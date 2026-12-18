@@ -349,11 +349,13 @@ export class LifeUI {
         this.guide?.dismiss();
         this.renderGoal();
       });
+      // Celui qui parle : le parent d'un enfant, avec son visage et son nom.
       const parent = s.byId(s.parentId);
       const face = parent && !s.playerAdult ? s.faceOf(parent.id) : null;
       const portrait = face ? el('canvas', { class: 'life-hint-portrait', 'aria-hidden': 'true' }) : null;
       if (portrait && face) drawPortrait(portrait, face);
-      this.hintBox.replaceChildren(close, ...(portrait ? [portrait] : []), el('div', {}, ...hint.map((t) => el('p', {}, t))));
+      const who = portrait && parent ? [el('figure', { class: 'life-hint-who' }, portrait, el('figcaption', {}, villagerName(parent.id)))] : [];
+      this.hintBox.replaceChildren(close, ...who, el('div', {}, ...hint.map((t) => el('p', {}, t))));
     }
   }
 
@@ -776,7 +778,7 @@ export class LifeUI {
           { class: 'life-flows' },
           el('li', {}, tr('life.inside.flow.in', { n: formatNumber(f.deposited) })),
           el('li', {}, tr('life.inside.flow.chief', { n: formatNumber(f.chiefTake) })),
-          el('li', {}, tr('life.inside.flow.relief', { n: formatNumber(f.relief), missing: formatNumber(f.missing) })),
+          el('li', {}, f.missing >= 0.05 ? tr('life.inside.flow.reliefShort', { n: formatNumber(f.relief), missing: formatNumber(f.missing) }) : tr('life.inside.flow.relief', { n: formatNumber(f.relief) })),
           el('li', {}, tr('life.inside.flow.spoiled', { n: formatNumber(f.spoiled), pct: pct(s.p.spoilage) })),
         ),
       );

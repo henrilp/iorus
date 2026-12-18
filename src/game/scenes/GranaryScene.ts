@@ -35,6 +35,9 @@ export class GranaryScene extends Phaser.Scene {
   }
 
   create(): void {
+    // La scène se relance à chaque visite : ce qui était dessiné à la précédente ne l'est plus.
+    this.shown = { fish: -1, need: -1 };
+    this.hung = [];
     makeArt(this);
     const g = this.add.graphics();
     // Le mur du fond, en planches, et le sol de terre battue.

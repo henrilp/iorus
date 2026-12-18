@@ -273,7 +273,7 @@
   "life.card.keep": "Ne rien changer",
   "life.card.sanctionedTitle": "Une sanction",
   "life.card.sanctionedGranary": "Tu as porté au grenier {paid}, pour un dû de {due}.",
-  "life.card.sanctionedCost": "Je t’ai fait perdre {lost}. Ça m’a coûté {cost}.",
+  "life.card.sanctionedCost": "Je t’ai mis à l’amende : {lost} {lost|poisson|poissons} pris sur ta réserve. Le faire m’a coûté {cost} {cost|poisson|poissons}.",
   "life.card.hungerTitle": "La faim",
   "life.card.hunger": "Ta réserve est vide, et le grenier, qui garde {granary} poissons, n’a pas pu te donner ce qui te manquait : tu as faim depuis {n} {n|saison|saisons}. Au bout de {max}, on en meurt. Ton foyer mange {need} par saison.",
   "life.card.childTitle": "Tu pourrais avoir un enfant",
@@ -516,13 +516,13 @@
   "life.funeral.granary": "Au début de cette saison, le grenier gardait {start} {start|poisson|poissons} ; les foyers y en ont porté {deposited}.",
   "life.funeral.chiefTake": "Le grenier a d’abord nourri le foyer du chef, {name} : {take} {take|poisson|poissons}.",
   "life.funeral.chiefFished": "Le grenier ne suffisant pas, {name} a dû aller pêcher : {caught} {caught|poisson|poissons}.",
-  "life.funeral.relief": "Puis il a donné {relief} {relief|poisson|poissons} à ceux qui n’avaient plus de quoi manger ; il en manquait encore {missing}.",
+  "life.funeral.relief": "Puis il a donné {relief} {relief|poisson|poissons} à ceux qui n’avaient plus de quoi manger.",
   "life.funeral.due": "Le dû était de {due} {due|poisson|poissons} par foyer : {paid} foyers sur {n} l’ont payé en entier.",
   "life.funeral.unpaid": "Ne l’ont pas payé en entier alors qu’ils le pouvaient : {names}.",
   "life.funeral.richest": "Les plus grosses réserves du village, ce soir-là : {list}.",
   "life.funeral.present": "Autour des tombes : {names}.",
 
-  "guide.funeral.first": "On enterre {names}. Sa famille, les voisins de sa maison et le chef attendent au cimetière.",
+  "guide.funeral.first": "On enterre {names}. Sa famille, les voisins de sa maison et le chef se réunissent au cimetière.",
   "guide.funeral.path": "Suis le chemin rouge jusqu’au cimetière, derrière les maisons. Le temps attend que tu arrives.",
   "guide.funeral.again": "Les proches t’attendent au cimetière.",
   "guide.starved.granary": "Le grenier secourt ceux qui n’ont plus de quoi manger. Va voir ce qu’il contient : entre par sa porte, sur l’îlot.",
@@ -534,7 +534,6 @@
   "guide.day10.granary": "Le dû est de {due} {due|poisson|poissons} par foyer et par saison. Va voir au grenier ce qu’il devient.",
   "guide.day14.parent": "Bientôt adulte. Va parler à {parent}.",
   "guide.home": "Rentre dormir chez toi.",
-  "guide.homeLater": "Rentre chez toi : tu dormiras quand la nuit tombera.",
   "guide.chief.fish": "Le grenier ne suffit pas à nourrir ton foyer : va pêcher ce qui manque, {n} {n|poisson|poissons}, à ta cabane.",
   "guide.chief.granary": "Tu es le chef : le grenier nourrit ton foyer en premier. Va voir ce qu’il contient.",
   "guide.adult.cabin": "Ta première pêche d’adulte. Va à ta cabane : tu pêches d’abord ce qu’il te faut, puis tu choisis de lancer ta ligne en plus, ou non. Si tu ne pêches pas aujourd’hui, tu ne pêcheras rien cette saison.",
@@ -565,8 +564,8 @@
   "life.inside.lastSeason": "La saison dernière",
   "life.inside.flow.in": "Apporté par les foyers, dû et dons : {n}",
   "life.inside.flow.chief": "Pris d’abord par le foyer du chef : {n}",
-  "life.inside.flow.relief": "Donné à ceux qui n’avaient plus de quoi manger : {n} (il en manquait encore {missing})",
-  "life.inside.flow.spoiled": "Perdu ({pct} % de ce qui restait) : {n}",
+  "life.inside.flow.relief": "Donné à ceux qui n’avaient plus de quoi manger : {n}",
+  "life.inside.flow.spoiled": "Périmé ({pct} % de ce qui restait) : {n}",
   "life.inside.leave": "Sortir",
   "life.inside.young": "Tu es encore trop jeune pour porter du poisson : tu regardes.",
   "life.inside.chief": "Tu es le chef : tu ne portes rien au grenier, il nourrit ton foyer en premier.",
@@ -653,5 +652,17 @@
   "life.prompt.homeEnter": "E : entrer chez toi",
   "life.prompt.homeEnter.touch": "Toucher ici : entrer chez toi",
 
-  "life.house.reserveParent": "La réserve du foyer, celle de {parent} : {wealth} {wealth|poisson|poissons}. Le foyer en mange {need} par saison : de quoi tenir {seasons} {seasons|saison|saisons}."
+  "life.house.reserveParent": "La réserve du foyer, celle de {parent} : {wealth} {wealth|poisson|poissons}. Le foyer en mange {need} par saison : de quoi tenir {seasons} {seasons|saison|saisons}.",
+
+  "life.inside.flow.reliefShort": "Donné à ceux qui n’avaient plus de quoi manger : {n}. Il aurait fallu {missing} de plus pour que tous mangent à leur faim.",
+  "life.funeral.reliefShort": "Puis il a donné {relief} {relief|poisson|poissons} à ceux qui n’avaient plus de quoi manger ; il aurait fallu {missing} de plus pour que tous mangent à leur faim.",
+
+  "life.card.sanctionedCostMany": "{names} et moi t’avons mis à l’amende : {lost} {lost|poisson|poissons} pris sur ta réserve en tout. Chacun de nous y a laissé {cost} {cost|poisson|poissons}.",
+  "life.card.sanctionedReserve": "Ta réserve : {before} au début de la saison, {after} ce soir, pêche, repas et amende compris.",
+
+  "life.funeral.titleChief": "L’enterrement de {names}, le chef",
+  "guide.funeral.firstParent": "On enterre {names}. Sa famille, les voisins de sa maison et le chef se réunissent au cimetière. Viens avec moi.",
+  "guide.funeral.firstChief": "On enterre {names}. Sa famille et les voisins de sa maison se réunissent au cimetière ; en chef, j’y vais aussi. Viens avec moi.",
+  "guide.funeral.chief": "On enterre {names}, le chef. Tout le village se réunit au cimetière.",
+  "guide.funeral.chiefParent": "On enterre {names}, le chef. Tout le village se réunit au cimetière. Viens avec moi."
 }

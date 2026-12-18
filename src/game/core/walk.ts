@@ -188,6 +188,8 @@ export interface Funeral {
   /** Ceux qui viennent : la famille du mort, les adultes des maisons voisines de la sienne, le chef. */
   attendees: number[];
   starved: boolean;
+  /** Vrai si l'on enterre le chef : tout le village vient. */
+  chiefDied: boolean;
   title: Line;
   lines: Line[];
   /** « gather » : on attend le joueur au cimetière ; « done » : la journée a commencé. */
@@ -254,7 +256,7 @@ export interface Forecast {
  * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
  * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
  */
-export const WALK_VERSION = 6;
+export const WALK_VERSION = 7;
 
 /** Un geste du joueur, dans l'ordre où il l'a fait. */
 export type WalkInput =
@@ -926,7 +928,8 @@ export class WalkSession {
     }
     if (this.playerIsChief && this.chiefMustFish && this.casts === null)
       return { place: 'cabin', text: { key: 'life.goal.chiefFish', vars: { n: Math.ceil(this.chiefTarget - 1e-9) } }, event: true };
-    if (this.dayOver || (this.playerAdult && !this.playerIsChief)) return { place: 'home', text: { key: 'life.goal.sleep' }, event };
+    // Rentrer dormir n'est un but que le soir : avant, rien ne presse.
+    if (this.dayOver) return { place: 'home', text: { key: 'life.goal.sleep' }, event };
     return null;
   }
 
@@ -1249,7 +1252,7 @@ export class WalkSession {
     lines.push(...this.villageNews(before));
     this.summary = this.summarize(v, need, [...lines, ...deaths]);
     this.news.push(...lines);
-    this.graveMoments(v);
+    this.graveMoments(v, wealthBefore);
   }
 
   /** Ce que la saison qui vient d'être calculée a fait au grenier. */
@@ -1292,7 +1295,7 @@ export class WalkSession {
     const attendees = (list: Villager[]) => this.mourners(list, snapshot, chiefBefore);
     if (!this.player) {
       // La mort du joueur : la caméra montre son enterrement, sans marcher.
-      this.funeral = { dead: [this.playerId], attendees: attendees([me]), starved: this.starved, title: { key: 'life.funeral.title', vars: { names: villagerName(this.playerId) } }, lines: [], stage: 'gather' };
+      this.funeral = { dead: [this.playerId], attendees: attendees([me]), starved: this.starved, chiefDied: chiefBefore === this.playerId, title: { key: 'life.funeral.title', vars: { names: villagerName(this.playerId) } }, lines: [], stage: 'gather' };
       return [];
     }
     const others = dead.filter((d) => d.id !== this.playerId);
@@ -1308,7 +1311,9 @@ export class WalkSession {
     const anyFamily = others.some(family);
     const anyNear = others.some((d) => adjacent(d.home, me.home) || starvedOf(d));
     const cooled = s.season - this.lastFuneralSeason >= LIFE_PACING.funeralCooldown;
-    const walked = age >= LIFE_PACING.funeralFromAge && (anyFamily || (anyNear && cooled));
+    // L'enterrement du chef se vit toujours : tout le village y va.
+    const chiefGone = chiefBefore !== null && others.some((d) => d.id === chiefBefore);
+    const walked = age >= LIFE_PACING.funeralFromAge && (anyFamily || chiefGone || (anyNear && cooled));
     if (walked) {
       this.lastFuneralSeason = s.season;
       this.pendingFuneral = this.funeralOf(others, attendees(others), starvedOf, ageOf, snapshot, chiefBefore);
@@ -1324,7 +1329,10 @@ export class WalkSession {
     return out;
   }
 
-  /** Ceux qui viennent à l'enterrement : la famille des morts, les adultes des maisons voisines des leurs, le chef. */
+  /**
+   * Ceux qui viennent à l'enterrement : la famille des morts, les adultes des maisons voisines des leurs, le chef. Quand
+   * on enterre le chef, tout le village vient.
+   */
   private mourners(dead: Villager[], snapshot: Map<number, Villager>, chiefBefore: number | null): number[] {
     const s = this.sim.state;
     const p = this.p;
@@ -1351,7 +1359,9 @@ export class WalkSession {
     add(s.chief?.id ?? chiefBefore);
     // L'enfant vient avec son parent.
     if (this.player && !isAdult(this.player, p)) add(this.parentId);
-    return out.slice(0, 12);
+    const chiefDied = chiefBefore !== null && deadIds.has(chiefBefore);
+    if (chiefDied) for (const o of living) add(o.id);
+    return out.slice(0, chiefDied ? 40 : 12);
   }
 
   /** L'enterrement vécu : son titre, et ce que dit la carte, tiré du moteur, sans conclusion. */
@@ -1393,7 +1403,7 @@ export class WalkSession {
         lines.push({ key: 'life.funeral.chiefTake', vars: { name: villagerName(chiefBefore), take: r1(f.chiefTake) } });
         if (chief && caught > 0) lines.push({ key: 'life.funeral.chiefFished', vars: { name: villagerName(chiefBefore), caught: r1(caught) } });
       }
-      lines.push({ key: 'life.funeral.relief', vars: { relief: r1(f.relief), missing: r1(f.missing) } });
+      lines.push(f.missing >= 0.05 ? { key: 'life.funeral.reliefShort', vars: { relief: r1(f.relief), missing: r1(f.missing) } } : { key: 'life.funeral.relief', vars: { relief: r1(f.relief) } });
       const actors = s.villagers.filter((o) => o.last.actor && o.last.owed > 0);
       if (actors.length > 0) {
         const full = actors.filter((o) => o.last.paid >= o.last.owed - 0.01);
@@ -1411,7 +1421,8 @@ export class WalkSession {
       this.lastStarved = { id: first.id, granary: Math.round(f.start) };
     }
     if (attendees.length > 0) lines.push({ key: 'life.funeral.present', vars: { names: namesOf(attendees, 12) } });
-    return { dead: dead.map((d) => d.id), attendees, starved, title: { key: 'life.funeral.title', vars: { names: namesOf(dead.map((d) => d.id)) } }, lines };
+    const chiefDied = chiefBefore !== null && dead.some((d) => d.id === chiefBefore);
+    return { dead: dead.map((d) => d.id), attendees, starved, chiefDied, title: { key: chiefDied ? 'life.funeral.titleChief' : 'life.funeral.title', vars: { names: namesOf(dead.map((d) => d.id)) } }, lines };
   }
 
   /** Raconte une fois ce que l'enfant voit pour la première fois. */
@@ -1596,7 +1607,7 @@ export class WalkSession {
   }
 
   /** Les moments graves : une sanction reçue, la faim, un enfant possible, la place de chef. */
-  private graveMoments(v: Villager): void {
+  private graveMoments(v: Villager, wealthBefore: number): void {
     const p = this.p;
     const l = v.last;
     const changeOrKeep: CardChoice[] = [
@@ -1610,7 +1621,14 @@ export class WalkSession {
       const lines: Line[] = lake
         ? [{ key: 'life.card.sanctionedLake', vars: { mine: pct(l.restraint), avg: pct(mean(actors.map((a) => a.last.restraint))) } }]
         : [{ key: 'life.card.sanctionedGranary', vars: { paid: r1(l.paid), due: l.owed } }];
-      lines.push({ key: 'life.card.sanctionedCost', vars: { lost: (l.sanctionsReceived + l.lakeSanctionsReceived) * p.sanctionFine, cost: p.sanctionCost } });
+      const lost = (l.sanctionsReceived + l.lakeSanctionsReceived) * p.sanctionFine;
+      const others = [...new Set(l.punishedBy.slice(1))].filter((id) => id !== l.punishedBy[0]);
+      lines.push(
+        others.length > 0
+          ? { key: 'life.card.sanctionedCostMany', vars: { lost, cost: p.sanctionCost, names: namesOf(others) } }
+          : { key: 'life.card.sanctionedCost', vars: { lost, cost: p.sanctionCost } },
+      );
+      lines.push({ key: 'life.card.sanctionedReserve', vars: { before: Math.round(wealthBefore), after: Math.round(v.wealth) } });
       this.push({ id: 'sanctioned', title: { key: 'life.card.sanctionedTitle' }, speaker: l.punishedBy[0], lines, choices: changeOrKeep });
     }
 

@@ -3,7 +3,7 @@
   "name": "village mêlé, graine 7",
   "trace": {
    "engine": 7,
-   "walk": 6,
+   "walk": 7,
    "settings": {
     "seed": 7,
     "size": 12,
@@ -1571,7 +1571,7 @@
   "name": "village de profiteurs, graine 42",
   "trace": {
    "engine": 7,
-   "walk": 6,
+   "walk": 7,
    "settings": {
     "seed": 42,
     "size": 12,
@@ -2746,7 +2746,7 @@
   "name": "sanctions autorisées, graine 3",
   "trace": {
    "engine": 7,
-   "walk": 6,
+   "walk": 7,
    "settings": {
     "seed": 3,
     "size": 12,

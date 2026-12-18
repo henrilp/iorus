@@ -209,12 +209,26 @@ export class WalkScene extends Phaser.Scene {
       cam.pan(box.centerX, box.centerY - shift, ms, 'Sine.easeInOut', true);
       cam.zoomTo(zoom, ms, 'Sine.easeInOut', true);
     } else {
-      cam.setBounds(0, 0, map.width, map.height);
+      // Les bornes ne reviennent qu'une fois la caméra arrivée : posées pendant le zoom, elles la feraient glisser de
+      // côté (le bord du monde la repousse tant qu'elle voit large).
+      cam.stopFollow();
+      cam.removeBounds();
       this.placePlayerAtHome();
-      cam.pan(this.playerPos.x, this.playerPos.y, ms, 'Sine.easeInOut', true, (_c: Phaser.Cameras.Scene2D.Camera, progress: number) => {
-        if (progress >= 1) cam.startFollow(this.player.root, true, 0.12, 0.12);
-      });
-      cam.zoomTo(this.zoomFor(this.scale.width), ms, 'Sine.easeInOut', true);
+      const land = () => {
+        if (this.overview) return;
+        cam.setBounds(0, 0, map.width, map.height);
+        cam.startFollow(this.player.root, true, 0.12, 0.12);
+      };
+      if (ms === 0) {
+        cam.setZoom(this.zoomFor(this.scale.width));
+        cam.centerOn(this.playerPos.x, this.playerPos.y);
+        land();
+      } else {
+        cam.pan(this.playerPos.x, this.playerPos.y, ms, 'Sine.easeInOut', true, (_c: Phaser.Cameras.Scene2D.Camera, progress: number) => {
+          if (progress >= 1) land();
+        });
+        cam.zoomTo(this.zoomFor(this.scale.width), ms, 'Sine.easeInOut', true);
+      }
     }
     this.placeMinimap();
   }

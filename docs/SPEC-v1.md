@@ -210,7 +210,7 @@ Un fait reproduit avec les valeurs par défaut ne dit pas grand-chose si ces val
 
 ## Questions ouvertes
 
-- Ce qui reste à faire dans le modèle et ce qui est reporté après la première version jouable : voir la décision [0015](decisions/0015-modele-v1-fige.md).
+- Ce qui reste à faire dans le modèle et ce qui est reporté après la première version jouable : voir la décision [0015](decisions/0015-modele-v1-fige.md), et les pistes notées pour plus tard dans [A-FAIRE.md](A-FAIRE.md).
 - Les noms des quatre traits du portrait et leur formulation exacte, en français et en anglais.
 - Le grenier : dès qu'il y a un dû, il grossit bien au-delà de quelques mauvais hivers, parce que rien n'en sort en dehors du secours et de la table du chef ; un dû réaliste, autour de 10 % de la pêche, demandera une sortie au grenier ([0035](decisions/0035-un-du-fixe-par-foyer.md)).
 - La fin de village par trop de naissances, puis épuisement du lac, est acceptée pour le moment ; elle sera revue.

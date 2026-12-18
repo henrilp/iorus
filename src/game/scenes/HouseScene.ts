@@ -36,6 +36,9 @@ export class HouseScene extends Phaser.Scene {
   }
 
   create(): void {
+    // La scène se relance à chaque visite : ce qui était dessiné à la précédente ne l'est plus.
+    this.shown = { fish: -1, evening: false };
+    this.fish = [];
     makeArt(this);
     const g = this.add.graphics();
     // Les murs en torchis et colombages, le sol de terre battue.
