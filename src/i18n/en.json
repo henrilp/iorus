@@ -720,5 +720,8 @@
   "life.day.memory.starved": "{names} {n|died|died} of hunger.",
   "life.day.memory.died": "{names} {n|died|died} of old age.",
   "life.day.memory.peer": "{name}, aged {age}, is growing up with you.",
-  "guide.day14.winter": "The lake has frozen. Go and ask {name} what it changes for fishing."
+  "guide.day14.winter": "The lake has frozen. Go and ask {name} what it changes for fishing.",
+
+  "life.funeral.talk.touch": "The mourners stay as long as you are at the cemetery: tap one of them to talk. When you leave, the funeral ends.",
+  "room.house.talk.touch": "Those who are home are in the room: tap one of them to talk. The door, on the right, to go out."
 }

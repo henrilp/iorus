@@ -720,5 +720,8 @@
   "life.day.memory.starved": "{names} {n|est mort|sont morts} de faim.",
   "life.day.memory.died": "{names} {n|est mort|sont morts} de vieillesse.",
   "life.day.memory.peer": "{name}, {age} {age|an|ans}, grandit avec toi.",
-  "guide.day14.winter": "Le lac a gelé. Va demander à {name} ce que ça change pour la pêche."
+  "guide.day14.winter": "Le lac a gelé. Va demander à {name} ce que ça change pour la pêche.",
+
+  "life.funeral.talk.touch": "Les proches restent tant que tu es au cimetière : touche l’un d’eux pour lui parler. En partant, l’enterrement se termine.",
+  "room.house.talk.touch": "Ceux qui sont rentrés sont dans la pièce : touche l’un d’eux pour lui parler. La porte, à droite, pour sortir."
 }

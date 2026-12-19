@@ -99,12 +99,15 @@ const RESTRAINT_STANCES: { key: TextKey; value: number | 'neighbors' }[] = [
 
 /**
  * Sur un écran tactile (sans survol, au doigt), les textes qui parlent du clavier ont une variante « .touch » qui
- * parle du toucher, et les rappels de touches ne s'affichent pas.
+ * parle du toucher, et les rappels de touches ne s'affichent pas. La question est reposée à chaque texte : passer en
+ * mode tactile (l'affichage adaptatif des outils du navigateur, une tablette qu'on branche) change les textes sans
+ * recharger la page.
  */
-export const TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+const touchQuery = typeof matchMedia === 'function' ? matchMedia('(hover: none) and (pointer: coarse)') : null;
+const isTouch = (): boolean => touchQuery?.matches ?? false;
 
 function touchKey(key: TextKey): TextKey {
-  if (!TOUCH) return key;
+  if (!isTouch()) return key;
   const k = `${key}.touch`;
   return k in DICTIONARIES.fr ? (k as TextKey) : key;
 }
@@ -235,6 +238,11 @@ export class LifeUI {
     // Une vie reprise à un geste a déjà eu ses nouvelles : on ne les remontre pas.
     this.noticesTaken = session.notices.length;
     this.prompt.addEventListener('click', () => this.interact());
+    // Passer du clavier au toucher, ou l'inverse : les textes ouverts se réécrivent.
+    touchQuery?.addEventListener('change', () => {
+      this.refresh();
+      if (this.panel !== null) this.renderPanel();
+    });
     document.addEventListener('keydown', this.onKey);
     this.refresh();
     if (session.resumedAt !== null) this.showToast([tr('life.timeline.resumed', { age: session.resumedAt })]);
@@ -888,7 +896,7 @@ export class LifeUI {
       el('div', { class: 'life-questions' }, ...questions),
       ...actions,
       el('div', { class: 'life-row' }, done),
-      ...(TOUCH ? [] : [el('p', { class: 'help life-keys' }, tr('life.speech.keys'))]),
+      ...(isTouch() ? [] : [el('p', { class: 'help life-keys' }, tr('life.speech.keys'))]),
     ];
   }
 
@@ -989,7 +997,7 @@ export class LifeUI {
         out.push(el('p', { class: 'help' }, tr('life.granary.first')));
       }
       out.push(el('div', { class: 'life-row' }, ok, this.button('life.inside.leave', () => this.close())));
-      if (!TOUCH) out.push(el('p', { class: 'help' }, tr('life.granary.keys')));
+      if (!isTouch()) out.push(el('p', { class: 'help' }, tr('life.granary.keys')));
     } else {
       const why = !s.playerAdult ? 'life.inside.young' : s.playerIsChief ? 'life.inside.chief' : s.given !== null ? 'life.inside.done' : s.casts === null ? 'life.inside.notFished' : 'life.inside.nothing';
       out.push(el('p', { class: 'help' }, tr(why)), el('div', { class: 'life-row' }, this.button('life.inside.leave', () => this.close(), { class: 'primary', 'data-focus': '' })));
@@ -1132,7 +1140,7 @@ export class LifeUI {
     const usual = this.button('life.cabin.usual', () => this.fishAsUsual());
     usual.textContent = tr('life.cabin.usual', { n: this.session.usualCasts });
     out.push(el('div', { class: 'life-row' }, usual));
-    if (!TOUCH) out.push(el('p', { class: 'help' }, tr('life.cabin.keys')));
+    if (!isTouch()) out.push(el('p', { class: 'help' }, tr('life.cabin.keys')));
     return out;
   }
 
