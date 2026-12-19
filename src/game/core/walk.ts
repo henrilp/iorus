@@ -77,8 +77,12 @@ export const LIFE_PACING = {
    * plus vite que le joueur. Ensuite, la saison attend que le joueur aille dormir. Provisoire, à remesurer en jouant.
    */
   walkDayMs: 60_000,
-  /** Les journées vécues de l'enfance, au printemps de ces âges : chacune montre une règle du village (fiche 0039). */
+  /**
+   * Les journées vécues de l'enfance, à la première saison de ces âges (fiche 0039) ; celle de `winterChildDay` tombe
+   * l'hiver de cet âge, pour que l'enfance voie au moins une fois le lac gelé (fiche 0046).
+   */
   childDays: [6, 10, 14],
+  winterChildDay: 14,
   /** Les premières saisons d'adulte se vivent à pied : la première pêche, le premier passage au grenier. */
   firstAdultWalks: 2,
   /**
@@ -144,6 +148,8 @@ export interface Talk {
   greeting: Line[];
   /** Une remarque du jeu, pas du villageois. */
   note: Line | null;
+  /** La règle du village qu'il dit en premier, s'il en a une à dire (fiche 0046). */
+  fact: FactId | null;
   questions: Question[];
   actions: TalkAction[];
 }
@@ -270,7 +276,7 @@ export interface Forecast {
  * Version de la vie à pied : à augmenter quand un changement d'ici (le rythme, les cartes, le sens d'un geste) fait
  * qu'une vie enregistrée ne se rejoue plus à l'identique. Avec `ENGINE_VERSION`, elle dit si deux vies se comparent.
  */
-export const WALK_VERSION = 8;
+export const WALK_VERSION = 9;
 
 /** Un geste du joueur, dans l'ordre où il l'a fait. */
 export type WalkInput =
@@ -288,7 +294,25 @@ export type WalkInput =
   /** Laisser passer vite la saison vécue à pied (fiche 0044) : la ligne de conduite s'applique au reste. */
   | { kind: 'fast' }
   /** L'enterrement est fini (ou passé) : la journée commence, et les nouvelles qui attendaient arrivent (fiche 0044). */
-  | { kind: 'funeral' };
+  | { kind: 'funeral' }
+  /** Un villageois a dit au joueur une règle du village : elle va dans son carnet (fiche 0046). */
+  | { kind: 'hear'; fact: FactId; by: number };
+
+/**
+ * Les règles du village que disent les villageois (fiche 0046), dans l'ordre où l'un d'eux les dit s'il en a plusieurs à
+ * dire : d'abord ce qu'il vit lui-même (la faim, le secours), puis sa place (le chef), puis la saison. Chacune n'est
+ * dite qu'une fois dans une vie, et notée dans le carnet. Les nombres viennent des paramètres du moteur.
+ */
+export const FACTS = ['hunger', 'relief', 'due', 'sanctionGranary', 'sanctionLake', 'oldAge', 'lean', 'winter', 'spoil'] as const;
+export type FactId = (typeof FACTS)[number];
+
+/** Une règle entendue : qui l'a dite, et quand. */
+export interface Heard {
+  fact: FactId;
+  by: number;
+  season: number;
+  ageYears: number;
+}
 
 /**
  * Une vie enregistrée : de quoi la refaire à l'identique. Elle ne se compare qu'à une vie de même `key` : même moteur,
@@ -445,16 +469,18 @@ export class WalkSession {
   private readonly heirOffered = new Set<number>();
   private readonly knownChildren = new Set<number>();
   /**
-   * Les récits de l'enfance (fiche 0032, étape 5c), dans l'ordre : chacun une seule fois, tiré d'un événement réel du
-   * moteur. Ils ne demandent rien et n'arrêtent pas le temps : l'interface les montre en bandeau, à la suite.
-   */
-  readonly stories: Line[][] = [];
-  /**
-   * Les nouvelles de la famille (naissances, morts) apprises pendant une saison rapide, dans l'ordre : l'interface les
-   * montre en bandeau au moment où elles arrivent, sans arrêter le temps. Une saison à pied les donne dans son bilan.
+   * Les nouvelles de la famille (naissances, morts, une autre maison) apprises pendant une saison rapide, dans l'ordre :
+   * l'interface les montre en bandeau au moment où elles arrivent, sans arrêter le temps. Une saison à pied les donne
+   * dans son bilan. Avant la première journée vécue, rien ne s'affiche : le défilé des saisons se suffit, et le parent
+   * raconte ce qui s'est passé au matin de cette journée (fiche 0046). Les autres morts se lisent sur leur tombe.
    */
   readonly notices: Line[][] = [];
-  private readonly told = new Set<string>();
+  /** Ce qui s'est passé avant la première journée vécue, que le parent raconte ce matin-là (fiche 0046). */
+  private readonly early = { siblings: [] as number[], dead: [] as { id: number; starved: boolean }[], news: [] as Line[] };
+  /** Le carnet : les règles du village entendues, dans l'ordre (fiche 0046). */
+  private readonly heardFacts: Heard[] = [];
+  /** Vrai une fois la première journée de l'enfance commencée. */
+  private firstDayDone = false;
   /** Ce qui s'est passé depuis le dernier rendez-vous, pour le suivant. */
   private news: Line[] = [];
   /** Ce que chacun a porté au grenier la saison dernière, dû et don compris, en poissons. */
@@ -538,6 +564,9 @@ export class WalkSession {
         break;
       case 'funeral':
         this.endFuneral();
+        break;
+      case 'hear':
+        this.hear(input.fact, input.by);
         break;
     }
     return this.inputs.length === before + 1;
@@ -916,7 +945,8 @@ export class WalkSession {
 
   /** Vrai si le joueur peut vivre à pied la saison en cours. */
   canWalk(): boolean {
-    return this.phase === 'alive' && !this.walking && this.cards.length === 0 && !!this.player;
+    // Avant sa première journée, l'enfant ne marche pas : le défilé des saisons va jusqu'à elle (fiche 0046).
+    return this.phase === 'alive' && !this.walking && this.cards.length === 0 && !!this.player && !this.beforeFirstDay;
   }
 
   /**
@@ -1166,6 +1196,7 @@ export class WalkSession {
       catchLine = f.surplus < 0.5 ? { key: 'life.talk.noSurplus', vars } : { key: hasGiven(this.map, v.home, t) ? 'life.talk.gave' : 'life.talk.willGive', vars };
     } else if (role === 'adult' && f?.actor) catchLine = { key: 'life.talk.goingFishing' };
 
+    const fact = this.factOf(v, role);
     const speech = speak({
       v,
       p,
@@ -1199,7 +1230,9 @@ export class WalkSession {
       if (p.lakeSanctionsEnabled && f.restraint < avgRestraint - p.sanctionGap) offer('lake');
     }
 
-    return { id, name, relation: this.relation(v), ...speech, actions };
+    // Le chef dit déjà le dû qu'il a fixé : ses mots valent la règle, sans la redire.
+    const greeting = fact && fact !== 'due' ? [this.factLine(fact), ...speech.greeting] : speech.greeting;
+    return { id, name, relation: this.relation(v), ...speech, greeting, fact, actions };
   }
 
   /**
@@ -1215,6 +1248,103 @@ export class WalkSession {
       if (rel) return { key: `life.speech.mourning.${rel}${g.starved ? 'Starved' : ''}` as TextKey, vars: { name: villagerName(g.id) } };
     }
     return null;
+  }
+
+  // --- Le carnet (fiche 0046) ---
+
+  /**
+   * La règle du village qu'un villageois dit en premier : celle qu'il a déjà dite cette saison (il la redit), sinon la
+   * première de `FACTS` qu'il a à dire et que le joueur n'a pas encore entendue. Seuls les adultes en disent.
+   */
+  private factOf(v: Villager, role: 'child' | 'adult' | 'chief'): FactId | null {
+    if (role === 'child' || this.phase !== 'alive') return null;
+    const again = this.heardFacts.find((h) => h.by === v.id && h.season === this.sim.state.season);
+    if (again) return again.fact;
+    const p = this.p;
+    const s = this.sim.state;
+    const says: Record<FactId, boolean> = {
+      hunger: v.hungerSeasons > 0,
+      relief: v.last.relief > 0,
+      due: role === 'chief',
+      sanctionGranary: p.sanctionsEnabled && (role === 'chief' || v.fearGranary > 0),
+      sanctionLake: p.lakeSanctionsEnabled && (role === 'chief' || v.fearLake > 0),
+      oldAge: v.ageSeasons / p.seasonsPerYear >= ELDER_AGE,
+      lean: p.leanYearSeverity > 0 && s.leanLeft > 0,
+      winter: p.winterSeverity > 0 && this.seasonOfYear >= p.seasonsPerYear - 2,
+      spoil: p.spoilage > 0 && v.wealth >= 1,
+    };
+    return FACTS.find((f) => says[f] && !this.hasHeard(f)) ?? null;
+  }
+
+  /** La règle qu'un villageois dirait si on lui parlait maintenant, pour le guide. */
+  factFor(id: number): FactId | null {
+    const v = this.byId(id);
+    if (!v || v.id === this.playerId) return null;
+    return this.factOf(v, !isAdult(v, this.p) ? 'child' : this.sim.state.chief?.id === v.id ? 'chief' : 'adult');
+  }
+
+  /** Ce que dit la règle, avec les nombres du moteur. */
+  factLine(fact: FactId): Line {
+    const p = this.p;
+    const vars: Record<FactId, Record<string, number>> = {
+      hunger: { n: p.starvationSeasons },
+      relief: {},
+      due: {},
+      sanctionGranary: { gap: pct(p.sanctionGap), fine: p.sanctionFine, cost: p.sanctionCost },
+      sanctionLake: { fine: p.sanctionFine, cost: p.sanctionCost },
+      oldAge: { age: p.lifeExpectancy, lo: p.lifeExpectancy - p.lifeExpectancySd, hi: p.lifeExpectancy + p.lifeExpectancySd },
+      lean: { n: p.leanYearSeasons, less: pct(p.leanYearSeverity) },
+      winter: { less: pct(p.winterSeverity) },
+      spoil: { pct: pct(p.spoilage) },
+    };
+    return { key: `life.fact.${fact}` as TextKey, vars: vars[fact] };
+  }
+
+  hasHeard(fact: FactId): boolean {
+    return this.heardFacts.some((h) => h.fact === fact);
+  }
+
+  /** Le joueur a entendu un villageois dire une règle : elle va dans le carnet. */
+  hear(fact: FactId, by: number): void {
+    if (this.hasHeard(fact) || !this.byId(by)) return;
+    this.gesture({ kind: 'hear', fact, by }, () => {
+      this.heardFacts.push({ fact, by, season: this.sim.state.season, ageYears: this.ageYears });
+    });
+  }
+
+  /** Le carnet, dans l'ordre où les règles ont été entendues. */
+  notebook(): readonly Heard[] {
+    return this.heardFacts;
+  }
+
+  /** Vrai tant que l'enfant n'a pas vécu sa première journée : le temps défile sans bandeau (fiche 0046). */
+  private get beforeFirstDay(): boolean {
+    return this.bornChild && !this.firstDayDone;
+  }
+
+  /**
+   * Ce qui s'est passé avant la première journée, dit ce matin-là (fiche 0046) : les naissances dans la maison, les
+   * nouvelles de la famille, les morts du village, et quelqu'un de son âge avec qui grandir.
+   */
+  private memories(): Line[] {
+    const out: Line[] = [];
+    const e = this.early;
+    const names = (ids: number[]) => namesOf(ids);
+    if (e.siblings.length > 0) out.push({ key: 'life.day.memory.siblings', vars: { n: e.siblings.length, names: names(e.siblings) } });
+    out.push(...e.news);
+    const starved = e.dead.filter((d) => d.starved).map((d) => d.id);
+    const old = e.dead.filter((d) => !d.starved).map((d) => d.id);
+    if (starved.length > 0) out.push({ key: 'life.day.memory.starved', vars: { n: starved.length, names: names(starved) } });
+    if (old.length > 0) out.push({ key: 'life.day.memory.died', vars: { n: old.length, names: names(old) } });
+    const me = this.player;
+    if (me) {
+      const spy = this.p.seasonsPerYear;
+      const peer = this.sim.state.villagers
+        .filter((o) => o.id !== this.playerId && !isAdult(o, this.p) && Math.abs(o.ageSeasons - me.ageSeasons) <= 2 * spy)
+        .sort((a, b) => Math.abs(a.ageSeasons - me.ageSeasons) - Math.abs(b.ageSeasons - me.ageSeasons) || a.id - b.id)[0];
+      if (peer) out.push({ key: 'life.day.memory.peer', vars: { name: villagerName(peer.id), age: Math.floor(peer.ageSeasons / spy) } });
+    }
+    return out;
   }
 
   // --- Les étapes d'une vie ---
@@ -1303,7 +1433,7 @@ export class WalkSession {
       this.walking = true;
       this.walkReason = 'firstAdult';
       this.firstWalks++;
-    } else if (spring && !this.playerAdult && (LIFE_PACING.childDays as readonly number[]).includes(age)) {
+    } else if (!this.playerAdult && (LIFE_PACING.childDays as readonly number[]).includes(age) && (age === LIFE_PACING.winterChildDay ? this.winter : spring)) {
       // Une journée de l'enfance : le parent montre une règle du village.
       this.walking = true;
       this.walkReason = 'child';
@@ -1368,7 +1498,16 @@ export class WalkSession {
     }
     const v = this.player;
     const deaths = this.bury(snapshot, before, chiefBefore);
-    if (v && !this.lastWalked && lines.length + deaths.length > 0) this.notices.push([{ key: 'life.notice.title', vars: { age: this.ageYears } }, ...lines, ...deaths]);
+    if (v && this.beforeFirstDay) {
+      // Avant la première journée vécue, rien ne s'affiche : le parent le racontera ce matin-là.
+      this.early.news.push(...lines);
+      for (const o of sim.state.villagers)
+        if (!before.has(o.id) && o.parentId !== null && o.parentId === this.parentId && o.id !== this.playerId) this.early.siblings.push(o.id);
+      for (const [id, b] of before) {
+        if (id === this.playerId || id === this.parentId || sim.state.villagers.some((o) => o.id === id)) continue;
+        this.early.dead.push({ id, starved: (b.age + 1) / this.p.seasonsPerYear < b.life });
+      }
+    } else if (v && !this.lastWalked && lines.length > 0) this.notices.push([{ key: 'life.notice.title', vars: { age: this.ageYears } }, ...lines]);
     if (!v) {
       const b = before.get(this.playerId);
       this.deathAge = Math.floor((me?.ageSeasons ?? 0) / this.p.seasonsPerYear);
@@ -1379,7 +1518,6 @@ export class WalkSession {
       return;
     }
     if (sim.state.chief?.id === this.playerId) this.chiefSeasons++;
-    if (!isAdult(v, this.p)) this.childhood(v, before);
     lines.push(...this.villageNews(before));
     this.summary = this.summarize(v, need, [...lines, ...deaths]);
     this.news.push(...lines);
@@ -1561,60 +1699,6 @@ export class WalkSession {
     if (attendees.length > 0) lines.push({ key: 'life.funeral.present', vars: { names: namesOf(attendees, 12) } });
     const chiefDied = chiefBefore !== null && dead.some((d) => d.id === chiefBefore);
     return { dead: dead.map((d) => d.id), attendees, starved, chiefDied, title: { key: chiefDied ? 'life.funeral.titleChief' : 'life.funeral.title', vars: { names: namesOf(dead.map((d) => d.id)) } }, lines };
-  }
-
-  /** Raconte une fois ce que l'enfant voit pour la première fois. */
-  private tell(id: string, story: Line, age: number): void {
-    if (this.told.has(id)) return;
-    this.told.add(id);
-    this.stories.push([{ key: 'life.story.age', vars: { age } }, story]);
-  }
-
-  /**
-   * L'enfance apprend en regardant : les règles du village par des scènes vues, chacune la première fois qu'elle arrive
-   * dans la partie. Jamais de choix : ce sont des récits (règle des moments).
-   */
-  private childhood(v: Villager, before: Map<number, { age: number; life: number }>): void {
-    const s = this.sim.state;
-    const p = this.p;
-    const spy = p.seasonsPerYear;
-    const age = Math.floor(v.ageSeasons / spy);
-    const m = s.history.at(-1);
-    if (m?.winter) this.tell('winter', { key: 'life.story.winter', vars: { less: pct(p.winterSeverity) } }, age);
-    if (m?.leanYear) this.tell('lean', { key: 'life.story.lean', vars: { less: pct(p.leanYearSeverity), n: p.leanYearSeasons } }, age);
-    // Le dû, une fois l'enfant assez grand pour le comprendre.
-    if (age >= 2 && s.chief) {
-      const chief = s.chief.id;
-      const vars = { name: villagerName(chief), due: s.due };
-      const parent = chief === this.parentId;
-      this.tell('due', { key: s.due > 0 ? (parent ? 'life.story.dueParent' : 'life.story.due') : parent ? 'life.story.noDueParent' : 'life.story.noDue', vars }, age);
-    }
-    // Quelqu'un de son âge, avec qui grandir.
-    if (age >= 4 && !this.told.has('peer')) {
-      const peers = s.villagers
-        .filter((o) => o.id !== this.playerId && !isAdult(o, p) && Math.abs(o.ageSeasons - v.ageSeasons) <= 2 * spy)
-        .sort((a, b) => Math.abs(a.ageSeasons - v.ageSeasons) - Math.abs(b.ageSeasons - v.ageSeasons) || a.id - b.id);
-      const peer = peers[0];
-      if (peer) this.tell('peer', { key: 'life.story.peer', vars: { name: villagerName(peer.id), age: Math.floor(peer.ageSeasons / spy) } }, age);
-    }
-    for (const o of s.villagers) {
-      if (o.id === this.playerId) continue;
-      if (!before.has(o.id) && o.parentId !== null && o.parentId === this.parentId)
-        this.tell('sibling', { key: 'life.story.sibling', vars: { name: villagerName(o.id), parent: villagerName(o.parentId) } }, age);
-      if (o.last.relief > 0) this.tell('relief', { key: 'life.story.relief', vars: { name: villagerName(o.id), relief: r1(o.last.relief), need: this.sim.need(o) } }, age);
-      const punisher = o.last.punishedBy[0];
-      if (punisher !== undefined) {
-        const lake = o.last.sanctionsReceived === 0;
-        this.tell('sanction', {
-          key: lake ? 'life.story.sanctionLake' : 'life.story.sanctionGranary',
-          vars: { name: villagerName(o.id), by: villagerName(punisher), fine: p.sanctionFine, cost: p.sanctionCost, due: s.due, paid: r1(o.last.paid) },
-        }, age);
-      }
-    }
-    for (const [id, b] of before) {
-      if (id === this.playerId || s.villagers.some((o) => o.id === id)) continue;
-      if ((b.age + 1) / spy < b.life) this.tell('starved', { key: 'life.story.starved', vars: { name: villagerName(id), age: Math.floor((b.age + 1) / spy), n: p.starvationSeasons } }, age);
-    }
   }
 
   private summarize(v: Villager, need: number, news: Line[]): SeasonSummary {
@@ -1930,18 +2014,20 @@ export class WalkSession {
       // Les adultes des maisons d'à côté, hors de son foyer : un de chaque côté, le plus souvent.
       const home = this.player?.home;
       const near = this.sim.neighbors(this.playerId, 8).filter((v) => v.home !== home && isAdult(v, p)).slice(0, 2);
+      lines.push(...this.memories());
       lines.push({ key: 'life.day.fish' });
       if (near.length >= 2) lines.push({ key: 'life.day.neighbors', vars: { a: villagerName(near[0]!.id), b: villagerName(near[1]!.id) } });
       else if (near.length === 1) lines.push({ key: 'life.day.neighbor', vars: { a: villagerName(near[0]!.id) } });
-      lines.push({ key: 'life.day.controls' });
     } else if (age === days[1]) {
       lines.push({ key: 'life.day.granary', vars: { due: this.due } });
       lines.push({ key: 'life.day.granaryGo' });
     } else {
+      if (this.winter) lines.push({ key: 'life.day.winter' });
       lines.push({ key: 'life.day.adult', vars: { age: p.adultAge } });
       lines.push({ key: rulesKey(p.sanctionsEnabled, p.lakeSanctionsEnabled, 'life.day.rules'), vars: { due: this.due } });
       if (parent && this.sim.state.chief?.id === parent.id && p.hereditaryChief) lines.push({ key: 'life.day.heir', vars: { age: p.chiefHandoverAge } });
     }
+    this.firstDayDone = true;
     this.cards.push({
       id: 'childDay',
       title: { key: 'life.day.title', vars: { age } },

@@ -1,6 +1,6 @@
 # 0039. Deux plans : le temps qui passe, vu d'en haut, et la journée vécue, à hauteur de personne
 
-- Statut : Proposée, en partie remplacée par 0042 (la pêche du joueur dans une journée vécue) et [0044](0044-le-temps-qui-passe-vite-les-invitations-et-les-interieurs.md) (la journée imposée tous les trois ans devient une invitation)
+- Statut : Proposée, en partie remplacée par 0042 (la pêche du joueur dans une journée vécue) et [0044](0044-le-temps-qui-passe-vite-les-invitations-et-les-interieurs.md) (la journée imposée tous les trois ans devient une invitation) et [0046](0046-les-regles-s-entendent-et-se-notent.md) (la journée des 14 ans tombe l'hiver)
 - Date : 2026-12-16
 - Remplacerait en partie : [0032](0032-une-vie-enfant-du-chef.md) (le rythme, les vitesses à choisir, l'enfance qui passe vite)
 

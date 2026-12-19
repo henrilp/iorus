@@ -4,11 +4,12 @@
  *
  * Les gestes s'écrivent en jetons séparés par « ; » : `s` (une fin de saison, `s12` pour douze à la suite), `w` (vivre
  * la saison à pied), `v` (la laisser passer vite, fiche 0044), `u` (la fin d'un enterrement), `f3` (trois lancers), `g2` (deux poissons portés), `r<choix>` (réponse à une carte), `c{…}` (ligne
- * de conduite), `R<grenier><lac>,<dû>` (règles du chef), `S<id><g|l>` (sanction). Le lien compresse ce texte quand le
+ * de conduite), `R<grenier><lac>,<dû>` (règles du chef), `S<id><g|l>` (sanction), `h<règle>.<id>` (une
+ * règle du village entendue, fiche 0046). Le lien compresse ce texte quand le
  * navigateur le permet. Pas de Phaser ni de DOM ici.
  */
 import type { PlayerConduct } from '../../sim';
-import type { LifeTrace, WalkInput } from './walk';
+import { FACTS, type FactId, type LifeTrace, type WalkInput } from './walk';
 
 /** Les gestes d'une vie, en jetons. */
 export function encodeInputs(inputs: readonly WalkInput[]): string {
@@ -51,6 +52,9 @@ export function encodeInputs(inputs: readonly WalkInput[]): string {
         break;
       case 'sanction':
         out.push(`S${i.targetId}${i.domain === 'granary' ? 'g' : 'l'}`);
+        break;
+      case 'hear':
+        out.push(`h${i.fact}.${i.by}`);
         break;
     }
   }
@@ -106,6 +110,12 @@ export function decodeInputs(text: string): WalkInput[] {
         const m = /^(\d+)([gl])$/.exec(rest);
         if (!m) throw new Error(`sanction illisible : ${t}`);
         out.push({ kind: 'sanction', targetId: Number(m[1]), domain: m[2] === 'g' ? 'granary' : 'lake' });
+        break;
+      }
+      case 'h': {
+        const m = /^([a-zA-Z]+)\.(\d+)$/.exec(rest);
+        if (!m || !(FACTS as readonly string[]).includes(m[1]!)) throw new Error(`règle entendue illisible : ${t}`);
+        out.push({ kind: 'hear', fact: m[1] as FactId, by: Number(m[2]) });
         break;
       }
       default:

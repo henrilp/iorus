@@ -340,7 +340,18 @@ export class WalkScene extends Phaser.Scene {
 
   private onNewSeason(): void {
     const session = this.bridge.session;
+    const shown = this.seasonShown;
     this.seasonShown = session.sim.state.season;
+    // Les morts de la saison qu'on n'enterre pas à pied : leur nom monte un instant de leur tombe (fiche 0046).
+    if (shown !== -1 && session.phase === 'alive') {
+      const buried = new Set(session.funeral?.dead ?? []);
+      const total = session.graves.length;
+      session.graves.forEach((g, i) => {
+        if (g.season !== this.seasonShown || buried.has(g.id)) return;
+        const at = this.view.graveAt(i, total);
+        if (at) this.view.floatText(at.x, at.y - 6, villagerName(g.id), g.starved ? '#e8b4a0' : '#e8e4d8', 3200);
+      });
+    }
     this.view.playerHome = session.homeOf(session.playerId);
     this.view.setSeason(session.seasonOfYear, session.winter);
     this.view.syncHouses(households(session.sim));

@@ -212,8 +212,7 @@ export class LifeUI {
   private pending = 0;
   private cardShown: Card | null = null;
   private toastTimer = 0;
-  /** Les récits de l'enfance déjà pris dans la file, et ceux qui attendent leur tour (fiche 0032, étape 5c). */
-  private storiesTaken = 0;
+  /** Les nouvelles de la famille déjà prises dans la file, et celles qui attendent leur tour. */
   private noticesTaken = 0;
   private readonly storyQueue: string[][] = [];
   private firstGranaryShown = false;
@@ -233,8 +232,7 @@ export class LifeUI {
     this.toast.addEventListener('click', () => {
       if (!this.toast.classList.contains('sticky')) this.hideToast();
     });
-    // Une vie reprise à un geste a déjà vécu ses récits : on ne les remontre pas.
-    this.storiesTaken = session.stories.length;
+    // Une vie reprise à un geste a déjà eu ses nouvelles : on ne les remontre pas.
     this.noticesTaken = session.notices.length;
     this.prompt.addEventListener('click', () => this.interact());
     document.addEventListener('keydown', this.onKey);
@@ -508,9 +506,7 @@ export class LifeUI {
     // Le temps ralentit de lui-même : on dit pourquoi (fiche 0044).
     const why = s.walking && s.walkReason && s.walkReason !== 'asked' ? s.walkReason : null;
     if (why && s.phase === 'alive') this.storyQueue.push([tr(`life.why.${why}`)]);
-    const stories = this.session.stories;
-    for (; this.storiesTaken < stories.length; this.storiesTaken++) this.storyQueue.push(stories[this.storiesTaken]!.map(line));
-    // Les nouvelles de la famille, au moment où elles arrivent, à la suite des récits.
+    // Les nouvelles de la famille, au moment où elles arrivent.
     const notices = this.session.notices;
     for (; this.noticesTaken < notices.length; this.noticesTaken++) this.storyQueue.push(notices[this.noticesTaken]!.map(line));
     if (this.toast.hidden) this.nextStory();
@@ -771,6 +767,9 @@ export class LifeUI {
   private openTalk(id: number): void {
     this.guide?.notify({ kind: 'talk', id });
     this.talking = id;
+    // La règle du village qu'il dit en premier va dans le carnet (fiche 0046).
+    const fact = this.session.talk(id)?.fact;
+    if (fact && !this.session.hasHeard(fact)) this.session.hear(fact, id);
     this.talkAsked = null;
     this.talkSeen.clear();
     this.typedKey = '';
@@ -885,6 +884,7 @@ export class LifeUI {
     return [
       dialog,
       ...(talk.note ? [el('p', { class: 'help' }, line(talk.note))] : []),
+      ...(talk.fact && !asked ? [el('p', { class: 'help' }, tr('life.talk.noted'))] : []),
       el('div', { class: 'life-questions' }, ...questions),
       ...actions,
       el('div', { class: 'life-row' }, done),
@@ -1184,8 +1184,25 @@ export class LifeUI {
         el('fieldset', {}, el('legend', {}, tr('life.rulesPanel.sanctions')), el('div', { class: 'life-choices' }, ...choices), el('p', { class: 'help' }, tr('life.card.chiefRules', { cost: p.sanctionCost, fine: p.sanctionFine }))),
       );
     }
+    out.push(...this.notebookPart());
     out.push(el('div', { class: 'life-row' }, this.button('life.close', () => this.close(), { 'data-focus': '' })));
     return out;
+  }
+
+  /** Le carnet (fiche 0046) : les règles du village entendues, avec qui les a dites et quand. */
+  private notebookPart(): Node[] {
+    const notebook = this.session.notebook();
+    return [
+      el('h4', {}, tr('life.notebook.title')),
+      el('p', { class: 'help' }, tr('life.notebook.intro')),
+      notebook.length > 0
+        ? el(
+            'ul',
+            { class: 'life-notebook' },
+            ...notebook.map((h) => el('li', {}, line(this.session.factLine(h.fact)), el('small', {}, `— ${tr('life.notebook.by', { name: villagerName(h.by), age: h.ageYears })}`))),
+          )
+        : el('p', {}, tr('life.notebook.empty')),
+    ];
   }
 
   private conductPanel(): Node[] {
@@ -1290,6 +1307,7 @@ export class LifeUI {
           {},
           tr('life.help.pace', {
             days: P.childDays.join(', '),
+            winter: P.winterChildDay,
             every: P.adultDayYears,
             walks: P.firstAdultWalks,
             rdv: P.rendezvousYears,

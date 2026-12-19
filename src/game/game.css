@@ -851,6 +851,13 @@ button.back {
   margin-top: 0.4rem;
 }
 
+.life-notebook li {
+  margin-bottom: 0.5em;
+}
+.life-notebook small {
+  display: block;
+  opacity: 0.75;
+}
 .life-words {
   margin: 0.2rem 0 0.4rem;
   color: #6b6257;

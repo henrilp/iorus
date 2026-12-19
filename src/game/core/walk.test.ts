@@ -14,6 +14,7 @@ import {
   onWater,
   placeAt,
 } from './villageMap';
+import { Guide } from './guide';
 import { HAULS, LIFE_PACING, WalkSession, dueChoices, type LifeSettings } from './walk';
 import { granaryArrival, walkPose } from './walkChoreo';
 import { CRATE_MAX, LAKE_BIRDS, LAKE_FISH, RACK_MAX, granaryCrates, households, lakeBirds, lakeFish, rackFish, villageNeed } from './mapState';
@@ -578,40 +579,103 @@ describe('deux plans, le temps qui passe et la journée vécue (fiche 0039)', ()
   });
 });
 
-describe('les récits de l’enfance (fiche 0032, étape 5c)', () => {
+describe('l’enfance sans bandeau, les souvenirs et l’hiver des 14 ans (fiche 0046)', () => {
   const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
-  /** Une enfance, jusqu'au rendez-vous des 15 ans ; on relève l'âge de chaque récit au moment où il arrive. */
-  function childhood(seed: number): { session: WalkSession; told: { key: string; age: number }[] } {
+  /** Une enfance, jusqu'au rendez-vous des 15 ans ; on relève les journées vécues et les bandeaux. */
+  function childhood(seed: number) {
     const s = new WalkSession({ ...LIFE, seed });
-    const told: { key: string; age: number }[] = [];
+    const days: { age: number; winter: boolean; spring: boolean; lines: string[]; guide?: string }[] = [];
+    const noticesAt: number[] = [];
     let seen = 0;
     for (let guard = 0; guard < 500 && s.phase === 'alive' && s.cards[0]?.id !== 'rendezvous'; guard++) {
-      if (s.cards.length > 0) s.resolve(s.cards[0]!.choices.at(-1)!);
-      else s.tick(s.seasonMs);
-      for (; seen < s.stories.length; seen++) told.push({ key: s.stories[seen]![1]!.key, age: s.ageYears });
+      const card = s.cards[0];
+      if (card?.id === 'childDay') days.push({ age: s.ageYears, winter: s.winter, spring: s.player!.ageSeasons % s.p.seasonsPerYear === 0, lines: card.lines.map((l) => l.key) });
+      if (card?.id === 'childDay' && s.cards.length === 1) {
+        s.resolve(card.choices.at(-1)!);
+        days.at(-1)!.guide = new Guide(s).current()?.id;
+        continue;
+      }
+      if (card) s.resolve(card.choices.at(-1)!);
+      else endSeason(s);
+      for (; seen < s.notices.length; seen++) noticesAt.push(s.ageYears);
     }
-    return { session: s, told };
+    return { session: s, days, noticesAt };
   }
   const lives = Array.from({ length: 40 }, (_, i) => childhood(i + 1));
 
-  it('chaque récit ne vient qu’une fois, et seulement dans l’enfance', () => {
-    for (const { session, told } of lives) {
-      const keys = told.map((t) => t.key.replace(/Parent$/, '').replace(/^life\.story\.no/, 'life.story.'));
-      expect(new Set(keys).size).toBe(keys.length);
-      expect(told.every((t) => t.age < session.p.adultAge)).toBe(true);
+  it('trois journées d’enfance : à 6 et 10 ans à la première saison de l’âge, à 14 ans l’hiver', () => {
+    for (const { days } of lives) {
+      expect(days.map((d) => d.age)).toEqual([6, 10, 14]);
+      expect(days[0]!.spring && days[1]!.spring).toBe(true);
+      expect(days[2]!.winter).toBe(true);
+      expect(days[2]!.lines).toContain('life.day.winter');
+    }
+    // Le guide mène d'abord à un pêcheur voisin, qui dira ce que le gel change.
+    const toFisher = lives.filter((l) => l.days[2]!.guide?.startsWith('day14-winter')).length;
+    expect(toFisher).toBeGreaterThanOrEqual(36);
+  });
+
+  it('aucun bandeau avant la première journée ; ce matin-là, le parent dit ce qui s’est passé', () => {
+    for (const { noticesAt } of lives) expect(noticesAt.every((age) => age >= 6)).toBe(true);
+    const peer = lives.filter((l) => l.days[0]!.lines.includes('life.day.memory.peer')).length;
+    expect(peer).toBeGreaterThanOrEqual(36);
+    // Personne ne parle des commandes.
+    for (const { days } of lives) for (const d of days) expect(d.lines.some((k) => k.includes('controls'))).toBe(false);
+  });
+
+  it('les bandeaux ne portent que les nouvelles de la famille : les autres morts se lisent sur leur tombe', () => {
+    for (const { session } of lives) for (const n of session.notices) for (const l of n) expect(l.key.startsWith('life.notice.') && l.key !== 'life.notice.title').toBe(false);
+  });
+});
+
+describe('les règles dites par les villageois, et le carnet (fiche 0046)', () => {
+  const LIFE: LifeSettings = { ...SETTINGS, size: LIFE_SIZE, params: { ...LIFE_PARAMS } };
+  /** Une vie où le joueur parle à tout le monde à chaque saison vécue, comme le ferait l'interface. */
+  function chatty(seed: number) {
+    const s = new WalkSession({ ...LIFE, seed });
+    const said: { fact: string; by: number; season: number }[] = [];
+    for (let guard = 0; guard < 3000 && s.phase === 'alive' && s.ageYears < 40; guard++) {
+      if (s.walking && s.cards.length === 0) {
+        for (const v of s.sim.state.villagers) {
+          const t = s.talk(v.id);
+          if (t?.fact) {
+            if (!s.hasHeard(t.fact)) s.hear(t.fact, v.id);
+            said.push({ fact: t.fact, by: v.id, season: s.sim.state.season });
+          }
+        }
+      }
+      const card = s.cards[0];
+      if (card) s.resolve(card.choices.find((c) => c.id === 'go') ?? card.choices.at(-1)!);
+      else if (s.invitation) s.walkThisSeason();
+      else if (s.funeralWaiting) s.endFuneral();
+      else endSeason(s);
+    }
+    return { session: s, said };
+  }
+  const lives = Array.from({ length: 8 }, (_, i) => chatty(i + 1));
+
+  it('chaque règle n’entre qu’une fois au carnet, et seul celui qui l’a dite la redit, la même saison', () => {
+    for (const { session, said } of lives) {
+      const facts = session.notebook().map((h) => h.fact);
+      expect(new Set(facts).size).toBe(facts.length);
+      for (const x of said) {
+        const h = session.notebook().find((n) => n.fact === x.fact)!;
+        if (h.by !== x.by || h.season !== x.season) expect.fail(`${x.fact} redite par ${x.by} à la saison ${x.season}`);
+      }
     }
   });
 
-  it('presque toutes les enfances voient l’hiver, apprennent le dû et rencontrent quelqu’un de leur âge', () => {
-    const has = (key: string) => lives.filter((l) => l.told.some((t) => t.key.startsWith(key))).length;
-    expect(has('life.story.winter')).toBe(40);
-    expect(has('life.story.due') + has('life.story.noDue')).toBe(40);
-    expect(has('life.story.peer')).toBeGreaterThanOrEqual(36);
+  it('une vie où l’on parle apprend l’hiver, la réserve qui se perd et le dû', () => {
+    for (const { session } of lives) {
+      const facts = new Set(session.notebook().map((h) => h.fact));
+      expect(facts.has('winter') && facts.has('spoil') && facts.has('due')).toBe(true);
+    }
   });
 
-  it('les récits sont tirés de la partie : une vie refaite par ses gestes raconte les mêmes', () => {
+  it('le carnet se refait avec la vie : les règles entendues sont des gestes', () => {
     const { session } = lives[0]!;
-    expect(WalkSession.fromTrace(session.trace()).stories).toEqual(session.stories);
+    expect(session.notebook().length).toBeGreaterThan(0);
+    expect(WalkSession.fromTrace(session.trace()).notebook()).toEqual(session.notebook());
   });
 });
 

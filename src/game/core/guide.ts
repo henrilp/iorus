@@ -120,7 +120,7 @@ export class Guide {
           .slice(0, 1)[0];
         return first(
           // Le parent parle (son visage est dans la bulle) : il dit « je ». Sans parent, le jeu le dit.
-          { id: key('day6-cabin'), target: { place: 'cabin' }, text: [{ key: parent ? 'guide.day6.cabinParent' : 'guide.day6.cabin' }, { key: 'guide.controls' }] },
+          { id: key('day6-cabin'), target: { place: 'cabin' }, text: [{ key: parent ? 'guide.day6.cabinParent' : 'guide.day6.cabin' }] },
           ...(near ? [{ id: key('day6-talk'), target: { villager: near.id }, text: [{ key: 'guide.day6.talk', vars: { name: villagerName(near.id) } }] } as GuideStep] : []),
           { id: key('day6-granary'), target: { place: 'granary' }, text: [{ key: 'guide.day6.granary' }] },
           ...this.homeStep(key),
@@ -129,7 +129,15 @@ export class Guide {
       if (age === days[1]) {
         return first({ id: key('day10-granary'), target: { place: 'granary' }, text: [{ key: 'guide.day10.granary', vars: { due: s.due } }] }, ...this.homeStep(key));
       }
+      // L'hiver des 14 ans (fiche 0046) : un pêcheur voisin dit ce que le gel change à la pêche.
+      const fisher = s.winter
+        ? s.sim
+            .neighbors(s.playerId, 8)
+            .filter((v) => v.home !== s.player!.home && s.factFor(v.id) === 'winter')
+            .slice(0, 1)[0]
+        : undefined;
       return first(
+        ...(fisher ? [{ id: key('day14-winter'), target: { villager: fisher.id }, text: [{ key: 'guide.day14.winter', vars: { name: villagerName(fisher.id) } }] } as GuideStep] : []),
         ...(parent ? [{ id: key('day14-parent'), target: { villager: parent.id }, text: [{ key: 'guide.day14.parent' }] } as GuideStep] : []),
         ...this.homeStep(key),
       );

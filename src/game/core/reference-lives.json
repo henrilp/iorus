@@ -3,7 +3,7 @@
   "name": "village mêlé, graine 7",
   "trace": {
    "engine": 8,
-   "walk": 8,
+   "walk": 9,
    "settings": {
     "seed": 7,
     "size": 12,
@@ -211,17 +211,17 @@
      "kind": "season"
     },
     {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
      "kind": "resolve",
      "choice": "go"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "season"
     },
     {
      "kind": "season"
@@ -1473,7 +1473,7 @@
   "name": "village de profiteurs, graine 42",
   "trace": {
    "engine": 8,
-   "walk": 8,
+   "walk": 9,
    "settings": {
     "seed": 42,
     "size": 12,
@@ -1682,17 +1682,17 @@
      "kind": "season"
     },
     {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
      "kind": "resolve",
      "choice": "go"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "season"
     },
     {
      "kind": "season"
@@ -2610,7 +2610,7 @@
   "name": "sanctions autorisées, graine 3",
   "trace": {
    "engine": 8,
-   "walk": 8,
+   "walk": 9,
    "settings": {
     "seed": 3,
     "size": 12,
@@ -2820,17 +2820,17 @@
      "kind": "season"
     },
     {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
+     "kind": "season"
+    },
+    {
      "kind": "resolve",
      "choice": "go"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "season"
-    },
-    {
-     "kind": "season"
     },
     {
      "kind": "season"

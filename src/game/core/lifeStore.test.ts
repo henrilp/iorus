@@ -55,11 +55,13 @@ describe('garder ses vies (fiche 0043)', () => {
       { kind: 'sanction', targetId: 12, domain: 'lake' },
       { kind: 'funeral' },
       { kind: 'fast' },
+      { kind: 'hear', fact: 'sanctionGranary', by: 7 },
       { kind: 'season' },
     ];
     expect(encodeInputs(inputs)).toContain('s2;');
     expect(decodeInputs(encodeInputs(inputs))).toEqual(inputs);
     expect(() => decodeInputs('x1')).toThrow();
+    expect(() => decodeInputs('hnothing.3')).toThrow();
   });
 
   it('une vie gardée se refait au bit près, et se reprend là où elle était', () => {

@@ -138,20 +138,12 @@ Dans le jeu à pied, le temps ne saute plus. Les moments des chapitres deviennen
 - **Les saisons à pied**, à la place des chapitres adultes : les deux premières saisons d'adulte, la première saison de chef, et toute saison que le joueur choisit de vivre à pied. Les moments « pendant un chapitre » y ont lieu.
 - **Les cartes graves** ne changent pas. La carte d'enfant revient une fois par rendez-vous au lieu d'une fois par chapitre. Une carte nouvelle laisse le joueur chef désigner son héritier.
 
-### L'enfance : des récits
+### L'enfance : regarder, puis écouter
 
-De la naissance à 15 ans, l'enfant ne décide rien : il apprend les règles du village en les voyant. Chaque récit vient une seule fois, la première fois que l'événement arrive dans la partie, et ne demande rien. Il s'affiche en bandeau, sans arrêter le temps ; le joueur met en pause s'il veut lire. Tous sont tirés de l'état du moteur :
+Les récits de l'enfance (fiche 0032, étape 5c) ont été retirés par la fiche [0046](decisions/0046-les-regles-s-entendent-et-se-notent.md). Une même bulle y mêlait une règle chiffrée et un événement, et coupait le défilé des saisons.
 
-| Récit | Quand | Ce qu'il dit |
-|---|---|---|
-| L'hiver | le premier hiver | le lac gèle, la pêche donne moins (`winterSeverity`) ; ceux qui ne pêchent pas assez mangent sur leur réserve, puis sur le grenier |
-| Le dû | à 2 ans | qui est chef (le parent, le plus souvent) et le dû qu'il a fixé, ou qu'il n'y en a pas |
-| Quelqu'un de son âge | à 4 ans | l'enfant du village le plus proche de son âge, à deux ans près |
-| Une naissance | la première chez son parent | une bouche de plus dans la maison |
-| Le secours | la première fois que le grenier secourt quelqu'un | ce que mange son foyer, et ce que le grenier lui a donné |
-| Une sanction | la première vue, au grenier ou au lac | qui a fait payer qui, pour quelle faute, et ce que cela a coûté aux deux |
-| Une mauvaise année | la première | pendant combien de saisons, et de combien la pêche baisse |
-| Une mort de faim | la première | qui, à quel âge, après combien de saisons de faim |
-
-Sur 40 enfances, 4,75 récits en moyenne : toutes voient l'hiver et apprennent le dû, 37 rencontrent quelqu'un de leur âge, une sur trois ou plus voit un secours, une sanction, une naissance ou une mauvaise année ; aucune n'a vu de mort de faim.
+- **De 0 à 6 ans, rien ne s'affiche.** Les saisons défilent ; les morts qu'on n'enterre pas à pied se lisent sur leur tombe, dont le nom monte un instant.
+- **Au matin des 6 ans**, le parent raconte en tête de la carte ce qui s'est passé : les naissances dans la maison, les nouvelles de la famille, les morts du village, un enfant de son âge.
+- **Les règles du village sont dites par les villageois** que cela concerne (qui a faim, qui a reçu du grenier, le chef, un ancien, un pêcheur l'hiver venu), une fois chacune, avec les nombres du moteur. Elles vont dans le carnet. La fiche 0046 en donne le tableau.
+- **La journée des 14 ans tombe l'hiver** : le parent envoie demander aux pêcheurs ce que le gel change.
 

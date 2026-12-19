@@ -785,12 +785,14 @@ export class VillageView {
     }
   }
 
-  floatText(x: number, y: number, text: string): void {
+  floatText(x: number, y: number, text: string, color = '#f6d77a', duration = 2600): void {
     const cam = this.mainCamera();
     if (!cam.worldView.contains(x, y)) return;
-    const label = this.scene.add.text(x, y, text, { ...TEXT_STYLE, fontSize: '8px', color: '#f6d77a' }).setOrigin(0.5, 1).setDepth(9_500);
+    // Au moins 13 pixels à l'écran : vue d'ensemble comprise, où la caméra est loin (fiche 0046).
+    const size = Math.max(8, Math.round(13 / cam.zoom));
+    const label = this.scene.add.text(x, y, text, { ...TEXT_STYLE, fontSize: `${size}px`, color }).setOrigin(0.5, 1).setDepth(9_500);
     this.onTextCreated(label);
-    this.scene.tweens.add({ targets: label, y: y - 14, alpha: 0, duration: 2600, ease: 'Sine.easeOut', onComplete: () => label.destroy() });
+    this.scene.tweens.add({ targets: label, y: y - (14 * size) / 8, alpha: 0, duration, ease: 'Sine.easeOut', onComplete: () => label.destroy() });
   }
 }
 
