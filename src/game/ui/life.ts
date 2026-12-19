@@ -69,6 +69,8 @@ function storedPathMode(): PathMode {
 }
 
 type Panel = 'talk' | 'granary' | 'cabin' | 'chiefCabin' | 'cabinVisit' | 'funeral' | 'conduct' | 'neighbors' | 'rules' | 'help' | 'house';
+/** Les panneaux qu'un clic dans la scène ferme : rien n'y attend de réponse. */
+const DISMISSIBLE: ReadonlySet<Panel> = new Set<Panel>(['talk', 'conduct', 'neighbors', 'rules', 'help']);
 
 /** Les pièces où l'on entre : la scène de l'intérieur se montre à gauche du panneau (fiche 0044). */
 const ROOMS: ReadonlySet<Panel> = new Set(['granary', 'house', 'cabin', 'chiefCabin', 'cabinVisit']);
@@ -287,11 +289,17 @@ export class LifeUI {
   }
 
   /**
-   * Un clic dans le village ou dans une pièce pendant une conversation : la bulle se ferme (dans une pièce, on revient
-   * à la pièce), et le clic fait son effet. Renvoie vrai si plus rien ne retient le joueur dans le village.
+   * Un clic dans le village ou dans une pièce : le menu ouvert, une conversation ou un panneau du menu (aide, voisinage,
+   * règles et carnet, ligne de conduite) se ferme, et le clic fait son effet. Dans une pièce, on revient à la pièce.
+   * Une carte et la frise retiennent toujours le joueur. Renvoie vrai si plus rien ne le retient dans le village.
    */
   releaseForClick(): boolean {
-    if (this.panel === 'talk' && this.session.cards.length === 0 && this.timelineBox.hidden && !this.menuOpen) this.close();
+    if (this.session.cards.length > 0 || !this.timelineBox.hidden) return !this.busy();
+    if (this.menuOpen) {
+      this.menuOpen = false;
+      this.renderBar();
+    }
+    if (this.panel !== null && DISMISSIBLE.has(this.panel)) this.close();
     return !this.busy();
   }
 
@@ -753,7 +761,9 @@ export class LifeUI {
   private open(panel: Panel): void {
     if (panel === 'funeral') this.funeralSeen = true;
     this.panel = panel;
+    const menuWasOpen = this.menuOpen;
     this.menuOpen = false;
+    if (menuWasOpen) this.renderBar();
     this.renderPanel();
     this.renderPrompt();
   }
