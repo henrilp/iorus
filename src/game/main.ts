@@ -196,6 +196,7 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
       talk: (id) => ui.talkInside(id),
       use: (what) => ui.useInRoom(what),
       locked: () => ui.roomLocked(),
+      release: () => ui.releaseRoomForClick(),
     },
   };
   const granaryScene = new GranaryScene(world);
@@ -240,6 +241,7 @@ function startLife(settings: LifeSettings, opts: { from?: { trace: LifeTrace; up
   walkScene = new WalkScene({
     session,
     busy: () => ui.busy(),
+    release: () => ui.releaseForClick(),
     frozen: () => ui.frozen(),
     speed: () => ui.speed(),
     onContext: (ctx) => ui.setContext(ctx),

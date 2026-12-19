@@ -34,6 +34,8 @@ export interface RoomHooks {
   use(what: string): void;
   /** Vrai quand un panneau attend une réponse (une conversation, une question) : on ne bouge pas. */
   locked(): boolean;
+  /** Un clic dans la pièce : une conversation ouverte se ferme. Vrai si le joueur peut alors bouger. */
+  release(): boolean;
 }
 
 export interface RoomWorld {
@@ -103,7 +105,7 @@ export abstract class RoomScene extends Phaser.Scene {
 
     // Un clic sur le sol : on y va.
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (over.length > 0 || this.world.hooks.locked()) return;
+      if (over.length > 0 || !this.world.hooks.release()) return;
       this.goTo({ x: p.worldX, y: p.worldY }, null);
     });
     const kb = this.input.keyboard;
@@ -128,7 +130,7 @@ export abstract class RoomScene extends Phaser.Scene {
     zone.on('pointerout', () => this.hover(null));
     zone.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
       e.stopPropagation();
-      if (this.world.hooks.locked()) return;
+      if (!this.world.hooks.release()) return;
       this.goTo(at, { spot: id });
     });
   }
@@ -173,7 +175,7 @@ export abstract class RoomScene extends Phaser.Scene {
       root.on('pointerout', () => ring.setVisible(false));
       root.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
         e.stopPropagation();
-        if (this.world.hooks.locked()) return;
+        if (!this.world.hooks.release()) return;
         this.goTo({ x: root.x + (root.x > this.pos.x ? -REACH + 4 : REACH - 4), y: root.y }, { person: id });
       });
     }

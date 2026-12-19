@@ -51,6 +51,8 @@ export interface WalkBridge {
   session: WalkSession;
   /** Vrai quand un panneau ou une carte est ouvert : le joueur ne bouge plus dans le village. */
   busy(): boolean;
+  /** Un clic dans le village : une conversation ouverte se ferme, et le clic fait son effet. Vrai si plus rien ne retient. */
+  release(): boolean;
   /** Vrai quand le temps s'arrête : une carte, une conversation. Dans une maison ou au grenier, il passe (fiche 0044). */
   frozen(): boolean;
   /** La vitesse du temps choisie par le joueur (0 en pause : il marche et parle, le temps ne passe pas). */
@@ -126,7 +128,7 @@ export class WalkScene extends Phaser.Scene {
 
   create(): void {
     this.view = new VillageView(this, (id) => {
-      if (!this.bridge.busy()) this.bridge.onPick(id);
+      if (this.bridge.release()) this.bridge.onPick(id);
     });
     this.view.onTextCreated = (o) => this.minimap?.ignore(o);
     this.view.onBuilding = (b) => this.pickBuilding(b);
@@ -149,7 +151,7 @@ export class WalkScene extends Phaser.Scene {
     this.minimapDot = this.add.circle(0, 0, 38, PALETTE.player).setStrokeStyle(14, 0xffffff).setDepth(9_800);
     this.cameras.main.ignore(this.minimapDot);
     this.guideView = new GuideView(this, () => {
-      if (!this.bridge.busy()) this.goToGoal();
+      if (this.bridge.release()) this.goToGoal();
     });
 
     const kb = this.input.keyboard!;
@@ -158,8 +160,7 @@ export class WalkScene extends Phaser.Scene {
     kb.on('keydown-E', () => this.interact());
     kb.on('keydown-SPACE', () => this.interact());
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.bridge.busy() || this.overview) return;
-      if (over.length > 0) return;
+      if (over.length > 0 || this.overview || !this.bridge.release()) return;
       this.chasing = null;
       this.route = [];
       this.actOnArrival = false;
@@ -486,7 +487,7 @@ export class WalkScene extends Phaser.Scene {
    */
   private pickBuilding(b: BuildingPick): void {
     const s = this.bridge.session;
-    if (this.bridge.busy() || this.overview || !s.walking || s.phase !== 'alive') return;
+    if (this.overview || !s.walking || s.phase !== 'alive' || !this.bridge.release()) return;
     const home = s.homeOf(s.playerId);
     if (b.kind === 'granary') return this.goToPlace('granary', true);
     if (b.home === home) return this.goToPlace(b.kind === 'house' ? 'home' : 'cabin', true);

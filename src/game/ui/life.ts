@@ -286,6 +286,21 @@ export class LifeUI {
     return this.panel === 'talk' || this.confirmSleep || this.session.cards.length > 0 || this.menuOpen;
   }
 
+  /**
+   * Un clic dans le village ou dans une pièce pendant une conversation : la bulle se ferme (dans une pièce, on revient
+   * à la pièce), et le clic fait son effet. Renvoie vrai si plus rien ne retient le joueur dans le village.
+   */
+  releaseForClick(): boolean {
+    if (this.panel === 'talk' && this.session.cards.length === 0 && this.timelineBox.hidden && !this.menuOpen) this.close();
+    return !this.busy();
+  }
+
+  /** Comme `releaseForClick`, dans une pièce : vrai si le joueur peut y bouger. */
+  releaseRoomForClick(): boolean {
+    this.releaseForClick();
+    return !this.roomLocked();
+  }
+
   /** Le joueur passe la porte de la pièce. */
   leaveRoom(): void {
     if (this.panel !== null && ROOMS.has(this.panel)) this.close();
