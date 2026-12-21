@@ -177,6 +177,16 @@ export class LifeUI {
   private readonly prompt = el('button', { type: 'button', class: 'life-prompt' });
   private readonly goalBox = el('div', { class: 'life-goal', hidden: true });
   private readonly hintBox = el('div', { class: 'life-hint', hidden: true, role: 'note' });
+  /**
+   * Le bandeau passe sur deux lignes quand l'écran est étroit : l'objectif, puis la bulle du guide, se posent sous sa
+   * hauteur réelle, pour ne jamais cacher ses boutons.
+   */
+  private readonly stacking = new ResizeObserver(() => {
+    const bottom = (box: HTMLElement) => (box.hidden ? 0 : box.offsetTop + box.offsetHeight);
+    const style = this.bar.parentElement?.style;
+    style?.setProperty('--bar-bottom', `${bottom(this.bar)}px`);
+    style?.setProperty('--goal-bottom', `${Math.max(bottom(this.bar), bottom(this.goalBox))}px`);
+  });
   private goalKey = '';
   /** Le guide d'une première vie, s'il est actif. */
   readonly guide: Guide | null;
@@ -246,12 +256,15 @@ export class LifeUI {
       if (this.panel !== null) this.renderPanel();
     });
     document.addEventListener('keydown', this.onKey);
+    this.stacking.observe(this.bar);
+    this.stacking.observe(this.goalBox);
     this.refresh();
     if (session.resumedAt !== null) this.showToast([tr('life.timeline.resumed', { age: session.resumedAt })]);
   }
 
   destroy(): void {
     document.removeEventListener('keydown', this.onKey);
+    this.stacking.disconnect();
     window.clearTimeout(this.toastTimer);
   }
 
@@ -574,7 +587,8 @@ export class LifeUI {
       'span',
       { class: 'life-chip', title: tr('life.bar.seasonHelp') },
       el('span', { class: 'life-icon', 'aria-hidden': 'true' }, SEASON_ICONS[s.seasonOfYear] ?? ''),
-      `${line(s.seasonName)} · ${tr('life.bar.year', { year })}`,
+      line(s.seasonName),
+      el('span', { class: 'life-year' }, `· ${tr('life.bar.year', { year })}`),
     );
     const reserve = v
       ? el('span', { class: 'life-chip', title: tr('life.bar.wealthHelp') }, el('span', { class: 'life-icon', 'aria-hidden': 'true' }, '🐟'), tr('life.bar.wealthShort', { wealth: Math.round(v.wealth) }))
