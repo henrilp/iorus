@@ -123,7 +123,6 @@
   "life.talk.willGive": "This season I caught {caught}; my household eats {need}, so I have {surplus} left. I will bring {given} to the granary.",
   "life.talk.gave": "This season I caught {caught}; my household eats {need}, so I had {surplus} left. I brought {given} to the granary.",
   "life.talk.wealth": "I have {wealth} left in reserve.",
-  "life.talk.hungry": "I have nothing left. I have been hungry for {n} season(s).",
   "life.talk.seesYou": "I see what you do: last season you brought {given} to the granary out of a surplus of {surplus}.",
   "life.talk.youSee": "{name} is one of the neighbours you watch: what you believe about others comes from what you see them do.",
   "life.talk.sanctionWanted": "You have decided to sanction them: you will know at the end of the season whether it happened.",
@@ -378,7 +377,7 @@
   "life.stance.fish.none": "only what I need",
 
   "life.neighbors.title": "Your neighbourhood",
-  "life.neighbors.rule": "Each fisher sees only their {k} nearest fishing neighbours along the shore, and bases what they believe of the others on them. The two ends of the shore are not neighbours. An eye above a villager: you observe them.",
+  "life.neighbors.rule": "Each fisher sees only their {k} nearest fishing neighbours along the shore, and bases what they believe of the others on them. The two ends of the shore are not neighbours.",
   "life.neighbors.all": "Everyone sees the whole village.",
   "life.neighbors.youSee": "Those you watch",
   "life.neighbors.seeYou": "Those who watch you",
@@ -723,5 +722,14 @@
   "guide.day14.winter": "The lake has frozen. Go and ask {name} what it changes for fishing.",
 
   "life.funeral.talk.touch": "The mourners stay as long as you are at the cemetery: tap one of them to talk. When you leave, the funeral ends.",
-  "room.house.talk.touch": "Those who are home are in the room: tap one of them to talk. The door, on the right, to go out."
+  "room.house.talk.touch": "Those who are home are in the room: tap one of them to talk. The door, on the right, to go out.",
+
+  "life.talk.hungry1": "I am hungry. Last season, I did not get enough to eat.",
+  "life.talk.hungry2": "I have been hungry for {n} {n|season|seasons}. I am getting thin.",
+  "life.talk.hungry3": "I have been hungry for {n} {n|season|seasons}. One more season without food, and I die.",
+  "life.speech.mourning.household": "Not well. {name}, who lived with me, left us not long ago.",
+  "life.speech.mourning.householdStarved": "Not well. {name}, who lived with me, died of hunger not long ago.",
+  "life.speech.mourning.neighbors": "I am sad. {name}, from the house next door, left us not long ago.",
+  "life.speech.mourning.neighborsStarved": "I am sad. {name}, from the house next door, died of hunger not long ago.",
+  "life.help.speechFace": "Their faces come from the engine too. They hollow with each season of hunger, in three steps: at the last one, one more season without food kills them. They are sad for a year after the death of a relative or a next-door neighbor, angry the season after a fine."
 }

@@ -56,7 +56,7 @@ import {
 import { villagerName } from '../../vie/names';
 import { LAKE_WINDOW, levelAt } from './choreography';
 import { buildVillageMap, type VillageMap } from './villageMap';
-import { ELDER_AGE, speak, type Face, type Question } from './speech';
+import { ELDER_AGE, faceFor, speak, type Face, type Question } from './speech';
 import { atGranary, hasFished, hasGiven, type Role } from './walkChoreo';
 
 /**
@@ -186,6 +186,9 @@ export interface Grave {
   ageYears: number;
   starved: boolean;
   season: number;
+  /** Ceux qui vivaient sous son toit, et dans les deux maisons d'à côté, le jour de sa mort (fiche 0048). */
+  household: number[];
+  neighbors: number[];
 }
 
 /**
@@ -897,18 +900,12 @@ export class WalkSession {
     return out;
   }
 
-  /** Le visage d'un villageois pour un portrait (cartes, bandeau) : son âge, sa faim, sa place de chef. */
+  /** Le visage d'un villageois pour un portrait (cartes, bandeau) : le même que dans la boîte de dialogue. */
   faceOf(id: number): Face | null {
     const v = this.byId(id);
     if (!v) return null;
-    const age = Math.floor(v.ageSeasons / this.p.seasonsPerYear);
-    const fines = v.last.sanctionsReceived + v.last.lakeSanctionsReceived;
-    return {
-      id: v.id,
-      stage: !isAdult(v, this.p) ? 'child' : age >= ELDER_AGE ? 'elder' : 'adult',
-      mood: v.hungerSeasons > 0 ? 'hungry' : fines > 0 ? 'fined' : 'neutral',
-      chief: this.sim.state.chief?.id === v.id,
-    };
+    const role = this.roleOf(v);
+    return faceFor(v, this.p, role === 'chiefFishing' ? 'chief' : role, this.mourningOf(v) !== null);
   }
 
   relation(v: Villager): Line | null {
@@ -1202,7 +1199,6 @@ export class WalkSession {
       p,
       f,
       role,
-      ageYears: Math.floor(v.ageSeasons / p.seasonsPerYear),
       catchLine,
       chiefLines,
       childLines,
@@ -1236,17 +1232,20 @@ export class WalkSession {
   }
 
   /**
-   * Le deuil d'un villageois (fiche 0041) : un parent, un enfant, un frère ou une sœur mort dans l'année. Le plus récent.
+   * Le deuil d'un villageois, pendant l'année qui suit (fiches 0041 et 0048) : un parent, un enfant, un frère ou une
+   * sœur, sinon quelqu'un de sa maison, sinon un voisin d'à côté. Le plus proche d'abord, puis le plus récent.
    */
   private mourningOf(v: Villager): Line | null {
     const since = this.sim.state.season - this.p.seasonsPerYear;
-    for (let i = this.graves.length - 1; i >= 0; i--) {
-      const g = this.graves[i]!;
-      if (g.season <= since) break;
-      if (g.id === v.id) continue;
-      const rel = g.parentId === v.id ? 'child' : v.parentId === g.id ? 'parent' : g.parentId !== null && g.parentId === v.parentId ? 'sibling' : null;
-      if (rel) return { key: `life.speech.mourning.${rel}${g.starved ? 'Starved' : ''}` as TextKey, vars: { name: villagerName(g.id) } };
-    }
+    const recent = this.graves.filter((g) => g.season > since && g.id !== v.id).reverse();
+    const kin = (g: Grave) =>
+      g.parentId === v.id ? 'child' : v.parentId === g.id ? 'parent' : g.parentId !== null && g.parentId === v.parentId ? 'sibling' : null;
+    const near = (list: 'household' | 'neighbors') => (g: Grave) => (g[list].includes(v.id) ? list : null);
+    for (const relationTo of [kin, near('household'), near('neighbors')])
+      for (const g of recent) {
+        const rel = relationTo(g);
+        if (rel) return { key: `life.speech.mourning.${rel}${g.starved ? 'Starved' : ''}` as TextKey, vars: { name: villagerName(g.id) } };
+      }
     return null;
   }
 
@@ -1557,7 +1556,19 @@ export class WalkSession {
       return (b.age + 1) / spy < b.life;
     };
     const ageOf = (d: Villager) => Math.floor((d.ageSeasons + 1) / spy);
-    for (const d of dead) this.graves.push({ id: d.id, parentId: d.parentId, ageYears: ageOf(d), starved: starvedOf(d), season: s.season });
+    const homes = [...new Set([...snapshot.values()].map((o) => o.home))].sort((a, b) => a - b);
+    const adjacent = (a: number, b: number) => Math.abs(homes.indexOf(a) - homes.indexOf(b)) === 1;
+    const living = [...snapshot.values()].filter((o) => alive.has(o.id));
+    for (const d of dead)
+      this.graves.push({
+        id: d.id,
+        parentId: d.parentId,
+        ageYears: ageOf(d),
+        starved: starvedOf(d),
+        season: s.season,
+        household: living.filter((o) => o.home === d.home).map((o) => o.id),
+        neighbors: living.filter((o) => adjacent(o.home, d.home)).map((o) => o.id),
+      });
 
     const me = snapshot.get(this.playerId);
     if (!me) return [];
@@ -1568,8 +1579,6 @@ export class WalkSession {
       return [];
     }
     const others = dead.filter((d) => d.id !== this.playerId);
-    const homes = [...new Set([...snapshot.values()].map((o) => o.home))].sort((a, b) => a - b);
-    const adjacent = (a: number, b: number) => Math.abs(homes.indexOf(a) - homes.indexOf(b)) === 1;
     const family = (d: Villager) =>
       d.id === me.parentId ||
       d.parentId === me.id ||

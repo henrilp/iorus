@@ -78,7 +78,7 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0035](0035-un-du-fixe-par-foyer.md) | Un dû fixe par foyer : un nombre de poissons par saison, payé sur ce qui reste après les repas, et un petit don libre en plus | Acceptée, en partie remplacée par 0036 |
 | [0036](0036-sans-imprevu-des-comportements.md) | Sans imprévu des comportements : deux villageois aux mêmes traits et aux mêmes croyances font pareil | Acceptée |
 | [0037](0037-ni-alea-de-peche-ni-variation-a-la-naissance.md) | Ni aléa de la pêche ni variation à la naissance | Acceptée |
-| [0038](0038-ce-que-disent-les-villageois.md) | Ce que disent les villageois : des questions, des réponses tirées du moteur par un registre de tiers égaux, un visage en pixels | Acceptée |
+| [0038](0038-ce-que-disent-les-villageois.md) | Ce que disent les villageois : des questions, des réponses tirées du moteur par un registre de tiers égaux, un visage en pixels | Acceptée, en partie remplacée par 0048 |
 | [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) | Deux plans : le temps qui passe, vu d'en haut, et la journée vécue, où personne ne va plus vite que le joueur | Proposée, en partie remplacée par 0042, 0044 et 0046 |
 | [0040](0040-ce-qu-un-foyer-peche.md) | Ce qu'un foyer pêche : ce qu'il lui faut (repas, dû, réserve d'hiver), plus un excès borné ; le poisson qui se perd | Proposée, en partie remplacée par 0042 |
 | [0041](0041-la-mort-comme-un-moment-et-une-premiere-vie-guidee.md) | La mort comme un moment : un cimetière, des enterrements vécus, un chemin rouge qui guide, l'intérieur du grenier et une première vie guidée | Acceptée, en partie remplacée par 0044 |
@@ -88,3 +88,4 @@ Ce qui devient plus facile, plus difficile, ce qu'il faudra surveiller.
 | [0045](0045-fonder-son-foyer.md) | Fonder son foyer : à la naissance d'un enfant, qui vit encore avec un autre adulte s'installe dans la maison vide la plus proche, sinon dans une maison neuve au bout de la rive | Proposée |
 | [0046](0046-les-regles-s-entendent-et-se-notent.md) | Les règles s'entendent et se notent : les villageois disent les règles du village, un carnet les garde ; le défilé de l'enfance sans bandeau ; l'hiver des 14 ans | Proposée |
 | [0047](0047-pas-de-mort-au-premier-manque.md) | On ne meurt pas au premier manque : sans délai entre manquer et mourir, la tragédie des communs disparaît | Acceptée |
+| [0048](0048-la-faim-et-le-deuil-se-voient.md) | La faim et le deuil se voient et se disent : un visage en trois couches (âge, faim, émotion), la faim dite en premier, le deuil des voisins d'à côté, aucun signe au-dessus des têtes | Acceptée |

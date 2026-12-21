@@ -166,7 +166,6 @@ export abstract class RoomScene extends Phaser.Scene {
     const hair = this.add.image(0, 1, 'hair').setOrigin(0.5, 1).setTint(look.hair);
     const rod = this.add.graphics();
     const parts: Phaser.GameObjects.GameObject[] = [ring, shadow, body, head, hair, rod];
-    if (isPlayer) parts.push(this.add.image(0, -30, 'player-mark'));
     const root = this.add.container(0, 0, parts);
     root.setSize(16, 24);
     if (!isPlayer) {

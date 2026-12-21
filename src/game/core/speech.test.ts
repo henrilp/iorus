@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DICTIONARIES } from '../../i18n';
 import { DEFAULT_PARAMS, GAME_PARAMS, canonicalJson } from '../../sim';
-import { SCALES, cannotPayMore, fearFactor, paymentKey, say, third } from './speech';
+import { SCALES, cannotPayMore, fearFactor, hungerLevel, paymentKey, say, third } from './speech';
 import { WalkSession, type LifeSettings } from './walk';
 
 const SETTINGS: LifeSettings = {
@@ -35,6 +35,43 @@ describe('le registre des paroles (fiche 0038)', () => {
         expect(DICTIONARIES.en[k], k).toBeTruthy();
       }
     }
+  });
+
+  it('compte les degrés de faim depuis la fin : au dernier, une saison de plus le tue (fiche 0048)', () => {
+    expect([0, 1, 2, 3, 4].map((n) => hungerLevel(n, { starvationSeasons: 4 }))).toEqual([0, 1, 2, 3, 3]);
+    expect([1, 2, 3, 4, 5].map((n) => hungerLevel(n, { starvationSeasons: 6 }))).toEqual([1, 1, 1, 2, 3]);
+    expect(hungerLevel(1, { starvationSeasons: 2 })).toBe(3);
+  });
+
+  it('« Comment ça va ? » dit la faim en premier, et elle se voit sur le visage (fiche 0048)', () => {
+    const s = new WalkSession(SETTINGS);
+    s.tick(s.seasonMs);
+    closeCards(s);
+    for (const role of ['child', 'adult', 'chief'] as const) {
+      const v = s.sim.state.villagers.find((o) => o.id !== s.playerId && s.roleOf(o) === role);
+      if (!v) continue;
+      for (const n of [1, 2, 3] as const) {
+        v.hungerSeasons = n;
+        expect(answer(s, v.id, 'how')![0]!.key).toBe(`life.talk.hungry${n}`);
+        expect(s.talk(v.id)!.face.hunger).toBe(n);
+        expect(s.faceOf(v.id)).toEqual(s.talk(v.id)!.face);
+      }
+      v.hungerSeasons = 0;
+      expect(answer(s, v.id, 'how')!.some((l) => l.key.startsWith('life.talk.hungry'))).toBe(false);
+      expect(s.talk(v.id)!.face.hunger).toBe(0);
+    }
+  });
+
+  it('une amende met en colère la saison qui suit (fiche 0048)', () => {
+    const s = new WalkSession(SETTINGS);
+    s.tick(s.seasonMs);
+    closeCards(s);
+    const v = s.sim.state.villagers.find((o) => o.id !== s.playerId && s.roleOf(o) === 'adult' && s.faceOf(o.id)!.emotion !== 'sad')!;
+    v.last.sanctionsReceived = 1;
+    expect(s.faceOf(v.id)!.emotion).toBe('angry');
+    v.last.sanctionsReceived = 0;
+    v.last.lakeSanctionsReceived = 0;
+    expect(s.faceOf(v.id)!.emotion).toBe('neutral');
   });
 
   it('dit ce qu’il paie du dû : tout, une partie, rien, et le don', () => {

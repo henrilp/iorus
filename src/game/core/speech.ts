@@ -24,16 +24,47 @@ export interface Question {
   answer: Line[];
 }
 
-/** Le visage dans la boîte de dialogue : son âge et son humeur viennent de son état dans le moteur. */
+/**
+ * Un visage (fiche 0048) : trois couches indépendantes, tirées de son état. Un ancien peut avoir faim et être en deuil :
+ * les trois se voient ensemble.
+ */
 export interface Face {
   id: number;
   stage: 'child' | 'adult' | 'elder';
-  mood: 'neutral' | 'hungry' | 'fined';
+  /** 0 : il mange ; 3 : une saison de faim de plus, et il meurt. */
+  hunger: HungerLevel;
+  emotion: 'neutral' | 'sad' | 'angry';
   chief: boolean;
 }
 
+export type HungerLevel = 0 | 1 | 2 | 3;
+
 /** Âge (en années) à partir duquel les cheveux grisonnent sur le portrait. Affichage seul : le moteur l'ignore. */
 export const ELDER_AGE = 45;
+
+/**
+ * Le degré de faim, compté depuis la fin : 3 quand une saison de faim de plus le tue, 2 la saison d'avant, 1 plus tôt.
+ */
+export function hungerLevel(hungerSeasons: number, p: Pick<SimParams, 'starvationSeasons'>): HungerLevel {
+  if (hungerSeasons <= 0) return 0;
+  const left = p.starvationSeasons - hungerSeasons;
+  return left <= 1 ? 3 : left === 2 ? 2 : 1;
+}
+
+/** Ce qu'il dit de sa faim, une phrase par degré. */
+const HUNGER_WORDS: Record<Exclude<HungerLevel, 0>, TextKey> = { 1: 'life.talk.hungry1', 2: 'life.talk.hungry2', 3: 'life.talk.hungry3' };
+
+/** Le visage d'un villageois : le même dans la boîte de dialogue, le bandeau et les cartes. Le deuil passe avant la colère. */
+export function faceFor(v: Villager, p: SimParams, role: 'child' | 'chief' | 'adult', mourning: boolean): Face {
+  const fined = v.last.sanctionsReceived + v.last.lakeSanctionsReceived > 0;
+  return {
+    id: v.id,
+    stage: role === 'child' ? 'child' : Math.floor(v.ageSeasons / p.seasonsPerYear) >= ELDER_AGE ? 'elder' : 'adult',
+    hunger: hungerLevel(v.hungerSeasons, p),
+    emotion: mourning ? 'sad' : fined ? 'angry' : 'neutral',
+    chief: role === 'chief',
+  };
+}
 
 /** Le tiers d'une valeur entre 0 et 1 : 0 sous 1/3, 1 sous 2/3, 2 au-delà. */
 export function third(x: number): 0 | 1 | 2 {
@@ -120,7 +151,6 @@ export interface SpeechInput {
   /** La prévision exacte de sa saison ; absente pour un enfant. */
   f: Forecast | undefined;
   role: 'child' | 'chief' | 'adult';
-  ageYears: number;
   /** Les lignes de la saison déjà vécues à l'écran (sa pêche), dites seulement une fois qu'on l'a vu pêcher. */
   catchLine: Line | null;
   /** Ce que dit le chef de ses règles. */
@@ -135,7 +165,7 @@ export interface SpeechInput {
   /** Vrai si le joueur l'observe. */
   playerObserves: boolean;
   name: (id: number) => string;
-  /** Un proche mort dans l'année (fiche 0041) : il le dit d'abord, quand on lui demande comment il va. */
+  /** Un proche ou un voisin mort dans l'année (fiches 0041 et 0048) : il le dit quand on lui demande comment il va. */
   mourning?: Line | null;
 }
 
@@ -152,29 +182,28 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 export function speak(input: SpeechInput): Speech {
   const { v, p, f, role } = input;
   const fines = v.last.sanctionsReceived + v.last.lakeSanctionsReceived;
-  const mood: Face['mood'] = v.hungerSeasons > 0 ? 'hungry' : fines > 0 ? 'fined' : 'neutral';
-  const stage: Face['stage'] = role === 'child' ? 'child' : input.ageYears >= ELDER_AGE ? 'elder' : 'adult';
-  const face: Face = { id: v.id, stage, mood, chief: role === 'chief' };
+  const face = faceFor(v, p, role, !!input.mourning);
   const questions: Question[] = [];
   const ask = (id: QuestionId, answer: Line[]) => questions.push({ id, label: { key: `life.speech.ask.${id}` as TextKey }, answer });
 
+  // Comment ça va ? La faim d'abord, puis le deuil : ce qui pèse sur lui, avant les comptes (fiche 0048).
+  const how: Line[] = [];
+  if (face.hunger > 0) how.push({ key: HUNGER_WORDS[face.hunger as Exclude<HungerLevel, 0>], vars: { n: v.hungerSeasons } });
+  if (input.mourning) how.push(input.mourning);
+
   if (role === 'child') {
-    const childHow: Line[] = input.mourning ? [input.mourning] : [];
-    if (v.hungerSeasons > 0 || !input.mourning) childHow.push({ key: v.hungerSeasons > 0 ? 'life.talk.hungry' : 'life.speech.childFine', vars: { n: v.hungerSeasons } });
-    ask('how', childHow);
+    if (how.length === 0) how.push({ key: 'life.speech.childFine' });
+    ask('how', how);
     return { face, greeting: input.childLines, note: null, questions };
   }
 
   const greeting: Line[] =
-    role === 'chief' ? input.chiefLines : [{ key: mood === 'hungry' ? 'life.speech.hello.hungry' : mood === 'fined' ? 'life.speech.hello.fined' : 'life.speech.hello.neutral' }];
+    role === 'chief' ? input.chiefLines : [{ key: face.hunger > 0 ? 'life.speech.hello.hungry' : fines > 0 ? 'life.speech.hello.fined' : 'life.speech.hello.neutral' }];
 
-  // Comment ça va ? Sa saison, sa réserve, la faim et le secours : des faits, en poissons.
-  const how: Line[] = [];
-  if (input.mourning) how.push(input.mourning);
+  // Puis sa saison, le secours et sa réserve : des faits, en poissons.
   if (input.catchLine) how.push(input.catchLine);
   if (v.last.relief > 0) how.push({ key: 'life.talk.relief', vars: { relief: r1(v.last.relief) } });
   how.push({ key: 'life.talk.wealth', vars: { wealth: Math.round(v.wealth) } });
-  if (v.hungerSeasons > 0) how.push({ key: 'life.talk.hungry', vars: { n: v.hungerSeasons } });
   ask('how', how);
 
   // Et le grenier ? Ce qu'il en fait (vrai), ce qu'il croit des autres (une croyance), et le ton.

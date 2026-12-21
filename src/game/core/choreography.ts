@@ -41,8 +41,6 @@ export const PHASES = {
 export const LAKE_WINDOW = [PHASES.fishStart, PHASES.fishEnd] as const;
 /** Le grenier se remplit pendant les dépôts, à mesure que chacun passe. */
 export const GRANARY_WINDOW = [PHASES.granaryFirst + PHASES.crossing, PHASES.granaryFirst + PHASES.granarySpread + PHASES.crossing + PHASES.atGranary] as const;
-/** Les sanctions se montrent une fois tous les dépôts faits. */
-export const SANCTION_WINDOW = [GRANARY_WINDOW[1], GRANARY_WINDOW[1] + 0.06] as const;
 /** Les repas et le secours : le grenier nourrit le chef, puis ceux à qui il manque de quoi manger. */
 export const MEAL_WINDOW = [PHASES.chiefGranary, PHASES.homeArrive] as const;
 

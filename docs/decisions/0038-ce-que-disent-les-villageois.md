@@ -1,6 +1,6 @@
 # 0038. Ce que disent les villageois : des questions, des réponses tirées du moteur, un visage
 
-- Statut : Acceptée
+- Statut : Acceptée, en partie remplacée par [0048](0048-la-faim-et-le-deuil-se-voient.md) (le visage)
 - Date : 2026-12-16
 
 ## Contexte

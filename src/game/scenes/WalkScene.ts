@@ -362,7 +362,6 @@ export class WalkScene extends Phaser.Scene {
   /** Les villageois, sauf le joueur, et ce que la carte montre d'eux cette saison. */
   private walkers(): Walker[] {
     const session = this.bridge.session;
-    const observed = new Set(session.observed().map((v) => v.id));
     const out: Walker[] = [];
     const mourners = this.mournerSpots();
     for (const v of session.sim.state.villagers) {
@@ -373,8 +372,6 @@ export class WalkScene extends Phaser.Scene {
         id: v.id,
         home: v.home,
         role: session.roleOf(v),
-        marked: v.last.sanctionsReceived + v.last.lakeSanctionsReceived > 0,
-        observed: observed.has(v.id),
         gift: f?.actor ? { deposited: f.deposited, surplus: f.surplus } : null,
       });
     }
@@ -568,7 +565,6 @@ export class WalkScene extends Phaser.Scene {
     this.view.animate(this.player, { x: p.x, y: p.y, moving, fishing: this.time.now < this.castUntil, afloat }, this.time.now);
     if (!alive) this.player.boat.setVisible(false);
     this.player.root.setScale(session.playerAdult ? 1 : 0.85);
-    this.player.mark.setY(-30 + Math.sin(this.time.now / 250));
     // Le panier, une fois la pêche faite, jusqu'au grenier.
     const carrying = session.casts !== null && session.given === null && session.carryMax > 0;
     this.player.carried.setVisible(carrying);
@@ -637,7 +633,7 @@ export class WalkScene extends Phaser.Scene {
       const v = session.byId(near);
       const rel = v ? session.relation(v) : null;
       const label = rel ? tr(rel.key, rel.vars) : villagerName(near);
-      this.nameLabel.setText(label).setPosition(b.root.x, b.root.y - (b.eye.visible ? 33 : 26)).setVisible(true);
+      this.nameLabel.setText(label).setPosition(b.root.x, b.root.y - 26).setVisible(true);
     } else {
       // Près d'une tombe : son nom et son âge.
       const grave = this.overview ? null : this.view.graveLabelNear({ x: p.x, y: p.y - 4 }, 16);

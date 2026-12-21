@@ -7,7 +7,7 @@
  */
 import * as Phaser from 'phaser';
 import { isAdult } from '../../sim';
-import { GRANARY_WINDOW, LAKE_WINDOW, MEAL_WINDOW, SANCTION_WINDOW, levelAt } from '../core/choreography';
+import { GRANARY_WINDOW, LAKE_WINDOW, MEAL_WINDOW, levelAt } from '../core/choreography';
 import { NO_WALK_SPEED } from '../core/display';
 import { households, villageNeed } from '../core/mapState';
 import type { GameSession, SeasonRecord } from '../core/session';
@@ -150,12 +150,10 @@ export class VillageScene extends Phaser.Scene {
     const walking = session.speed > 0 && session.speed < NO_WALK_SPEED;
     // À ×32, on ne regarde que les niveaux : la saison est montrée finie.
     const t = session.speed >= NO_WALK_SPEED ? 1 : session.progress;
-    const sanctionsShown = !walking || t >= SANCTION_WINDOW[0];
     const walkers: Walker[] = state.villagers.map((v) => ({
       id: v.id,
       home: v.home,
       role: !isAdult(v, state.params) ? 'child' : state.chief?.id === v.id ? 'chief' : 'adult',
-      marked: sanctionsShown && v.last.sanctionsReceived + v.last.lakeSanctionsReceived > 0,
       gift: v.last.actor ? { deposited: v.last.deposited, surplus: v.last.surplus } : null,
     }));
     const inside = this.view.drawVillagers(walkers, t, walking);

@@ -1364,6 +1364,7 @@ export class LifeUI {
         el('li', {}, tr('life.help.speechPaid')),
       ),
       el('p', {}, tr('life.help.speechWatch')),
+      el('p', {}, tr('life.help.speechFace')),
       el('div', { class: 'life-row' }, this.button('life.close', () => this.close(), { 'data-focus': '' })),
     ];
   }

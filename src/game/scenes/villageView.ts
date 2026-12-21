@@ -40,8 +40,6 @@ export interface Body {
   body: Phaser.GameObjects.Image;
   head: Phaser.GameObjects.Image;
   hair: Phaser.GameObjects.Image;
-  eye: Phaser.GameObjects.Image;
-  mark: Phaser.GameObjects.Image;
   carried: Phaser.GameObjects.Image;
   rod: Phaser.GameObjects.Graphics;
   boat: Phaser.GameObjects.Image;
@@ -54,10 +52,6 @@ export interface Walker {
   id: number;
   home: number;
   role: Role;
-  /** Sanctionné la saison dernière. */
-  marked: boolean;
-  /** Un voisin que le joueur observe (l'œil au-dessus de sa tête). */
-  observed?: boolean;
   /** Ce qu'il porte au grenier cette saison, sur quel surplus ; null s'il ne pêche pas. */
   gift: { deposited: number; surplus: number } | null;
   /** Où il se tient, à la place de sa journée : au cimetière, pendant un enterrement (fiche 0041). */
@@ -644,11 +638,9 @@ export class VillageView {
     const body = s.add.image(0, 1, 'body-0').setOrigin(0.5, 1).setTint(isPlayer ? PALETTE.player : look.tunic);
     const head = s.add.image(0, 1, 'head').setOrigin(0.5, 1).setTint(look.skin);
     const hair = s.add.image(0, 1, 'hair').setOrigin(0.5, 1).setTint(look.hair);
-    const eye = s.add.image(0, -27, 'eye').setVisible(false);
-    const mark = s.add.image(isPlayer ? 0 : 8, isPlayer ? -30 : -24, isPlayer ? 'player-mark' : 'sanction-mark').setVisible(isPlayer);
     const carried = s.add.image(8, -8, 'basket').setVisible(false);
     const rod = s.add.graphics();
-    const root = s.add.container(0, 0, [hover, shadow, body, head, hair, carried, rod, eye, mark]);
+    const root = s.add.container(0, 0, [hover, shadow, body, head, hair, carried, rod]);
     root.setSize(16, 24);
     if (!isPlayer && this.onPick) {
       const pick = this.onPick;
@@ -659,7 +651,7 @@ export class VillageView {
       root.on('pointerover', () => hover.setVisible(true));
       root.on('pointerout', () => hover.setVisible(false));
     }
-    return { root, body, head, hair, eye, mark, carried, rod, boat, last: { x: 0, y: 0 }, facing: 1 };
+    return { root, body, head, hair, carried, rod, boat, last: { x: 0, y: 0 }, facing: 1 };
   }
 
   /** Place un personnage, l'anime (marche, barque ou glace), et dessine sa canne s'il pêche. */
@@ -745,8 +737,6 @@ export class VillageView {
       if (this.onDeck(pose, w.home)) pose.afloat = false;
       b.root.setScale(w.role === 'child' ? 0.75 : 1);
       this.animate(b, pose, time + w.id * 37);
-      b.eye.setVisible(!!w.observed);
-      b.mark.setVisible(w.marked);
       if (pose.afloat) afloatHomes.add(w.home);
       if (pose.fishing) fishingHomes.add(w.home);
       // Le panier de poisson, entre la pêche et le grenier ; puis, au grenier, ce qu'il dépose sur son surplus.

@@ -123,7 +123,6 @@
   "life.talk.willGive": "Cette saison, j’ai pêché {caught} ; mon foyer en mange {need}, il m’en reste {surplus}. J’en porterai {given} au grenier.",
   "life.talk.gave": "Cette saison, j’ai pêché {caught} ; mon foyer en mange {need}, il m’en restait {surplus}. J’en ai porté {given} au grenier.",
   "life.talk.wealth": "Il me reste {wealth} de réserve.",
-  "life.talk.hungry": "Je n’ai plus rien. J’ai faim depuis {n} {n|saison|saisons}.",
   "life.talk.seesYou": "Je vois ce que tu fais : la saison dernière, tu as porté {given} au grenier sur un surplus de {surplus}.",
   "life.talk.youSee": "{name} est l’un des voisins que tu observes : ce que tu crois des autres se forme sur ce que tu vois faire.",
   "life.talk.sanctionWanted": "Tu as décidé de le sanctionner : tu sauras à la fin de la saison si la sanction a eu lieu.",
@@ -378,7 +377,7 @@
   "life.stance.fish.none": "seulement ce qu’il me faut",
 
   "life.neighbors.title": "Ton voisinage",
-  "life.neighbors.rule": "Chacun de ceux qui pêchent ne voit que ses {k} voisins pêcheurs les plus proches le long de la rive, et règle ce qu’il croit des autres sur eux. Les deux bouts de la rive ne sont pas voisins. Un œil au-dessus d’un villageois : tu l’observes.",
+  "life.neighbors.rule": "Chacun de ceux qui pêchent ne voit que ses {k} voisins pêcheurs les plus proches le long de la rive, et règle ce qu’il croit des autres sur eux. Les deux bouts de la rive ne sont pas voisins.",
   "life.neighbors.all": "Chacun voit tout le village.",
   "life.neighbors.youSee": "Ceux que tu observes",
   "life.neighbors.seeYou": "Ceux qui t’observent",
@@ -723,5 +722,14 @@
   "guide.day14.winter": "Le lac a gelé. Va demander à {name} ce que ça change pour la pêche.",
 
   "life.funeral.talk.touch": "Les proches restent tant que tu es au cimetière : touche l’un d’eux pour lui parler. En partant, l’enterrement se termine.",
-  "room.house.talk.touch": "Ceux qui sont rentrés sont dans la pièce : touche l’un d’eux pour lui parler. La porte, à droite, pour sortir."
+  "room.house.talk.touch": "Ceux qui sont rentrés sont dans la pièce : touche l’un d’eux pour lui parler. La porte, à droite, pour sortir.",
+
+  "life.talk.hungry1": "J’ai faim. La saison dernière, je n’ai pas eu assez à manger.",
+  "life.talk.hungry2": "J’ai faim depuis {n} {n|saison|saisons}. Je maigris.",
+  "life.talk.hungry3": "J’ai faim depuis {n} {n|saison|saisons}. Une saison de plus sans manger, et je meurs.",
+  "life.speech.mourning.household": "Ça ne va pas. {name}, qui vivait avec moi, nous a quittés il y a peu.",
+  "life.speech.mourning.householdStarved": "Ça ne va pas. {name}, qui vivait avec moi, est mort de faim il y a peu.",
+  "life.speech.mourning.neighbors": "Je suis triste. {name}, de la maison d’à côté, nous a quittés il y a peu.",
+  "life.speech.mourning.neighborsStarved": "Je suis triste. {name}, de la maison d’à côté, est mort de faim il y a peu.",
+  "life.help.speechFace": "Leur visage aussi vient du moteur. Il se creuse à chaque saison de faim, en trois degrés : au dernier, une saison de plus sans manger les tue. Il est triste l’année qui suit la mort d’un proche ou d’un voisin d’à côté, en colère la saison qui suit une amende."
 }

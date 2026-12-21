@@ -72,7 +72,7 @@ describe('le cimetière et les enterrements (fiche 0041)', () => {
     expect(s.clock).toBe(1_000);
   });
 
-  it('un parent qui a perdu son enfant dans l’année le dit d’abord, quand on lui demande comment il va', () => {
+  it('un parent qui a perdu son enfant dans l’année le dit, quand on lui demande comment il va, et son visage est triste', () => {
     for (const seed of [579, 7, 42, 3, 11]) {
       const s = new WalkSession(life(seed));
       for (let i = 0; i < 300 && s.phase === 'alive'; i++) {
@@ -82,11 +82,39 @@ describe('le cimetière et les enterrements (fiche 0041)', () => {
         if (!g || g.season !== s.sim.state.season || g.parentId === null || g.parentId === s.playerId) continue;
         if (!s.byId(g.parentId)) continue;
         const how = s.talk(g.parentId)!.questions.find((q) => q.id === 'how')!;
-        expect(how.answer[0]!.key.startsWith('life.speech.mourning.child')).toBe(true);
+        // La faim passe avant le deuil (fiche 0048).
+        const first = how.answer.find((l) => !l.key.startsWith('life.talk.hungry'))!;
+        expect(first.key.startsWith('life.speech.mourning.child')).toBe(true);
+        expect(s.faceOf(g.parentId)!.emotion).toBe('sad');
         return;
       }
     }
     throw new Error('aucun parent en deuil trouvé');
+  });
+
+  it('un voisin d’à côté est triste un an, puis non ; à deux maisons, il ne l’est pas (fiche 0048)', () => {
+    let near = 0;
+    let far = 0;
+    let over = 0;
+    for (const seed of [579, 7, 42, 3, 11]) {
+      const s = new WalkSession(life(seed));
+      for (let i = 0; i < 200 && s.phase === 'alive'; i++) {
+        nextSeason(s);
+        const now = s.sim.state.season;
+        const recent = s.graves.filter((g) => g.season > now - s.p.seasonsPerYear);
+        for (const v of s.sim.state.villagers) {
+          const kin = recent.some((g) => g.parentId === v.id || v.parentId === g.id || (g.parentId !== null && g.parentId === v.parentId));
+          const close = recent.some((g) => g.household.includes(v.id) || g.neighbors.includes(v.id));
+          const sad = s.faceOf(v.id)?.emotion === 'sad';
+          expect(sad).toBe(kin || close);
+          if (sad && !kin) near++;
+          if (!sad && recent.length > 0) far++;
+          if (!sad && s.graves.some((g) => g.neighbors.includes(v.id))) over++;
+        }
+        for (const g of s.graves) expect(g.household.some((id) => g.neighbors.includes(id))).toBe(false);
+      }
+    }
+    expect(Math.min(near, far, over)).toBeGreaterThan(0);
   });
 
   it('le guide ne fait aucun geste : une vie guidée s’enregistre comme une vie sans guide', () => {

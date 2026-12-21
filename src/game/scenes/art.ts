@@ -57,7 +57,6 @@ export const PALETTE = {
   tunic: TUNIC,
   player: 0xd4553a,
   mark: 0xd8432f,
-  eye: 0xffffff,
   /** Les croix du cimetière (fiche 0041) : rouges pour les morts de faim, grises pour les autres. */
   crossStarved: 0xb8352a,
   crossStarvedDark: 0x7a2018,
@@ -354,24 +353,6 @@ function person(scene: Phaser.Scene): void {
 }
 
 function marks(scene: Phaser.Scene): void {
-  // Le repère du joueur.
-  make(scene, 'player-mark', 9, 7, (g) => {
-    g.fillStyle(PALETTE.outline, 1).fillTriangle(0, 0, 9, 0, 4.5, 7);
-    g.fillStyle(0xf6d77a, 1).fillTriangle(1.5, 1, 7.5, 1, 4.5, 5);
-  });
-  // La marque d'une sanction reçue.
-  make(scene, 'sanction-mark', 7, 11, (g) => {
-    px(g, PALETTE.outline, 1, 0, 5, 11);
-    px(g, PALETTE.mark, 2, 1, 3, 6);
-    px(g, PALETTE.mark, 2, 8, 3, 2);
-  });
-  // Un œil : un voisin que le joueur observe.
-  make(scene, 'eye', 11, 7, (g) => {
-    g.fillStyle(PALETTE.outline, 1).fillEllipse(5.5, 3.5, 11, 7);
-    g.fillStyle(PALETTE.eye, 1).fillEllipse(5.5, 3.5, 9, 5);
-    g.fillStyle(0x3b6ea0, 1).fillCircle(5.5, 3.5, 2);
-    px(g, PALETTE.outline, 5, 3, 1, 1);
-  });
   // Le flotteur au bout de la ligne.
   make(scene, 'bobber', 5, 5, (g) => {
     g.fillStyle(0xffffff, 1).fillCircle(2.5, 2.5, 2.5);
