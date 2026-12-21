@@ -1,6 +1,6 @@
 # 0046. Les règles s'entendent et se notent ; le défilé de l'enfance sans bandeau
 
-- Statut : Proposée
+- Statut : Acceptée
 - Date : 2026-12-19
 - Remplace en partie : [0032](0032-une-vie-enfant-du-chef.md) (les récits de l'enfance, étape 5c), [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) (la journée des 14 ans, au printemps)
 - Complète : [0038](0038-ce-que-disent-les-villageois.md) (ce que disent les villageois), [0044](0044-le-temps-qui-passe-vite-les-invitations-et-les-interieurs.md) (le temps qui passe vite)

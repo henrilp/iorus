@@ -1,6 +1,6 @@
 # 0045. Fonder son foyer : à la naissance d'un enfant, on s'installe chez soi
 
-- Statut : Proposée
+- Statut : Acceptée
 - Date : 2026-12-18
 - Complète : [0023](0023-voisinage-en-option.md) (le voisinage le long de la rive)
 

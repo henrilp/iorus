@@ -1,6 +1,6 @@
 # 0044. Le temps passe vite, on choisit ses journées ; des intérieurs où l'on entre ; enterrer d'abord
 
-- Statut : Proposée
+- Statut : Acceptée
 - Date : 2026-12-18
 - Remplace en partie : [0039](0039-deux-plans-le-temps-qui-passe-et-la-journee-vecue.md) (la journée vécue tous les trois ans), [0041](0041-la-mort-comme-un-moment-et-une-premiere-vie-guidee.md) (quels enterrements se vivent, et comment ils finissent)
 
