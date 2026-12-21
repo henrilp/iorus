@@ -4,7 +4,7 @@ Pistes notées par Henri, à ne pas commencer sans lui. Chacune, si elle change 
 
 ## Modèle
 
-- **La mort de faim est binaire.** Aujourd'hui, on meurt après `starvationSeasons` saisons de faim d'affilée (4, soit un an), et une saison compte comme une saison de faim qu'il manque 0,1 poisson ou tout le repas. C'est trop dur pour un petit manque et trop doux pour une famine complète. Proposition d'Henri : simplifier à « manque = mort » (une saison où il manque de quoi manger tue). À mesurer : combien de morts de faim en plus, et si le secours et le grenier gardent un sens.
+- **La mort de faim est binaire.** Aujourd'hui, on meurt après `starvationSeasons` saisons de faim d'affilée (4, soit un an), et une saison compte comme une saison de faim qu'il manque 0,1 poisson ou tout le repas. C'est trop dur pour un petit manque et trop doux pour une famine complète. « Manque = mort » a été essayé et écarté (fiche [0047](decisions/0047-pas-de-mort-au-premier-manque.md)) : sans délai entre manquer et mourir, la tragédie des communs disparaît. Une autre règle devra garder un délai.
 - **Une sanction ne devrait pas détruire de poisson.** Aujourd'hui, l'amende retirée au fautif et le coût payé par le sanctionneur disparaissent. Proposition d'Henri : le coût et l'amende reviennent au grenier. À mesurer : le grenier devient alors plus riche quand on sanctionne, ce qui change l'intérêt de sanctionner et peut-être les faits F et les hypothèses H qui portent sur les sanctions.
 
 ## Jeu

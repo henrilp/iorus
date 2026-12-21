@@ -63,3 +63,12 @@ Rien dans le jeu ne cite une source qui n'est pas au niveau « lu » et entrée 
 - **Ce qu'elle dit.** Le stockage massif apparaît là où les ressources sont abondantes à une saison et rares à une autre ; il change l'organisation sociale.
 - **Ce que nous en tirons.** Une réserve d'hiver, puisque l'hiver divise la pêche. Sa taille (une saison de repas) est une hypothèse.
 - **Niveau.** Résumé (le résumé de l'article seulement).
+
+## La prise qui baisse moins vite que le stock (fiche 0047, option écartée)
+
+### Harley, Myers et Dunn : l'hyperstabilité
+
+- **Référence.** S. J. Harley, R. A. Myers et A. Dunn (2001), « Is catch-per-unit-effort proportional to abundance? », *Canadian Journal of Fisheries and Aquatic Sciences*, 58(9), 1760–1772.
+- **Ce qu'elle dit.** Sur de nombreux stocks, la prise par unité d'effort baisse moins vite que l'abondance (hyperstabilité) : les pêcheurs trouvent encore du poisson quand le stock s'effondre.
+- **Ce que nous en tirons.** Rien dans le moteur : la pêche reste proportionnelle au stock (Schaefer, fiche 0010). L'hyperstabilité a été essayée pour garder « manque = mort » et écartée, car elle fait mourir le lac et le village d'un bloc (fiche 0047).
+- **Niveau.** À trouver : nous ne connaissons que le titre et la conclusion générale, pas les chiffres.
